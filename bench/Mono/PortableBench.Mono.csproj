@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs PortableBench on the Mono VM (UseMonoRuntime); .NET 8 is the last release with a linux-x64 Mono runtime pack. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <UseMonoRuntime>true</UseMonoRuntime>
+    <LangVersion>9</LangVersion>
+    <Optimize>true</Optimize>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../PortableBench.cs" />
+    <Compile Include="../Program.cs" />
+    <Reference Include="SpanStructures" HintPath="../../artifacts/bin/SpanStructures/release/SpanStructures.dll" />
+  </ItemGroup>
+</Project>
