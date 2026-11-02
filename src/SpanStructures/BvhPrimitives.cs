@@ -1,0 +1,178 @@
+using System;
+using System.Runtime.CompilerServices;
+
+// Engine-agnostic spatial core for .NET and for Unity, including Burst jobs.
+// Rules for everything in this namespace: blittable structs only, no allocation, no exceptions,
+// no recursion, no managed references. Storage is owned by the caller and passed in as spans.
+namespace SpanStructures
+{
+    /// <summary>Double-precision axis-aligned box (48 bytes).</summary>
+    public struct Box3
+    {
+        public double MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
+
+        /// <summary>Box with inverted bounds; any Encapsulate or Union replaces it.</summary>
+        public static Box3 Empty => new Box3
+        {
+            MinX = double.PositiveInfinity, MinY = double.PositiveInfinity, MinZ = double.PositiveInfinity,
+            MaxX = double.NegativeInfinity, MaxY = double.NegativeInfinity, MaxZ = double.NegativeInfinity,
+        };
+
+        /// <summary>Bounds of a sphere; uses |r| so a negative radius never yields an inverted box.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Box3 FromSphere(double x, double y, double z, double r)
+        {
+            if (r < 0) r = -r;
+            Box3 b;
+            b.MinX = x - r; b.MinY = y - r; b.MinZ = z - r;
+            b.MaxX = x + r; b.MaxY = y + r; b.MaxZ = z + r;
+            return b;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Box3 Union(in Box3 a, in Box3 b)
+        {
+            Box3 r;
+            r.MinX = a.MinX < b.MinX ? a.MinX : b.MinX;
+            r.MinY = a.MinY < b.MinY ? a.MinY : b.MinY;
+            r.MinZ = a.MinZ < b.MinZ ? a.MinZ : b.MinZ;
+            r.MaxX = a.MaxX > b.MaxX ? a.MaxX : b.MaxX;
+            r.MaxY = a.MaxY > b.MaxY ? a.MaxY : b.MaxY;
+            r.MaxZ = a.MaxZ > b.MaxZ ? a.MaxZ : b.MaxZ;
+            return r;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Encapsulate(in Sphere4 s)
+        {
+            double r = s.R < 0 ? -s.R : s.R;
+            if (s.X - r < MinX) MinX = s.X - r;
+            if (s.Y - r < MinY) MinY = s.Y - r;
+            if (s.Z - r < MinZ) MinZ = s.Z - r;
+            if (s.X + r > MaxX) MaxX = s.X + r;
+            if (s.Y + r > MaxY) MaxY = s.Y + r;
+            if (s.Z + r > MaxZ) MaxZ = s.Z + r;
+        }
+
+        /// <summary>Half the surface area; proportional to the SAH cost.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly double HalfArea()
+        {
+            double dx = MaxX - MinX, dy = MaxY - MinY, dz = MaxZ - MinZ;
+            return dx * dy + dy * dz + dz * dx;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool Contains(in Box3 o) =>
+            MinX <= o.MinX && MinY <= o.MinY && MinZ <= o.MinZ &&
+            MaxX >= o.MaxX && MaxY >= o.MaxY && MaxZ >= o.MaxZ;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool ContainsPoint(double x, double y, double z) =>
+            x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
+
+        /// <summary>Squared distance from a point to the box (0 inside).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly double DistanceSq(double x, double y, double z)
+        {
+            double d = 0, t;
+            if (x < MinX) { t = MinX - x; d += t * t; } else if (x > MaxX) { t = x - MaxX; d += t * t; }
+            if (y < MinY) { t = MinY - y; d += t * t; } else if (y > MaxY) { t = y - MaxY; d += t * t; }
+            if (z < MinZ) { t = MinZ - z; d += t * t; } else if (z > MaxZ) { t = z - MaxZ; d += t * t; }
+            return d;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool OverlapsSphere(double x, double y, double z, double r) => DistanceSq(x, y, z) <= r * r;
+
+        /// <summary>
+        /// Slab test against a ray given by origin and inverse direction (1 / d; an infinite component means the ray
+        /// is parallel to that slab and is handled exactly, so an origin on a slab plane never produces 0 * inf = NaN).
+        /// Returns the entry distance clamped to 0, or +inf on a miss or beyond tMax.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly double RayEnter(double ox, double oy, double oz, double ix, double iy, double iz, double tMax)
+        {
+            double tmin = 0, tmax = tMax;
+            Slab(MinX, MaxX, ox, ix, ref tmin, ref tmax);
+            Slab(MinY, MaxY, oy, iy, ref tmin, ref tmax);
+            Slab(MinZ, MaxZ, oz, iz, ref tmin, ref tmax);
+            return tmax >= tmin ? tmin : double.PositiveInfinity;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void Slab(double min, double max, double o, double inv, ref double tmin, ref double tmax)
+        {
+            if (double.IsInfinity(inv))
+            {
+                // parallel to this slab (the branch goes the same way for every node of a query, so it predicts well)
+                if (o < min || o > max) tmin = double.PositiveInfinity;
+                return;
+            }
+            double t1 = (min - o) * inv, t2 = (max - o) * inv;
+            tmin = System.Math.Max(tmin, System.Math.Min(t1, t2));
+            tmax = System.Math.Min(tmax, System.Math.Max(t1, t2));
+        }
+    }
+
+    /// <summary>Sphere as centre and radius (32 bytes). Memory layout matches Unity.Mathematics double4.</summary>
+    public struct Sphere4
+    {
+        public double X, Y, Z, R;
+
+        public Sphere4(double x, double y, double z, double r) { X = x; Y = y; Z = z; R = r; }
+
+        /// <summary>|centre distance| &lt; R + r (never true when R + r &lt;= 0).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool OverlapsSphere(double x, double y, double z, double r)
+        {
+            double dx = X - x, dy = Y - y, dz = Z - z, rr = R + r;
+            return rr > 0 && dx * dx + dy * dy + dz * dz < rr * rr;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool ContainsPoint(double x, double y, double z)
+        {
+            double dx = X - x, dy = Y - y, dz = Z - z;
+            return R > 0 && dx * dx + dy * dy + dz * dz < R * R;
+        }
+
+        /// <summary>Distance along a normalised ray to the sphere surface (0 if the origin is inside), or +inf.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly double Ray(double ox, double oy, double oz, double dx, double dy, double dz)
+        {
+            if (!(R > 0)) return double.PositiveInfinity;
+            double mx = ox - X, my = oy - Y, mz = oz - Z;
+            double b = mx * dx + my * dy + mz * dz;
+            double c = mx * mx + my * my + mz * mz - R * R;
+            if (c > 0 && b > 0) return double.PositiveInfinity;
+            double disc = b * b - c;
+            if (disc < 0) return double.PositiveInfinity;
+            double t = -b - System.Math.Sqrt(disc);
+            return t < 0 ? 0 : t;
+        }
+    }
+
+    /// <summary>
+    /// Receives the index of every primitive that passes a query's exact test. Implement as a struct so the
+    /// JIT (or Burst) specialises and inlines it. Return false to stop the query.
+    /// </summary>
+    public interface IHitVisitor
+    {
+        bool Hit(int index);
+    }
+
+    /// <summary>Receives each overlapping pair once, a &lt; b not guaranteed.</summary>
+    public interface IPairVisitor
+    {
+        void Pair(int a, int b);
+    }
+
+    /// <summary>Counts hits; useful for tests and benchmarks.</summary>
+    public struct CountVisitor : IHitVisitor, IPairVisitor
+    {
+        public int Count;
+        [MethodImpl(MethodImplOptions.AggressiveInlining)] public bool Hit(int index) { Count++; return true; }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)] public void Pair(int a, int b) => Count++;
+    }
+}
