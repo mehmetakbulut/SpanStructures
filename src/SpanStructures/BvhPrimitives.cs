@@ -115,14 +115,14 @@ namespace SpanStructures
         }
     }
 
-    /// <summary>Sphere as centre and radius (32 bytes). Memory layout matches Unity.Mathematics double4.</summary>
+    /// <summary>Sphere as center and radius (32 bytes). Memory layout matches Unity.Mathematics double4.</summary>
     public struct Sphere4
     {
         public double X, Y, Z, R;
 
         public Sphere4(double x, double y, double z, double r) { X = x; Y = y; Z = z; R = r; }
 
-        /// <summary>|centre distance| &lt; R + r (never true when R + r &lt;= 0).</summary>
+        /// <summary>|center distance| &lt; R + r (never true when R + r &lt;= 0).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool OverlapsSphere(double x, double y, double z, double r)
         {
@@ -137,7 +137,7 @@ namespace SpanStructures
             return R > 0 && dx * dx + dy * dy + dz * dz < R * R;
         }
 
-        /// <summary>Distance along a normalised ray to the sphere surface (0 if the origin is inside), or +inf.</summary>
+        /// <summary>Distance along a normalized ray to the sphere surface (0 if the origin is inside), or +inf.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly double Ray(double ox, double oy, double oz, double dx, double dy, double dz)
         {
@@ -155,7 +155,7 @@ namespace SpanStructures
 
     /// <summary>
     /// Receives the index of every primitive that passes a query's exact test. Implement as a struct so the
-    /// JIT (or Burst) specialises and inlines it. Return false to stop the query.
+    /// JIT (or Burst) specializes and inlines it. Return false to stop the query.
     /// </summary>
     public interface IHitVisitor
     {

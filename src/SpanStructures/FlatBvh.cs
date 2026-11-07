@@ -28,7 +28,7 @@ namespace SpanStructures
     /// </para>
     /// <para>
     /// Every method after Build expects <c>nodes</c> to be exactly the built nodes: slice the storage to the
-    /// count Build returned. Passing the whole MaxNodes buffer reads uninitialised nodes.
+    /// count Build returned. Passing the whole MaxNodes buffer reads uninitialized nodes.
     /// </para>
     /// <para>
     /// Results: sphere, point and pair queries return the same sets regardless of input order. Closest-ray and
@@ -278,7 +278,7 @@ namespace SpanStructures
             }
         }
 
-        /// <summary>Closest hit along a normalised ray within maxT, front-to-back with early-out. Returns the input index or -1.</summary>
+        /// <summary>Closest hit along a normalized ray within maxT, front-to-back with early-out. Returns the input index or -1.</summary>
         public static int RayCastClosest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
                                          double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
         {

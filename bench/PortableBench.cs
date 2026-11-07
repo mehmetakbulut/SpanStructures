@@ -11,7 +11,7 @@ namespace SpanStructures.Benchmarks
     /// </summary>
     public static class PortableBench
     {
-        /// <summary>Keeps query results observable so they cannot be optimised away.</summary>
+        /// <summary>Keeps query results observable so they cannot be optimized away.</summary>
         public static long Sink;
 
         public static void Run()

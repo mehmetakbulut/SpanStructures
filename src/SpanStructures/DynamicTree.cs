@@ -318,7 +318,7 @@ namespace SpanStructures
             }
         }
 
-        /// <summary>Closest hit along a normalised ray, front to back. Ties go to the lowest user data. Returns the user data or -1.</summary>
+        /// <summary>Closest hit along a normalized ray, front to back. Ties go to the lowest user data. Returns the user data or -1.</summary>
         public static int RayCastClosest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
                                          double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
         {

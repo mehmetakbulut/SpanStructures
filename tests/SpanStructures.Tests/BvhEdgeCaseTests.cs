@@ -53,7 +53,7 @@ namespace SpanStructures.Tests
             var expected = BvhTestData.BruteForce(spheres, queries, pairs: false, nearest: false).SphereHits;
             sphereHits.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
             originHits.Should().Contain(40, "an infinite radius covers everything");
-            originHits.Should().NotContain(new[] { 3, 10, 20, 50 }, "non-finite centres and radii never match");
+            originHits.Should().NotContain(new[] { 3, 10, 20, 50 }, "non-finite centers and radii never match");
             rebuiltWithoutChange.Should().BeFalse("non-finite boxes must not make the degradation metric NaN");
         }
 
