@@ -1,0 +1,16 @@
+{
+  "name": "com.mehmeta.span-structures.samples",
+  "version": "0.1.0",
+  "displayName": "Span Structures Samples",
+  "description": "Burst jobs that build and query a FlatBvh, with an EditMode test that compares them with the managed FlatSphereBvh.",
+  "unity": "6000.6",
+  "author": {
+    "name": "Mehmet Akbulut"
+  },
+  "dependencies": {
+    "com.mehmeta.span-structures": "0.1.0",
+    "com.unity.burst": "1.8.31",
+    "com.unity.collections": "2.7.1",
+    "com.unity.test-framework": "1.4.6"
+  }
+}
