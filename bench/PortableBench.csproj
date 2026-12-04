@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs PortableBench on CoreCLR. The same sources run on Mono through Mono/PortableBench.Mono.csproj. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Mono/**" />
+    <None Remove="Mono/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../src/SpanStructures/SpanStructures.csproj" />
+  </ItemGroup>
+</Project>

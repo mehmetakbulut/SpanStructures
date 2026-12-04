@@ -1,0 +1,14 @@
+# .NET build output
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+[Tt]est[Rr]esult*/
+*.nupkg
+*.snupkg
+
+# IDEs
+.vs/
+.idea/
+*.user
+*.suo
+*.DotSettings.user

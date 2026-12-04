@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- AssemblyName, RootNamespace and PackageId all default to this file's name. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IsPackable>true</IsPackable>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <Version>0.1.0</Version>
+    <Authors>Mehmet Akbulut</Authors>
+    <Company>Mehmet Akbulut</Company>
+    <Copyright>Mehmet Akbulut</Copyright>
+    <Title>Span Structures</Title>
+    <Description>Allocation-free bounding volume hierarchies over spheres (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.</Description>
+    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+  </PropertyGroup>
+
+  <!-- This folder is also the Unity package, so Unity and NuGet consumers compile the same files. -->
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <None Include="LICENSE.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(AssemblyName).Tests" />
+  </ItemGroup>
+
+</Project>

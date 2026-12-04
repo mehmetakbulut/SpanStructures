@@ -1,0 +1,9 @@
+<Project>
+  <!-- Only the library under src/ is packed; its csproj sets IsPackable back to true. -->
+  <!-- Every project builds into artifacts/ at the repository root, so no bin/ or obj/ lands in the Unity package. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <Deterministic>true</Deterministic>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+  </PropertyGroup>
+</Project>

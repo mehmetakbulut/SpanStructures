@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SpanStructures/SpanStructures.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SpanStructures.Tests/SpanStructures.Tests.csproj" />
+  </Folder>
+  <Folder Name="/bench/">
+    <Project Path="bench/PortableBench.csproj" />
+  </Folder>
+</Solution>
