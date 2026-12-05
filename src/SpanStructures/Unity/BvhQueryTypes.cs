@@ -1,0 +1,63 @@
+using Unity.Collections;
+using Unity.Mathematics;
+
+namespace SpanStructures
+{
+    /// <summary>Input of a closest-hit ray query.</summary>
+    public struct BvhRay
+    {
+        public double3 Origin;
+        /// <summary>Must be normalized.</summary>
+        public double3 Direction;
+        /// <summary>Hits beyond this distance along the ray are ignored.</summary>
+        public double MaxDistance;
+
+        public BvhRay(double3 origin, double3 direction, double maxDistance)
+        {
+            Origin = origin;
+            Direction = direction;
+            MaxDistance = maxDistance;
+        }
+    }
+
+    /// <summary>Result of a closest-hit ray query or a nearest-neighbor query.</summary>
+    public struct BvhHit
+    {
+        /// <summary>Input index (FlatBvh) or user data (DynamicTree) of the hit, or -1 for none.</summary>
+        public int Index;
+        /// <summary>Ray: distance along the ray (MaxDistance on a miss). Nearest: distance to the surface, negative inside.</summary>
+        public double Distance;
+    }
+
+    /// <summary>Writes every hit as an int to the current foreach index of a NativeStream.</summary>
+    public struct NativeStreamHitVisitor : IHitVisitor
+    {
+        public NativeStream.Writer Writer;
+
+        public bool Hit(int index)
+        {
+            Writer.Write(index);
+            return true;
+        }
+    }
+
+    /// <summary>Appends every hit to a NativeList.</summary>
+    public struct NativeListHitVisitor : IHitVisitor
+    {
+        public NativeList<int> Hits;
+
+        public bool Hit(int index)
+        {
+            Hits.Add(index);
+            return true;
+        }
+    }
+
+    /// <summary>Appends every pair to a NativeList.</summary>
+    public struct NativeListPairVisitor : IPairVisitor
+    {
+        public NativeList<int2> Pairs;
+
+        public void Pair(int a, int b) => Pairs.Add(new int2(a, b));
+    }
+}
