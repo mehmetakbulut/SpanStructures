@@ -343,11 +343,15 @@ namespace SpanStructures
             return true;
         }
 
-        /// <summary>Visits the user data of every proxy that overlaps the query sphere (strict).</summary>
+        /// <summary>
+        /// Visits the user data of every proxy that overlaps the query sphere (strict). Boxes are tested against r
+        /// widened by <see cref="FlatBvh.Slack"/>; primitives are tested exactly.
+        /// </summary>
         public static void QuerySphere<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
                                            double x, double y, double z, double r, ref TOps ops, ref TV visitor) where TV : struct, IHitVisitor
         {
             if (s.Root == Null) return;
+            double rBox = r * FlatBvh.Slack;
             Span<int> stack = stackalloc int[StackSize];
             int sp = 0;
             stack[sp++] = s.Root;
@@ -355,7 +359,7 @@ namespace SpanStructures
             {
                 int id = stack[--sp];
                 ref readonly var n = ref nodes[id];
-                if (!n.Box.OverlapsSphere(x, y, z, r)) continue;
+                if (!n.Box.OverlapsSphere(x, y, z, rBox)) continue;
                 if (n.Child1 == Null)
                 {
                     if (ops.OverlapsSphere(prims[id], x, y, z, r) && !visitor.Hit(n.Child2)) return;
