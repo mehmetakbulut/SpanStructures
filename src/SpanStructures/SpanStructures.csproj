@@ -15,7 +15,7 @@
     <Company>Mehmet Akbulut</Company>
     <Copyright>Mehmet Akbulut</Copyright>
     <Title>Span Structures</Title>
-    <Description>Allocation-free bounding volume hierarchies over spheres (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.</Description>
+    <Description>Allocation-free bounding volume hierarchies over spheres and other primitives (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.</Description>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
   </PropertyGroup>
 

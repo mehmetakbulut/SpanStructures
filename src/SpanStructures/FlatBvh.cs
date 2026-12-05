@@ -19,8 +19,11 @@ namespace SpanStructures
     }
 
     /// <summary>
-    /// Linear BVH over spheres, built in bulk with binned SAH. All methods are static, allocation-free and
+    /// Constants, metrics and the <see cref="Sphere4"/> overloads of <see cref="FlatBvh{T, TOps}"/>.
+    /// <para>
+    /// Linear BVH built in bulk with binned SAH. All methods are static, allocation-free and
     /// operate on caller-owned spans, so the same code runs in managed .NET code and inside Burst jobs.
+    /// </para>
     /// <para>
     /// Storage per tree: nodes (<see cref="MaxNodes"/>), primitives in leaf order, and two index maps
     /// (leafToInput, inputToLeaf) of the input length. Query visitors receive input indices, so callers keep
@@ -46,16 +49,13 @@ namespace SpanStructures
         public const int StackSize = 128;
         public const int DefaultLeafSize = 4;
         internal const int Bins = 16;
+        /// <summary>
+        /// Relative widening (1 + 2^-40) of the distance bounds RayCastClosest and Nearest prune nodes with. Covers the
+        /// rounding between a primitive's exact test and its box test, so ties still resolve to the lowest input index.
+        /// </summary>
+        public const double Slack = 1.0 + 1.0 / (1L << 40);
 
         public static int MaxNodes(int count) => count <= 1 ? 1 : 2 * count - 1;
-
-        private struct BuildTask
-        {
-            public int Start, End, Parent, Depth;
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static double Axis(in Sphere4 s, int axis) => axis == 0 ? s.X : axis == 1 ? s.Y : s.Z;
 
         /// <summary>Bin of a centroid, clamped in floating point first so NaN and out-of-range values never index out of bounds.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -65,19 +65,120 @@ namespace SpanStructures
             return f > 0 ? (f < Bins ? (int)f : Bins - 1) : 0;
         }
 
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Build"/>.</summary>
+        public static int Build(ReadOnlySpan<Sphere4> input, Span<FlatBvhNode> nodes, Span<Sphere4> prims,
+                                Span<int> leafToInput, Span<int> inputToLeaf, int leafSize = DefaultLeafSize)
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.Build(input, nodes, prims, leafToInput, inputToLeaf, ref ops, leafSize);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Refit"/>.</summary>
+        public static void Refit(Span<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims)
+        {
+            var ops = new SphereOps();
+            FlatBvh<Sphere4, SphereOps>.Refit(nodes, prims, ref ops);
+        }
+
+        /// <summary>Leaf-weighted SAH cost relative to the root; compare against the value after Build to decide when to rebuild.</summary>
+        public static double SahCost(ReadOnlySpan<FlatBvhNode> nodes)
+        {
+            if (nodes.Length == 0) return 0;
+            double root = nodes[0].Box.HalfArea();
+            if (root <= 0) return 0;
+            double sum = 0;
+            for (int i = 0; i < nodes.Length; i++) sum += nodes[i].Box.HalfArea() * (nodes[i].Count > 0 ? nodes[i].Count : 1);
+            return sum / root;
+        }
+
+        /// <summary>
+        /// Mean ratio of each node's current half area to its half area at build time (1 right after Build).
+        /// Unlike <see cref="SahCost"/> it is not dominated by the root, so it also detects decay inside clusters
+        /// that are small compared to the whole scene. Nodes with a zero or non-finite reference are ignored.
+        /// </summary>
+        public static double Degradation(ReadOnlySpan<FlatBvhNode> nodes)
+        {
+            double sum = 0;
+            int count = 0;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                double b = nodes[i].BuildArea, c = nodes[i].Box.HalfArea();
+                if (b > 0 && b < double.PositiveInfinity && c < double.PositiveInfinity)
+                {
+                    sum += c / b;
+                    count++;
+                }
+            }
+            return count == 0 ? 1 : sum / count;
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.QuerySphere"/>.</summary>
+        public static void QuerySphere<TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                           double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor
+        {
+            var ops = new SphereOps();
+            FlatBvh<Sphere4, SphereOps>.QuerySphere(nodes, prims, leafToInput, x, y, z, r, ref ops, ref visitor);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.QueryPoint"/>.</summary>
+        public static void QueryPoint<TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                          double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor
+        {
+            var ops = new SphereOps();
+            FlatBvh<Sphere4, SphereOps>.QueryPoint(nodes, prims, leafToInput, x, y, z, ref ops, ref visitor);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.RayCastClosest"/>.</summary>
+        public static int RayCastClosest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                         double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.RayCastClosest(nodes, prims, leafToInput, new RayQuery(ox, oy, oz, dx, dy, dz), maxT, ref ops, out hitT);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Nearest"/>.</summary>
+        public static int Nearest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                  double x, double y, double z, out double distance)
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.Nearest(nodes, prims, leafToInput, x, y, z, ref ops, out distance);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.ForEachOverlappingPair"/>.</summary>
+        public static void ForEachOverlappingPair<TP>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                                      ref TP pairs) where TP : struct, IPairVisitor
+        {
+            var ops = new SphereOps();
+            FlatBvh<Sphere4, SphereOps>.ForEachOverlappingPair(nodes, prims, leafToInput, ref ops, ref pairs);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="FlatBvh"/> over primitives of type <typeparamref name="T"/> whose geometry <typeparamref name="TOps"/>
+    /// provides. Same storage, contracts and result guarantees as the sphere overloads.
+    /// </summary>
+    public static class FlatBvh<T, TOps> where T : unmanaged where TOps : struct, IPrimitiveOps<T>
+    {
+        private const int Bins = FlatBvh.Bins;
+
+        private struct BuildTask
+        {
+            public int Start, End, Parent, Depth;
+        }
+
         /// <summary>
         /// Builds a tree over <paramref name="input"/>. Writes nodes, leaf-ordered primitives and both index maps.
         /// Returns the node count (0 for empty input). <paramref name="input"/> must not overlap <paramref name="prims"/>.
         /// </summary>
-        public static int Build(ReadOnlySpan<Sphere4> input, Span<FlatBvhNode> nodes, Span<Sphere4> prims,
-                                Span<int> leafToInput, Span<int> inputToLeaf, int leafSize = DefaultLeafSize)
+        public static int Build(ReadOnlySpan<T> input, Span<FlatBvhNode> nodes, Span<T> prims,
+                                Span<int> leafToInput, Span<int> inputToLeaf, ref TOps ops, int leafSize = FlatBvh.DefaultLeafSize)
         {
             int n = input.Length;
             if (n == 0) return 0;
             if (leafSize < 1) leafSize = 1;
             for (int i = 0; i < n; i++) leafToInput[i] = i;
 
-            Span<BuildTask> stack = stackalloc BuildTask[StackSize];
+            Span<BuildTask> stack = stackalloc BuildTask[FlatBvh.StackSize];
             Span<int> binCount = stackalloc int[Bins];
             Span<Box3> binBox = stackalloc Box3[Bins];
             Span<double> rightCost = stackalloc double[Bins];
@@ -96,10 +197,11 @@ namespace SpanStructures
                 for (int k = task.Start; k < task.End; k++)
                 {
                     ref readonly var p = ref input[leafToInput[k]];
-                    box.Encapsulate(p);
-                    if (p.X < cminX) cminX = p.X; if (p.X > cmaxX) cmaxX = p.X;
-                    if (p.Y < cminY) cminY = p.Y; if (p.Y > cmaxY) cmaxY = p.Y;
-                    if (p.Z < cminZ) cminZ = p.Z; if (p.Z > cmaxZ) cmaxZ = p.Z;
+                    ops.Grow(p, ref box);
+                    ops.Centroid(p, out double px, out double py, out double pz);
+                    if (px < cminX) cminX = px; if (px > cmaxX) cmaxX = px;
+                    if (py < cminY) cminY = py; if (py > cmaxY) cmaxY = py;
+                    if (pz < cminZ) cminZ = pz; if (pz > cmaxZ) cmaxZ = pz;
                 }
                 nodes[me].Box = box;
                 nodes[me].BuildArea = box.HalfArea();
@@ -119,16 +221,16 @@ namespace SpanStructures
                 double extent = axis == 0 ? ex : axis == 1 ? ey : ez;
 
                 int split = (task.Start + task.End) >> 1;
-                if (extent > 0 && extent < double.PositiveInfinity && task.Depth < SahDepthLimit)
+                if (extent > 0 && extent < double.PositiveInfinity && task.Depth < FlatBvh.SahDepthLimit)
                 {
                     for (int b = 0; b < Bins; b++) { binCount[b] = 0; binBox[b] = Box3.Empty; }
                     double scale = Bins / extent * 0.999999;
                     for (int k = task.Start; k < task.End; k++)
                     {
                         ref readonly var p = ref input[leafToInput[k]];
-                        int b = Bin(Axis(p, axis), cmin, scale);
+                        int b = FlatBvh.Bin(ops.Center(p, axis), cmin, scale);
                         binCount[b]++;
-                        binBox[b].Encapsulate(p);
+                        ops.Grow(p, ref binBox[b]);
                     }
                     var acc = Box3.Empty;
                     int accN = 0;
@@ -167,7 +269,7 @@ namespace SpanStructures
                         int lo = task.Start, hi = task.End - 1;
                         while (lo <= hi)
                         {
-                            if (Bin(Axis(input[leafToInput[lo]], axis), cmin, scale) < bestBin) lo++;
+                            if (FlatBvh.Bin(ops.Center(input[leafToInput[lo]], axis), cmin, scale) < bestBin) lo++;
                             else { int t = leafToInput[lo]; leafToInput[lo] = leafToInput[hi]; leafToInput[hi] = t; hi--; }
                         }
                         if (lo > task.Start && lo < task.End) split = lo;
@@ -189,7 +291,7 @@ namespace SpanStructures
         }
 
         /// <summary>Recomputes every box bottom-up in O(n) after primitives changed in place.</summary>
-        public static void Refit(Span<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims)
+        public static void Refit(Span<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ref TOps ops)
         {
             for (int i = nodes.Length - 1; i >= 0; i--)
             {
@@ -197,51 +299,19 @@ namespace SpanStructures
                 if (n.Count > 0)
                 {
                     var b = Box3.Empty;
-                    for (int k = n.Start, e = n.Start + n.Count; k < e; k++) b.Encapsulate(prims[k]);
+                    for (int k = n.Start, e = n.Start + n.Count; k < e; k++) ops.Grow(prims[k], ref b);
                     n.Box = b;
                 }
                 else n.Box = Box3.Union(nodes[i + 1].Box, nodes[n.Start].Box);
             }
         }
 
-        /// <summary>Leaf-weighted SAH cost relative to the root; compare against the value after Build to decide when to rebuild.</summary>
-        public static double SahCost(ReadOnlySpan<FlatBvhNode> nodes)
-        {
-            if (nodes.Length == 0) return 0;
-            double root = nodes[0].Box.HalfArea();
-            if (root <= 0) return 0;
-            double sum = 0;
-            for (int i = 0; i < nodes.Length; i++) sum += nodes[i].Box.HalfArea() * (nodes[i].Count > 0 ? nodes[i].Count : 1);
-            return sum / root;
-        }
-
-        /// <summary>
-        /// Mean ratio of each node's current half area to its half area at build time (1 right after Build).
-        /// Unlike <see cref="SahCost"/> it is not dominated by the root, so it also detects decay inside clusters
-        /// that are small compared to the whole scene. Nodes with a zero or non-finite reference are ignored.
-        /// </summary>
-        public static double Degradation(ReadOnlySpan<FlatBvhNode> nodes)
-        {
-            double sum = 0;
-            int count = 0;
-            for (int i = 0; i < nodes.Length; i++)
-            {
-                double b = nodes[i].BuildArea, c = nodes[i].Box.HalfArea();
-                if (b > 0 && b < double.PositiveInfinity && c < double.PositiveInfinity)
-                {
-                    sum += c / b;
-                    count++;
-                }
-            }
-            return count == 0 ? 1 : sum / count;
-        }
-
-        /// <summary>Visits every primitive whose sphere overlaps the query sphere (strict).</summary>
-        public static void QuerySphere<TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
-                                           double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor
+        /// <summary>Visits every primitive that overlaps the query sphere (strict).</summary>
+        public static void QuerySphere<TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                           double x, double y, double z, double r, ref TOps ops, ref TV visitor) where TV : struct, IHitVisitor
         {
             if (nodes.Length == 0) return;
-            Span<int> stack = stackalloc int[StackSize];
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
             int sp = 0, i = 0;
             while (true)
             {
@@ -250,19 +320,19 @@ namespace SpanStructures
                 {
                     if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
-                        if (prims[k].OverlapsSphere(x, y, z, r) && !visitor.Hit(leafToInput[k])) return;
+                        if (ops.OverlapsSphere(prims[k], x, y, z, r) && !visitor.Hit(leafToInput[k])) return;
                 }
                 if (sp == 0) return;
                 i = stack[--sp];
             }
         }
 
-        /// <summary>Visits every primitive whose sphere strictly contains the point.</summary>
-        public static void QueryPoint<TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
-                                          double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor
+        /// <summary>Visits every primitive that strictly contains the point.</summary>
+        public static void QueryPoint<TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                          double x, double y, double z, ref TOps ops, ref TV visitor) where TV : struct, IHitVisitor
         {
             if (nodes.Length == 0) return;
-            Span<int> stack = stackalloc int[StackSize];
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
             int sp = 0, i = 0;
             while (true)
             {
@@ -271,24 +341,28 @@ namespace SpanStructures
                 {
                     if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
-                        if (prims[k].ContainsPoint(x, y, z) && !visitor.Hit(leafToInput[k])) return;
+                        if (ops.ContainsPoint(prims[k], x, y, z) && !visitor.Hit(leafToInput[k])) return;
                 }
                 if (sp == 0) return;
                 i = stack[--sp];
             }
         }
 
-        /// <summary>Closest hit along a normalized ray within maxT, front-to-back with early-out. Returns the input index or -1.</summary>
-        public static int RayCastClosest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
-                                         double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
+        /// <summary>
+        /// Closest hit along a normalized ray within maxT, front-to-back with early-out. Returns the input index or -1.
+        /// Node boxes are tested against hitT widened by <see cref="FlatBvh.Slack"/>, so a primitive whose hit rounds
+        /// a few ulps below its box's entry still competes; primitives are compared exactly.
+        /// </summary>
+        public static int RayCastClosest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                         in RayQuery ray, double maxT, ref TOps ops, out double hitT)
         {
             hitT = maxT;
             int best = -1;
             if (nodes.Length == 0) return best;
-            double ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
-            Span<int> stack = stackalloc int[StackSize];
+            double ox = ray.OX, oy = ray.OY, oz = ray.OZ, ix = ray.IX, iy = ray.IY, iz = ray.IZ;
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
             int sp = 0;
-            if (nodes[0].Box.RayEnter(ox, oy, oz, ix, iy, iz, hitT) < double.PositiveInfinity) stack[sp++] = 0;
+            if (nodes[0].Box.RayEnter(ox, oy, oz, ix, iy, iz, hitT * FlatBvh.Slack) < double.PositiveInfinity) stack[sp++] = 0;
             while (sp > 0)
             {
                 int i = stack[--sp];
@@ -297,16 +371,17 @@ namespace SpanStructures
                 {
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
                     {
-                        double t = prims[k].Ray(ox, oy, oz, dx, dy, dz);
+                        double t = ops.Ray(prims[k], ray);
                         int idx = leafToInput[k];
                         if (t < hitT || (t == hitT && best >= 0 && idx < best)) { hitT = t; best = idx; }
                     }
                     continue;
                 }
-                // RayEnter returns +inf for misses and for entries beyond hitT; entries equal to hitT are kept for tie-breaking
+                // RayEnter returns +inf for misses and for entries beyond the widened hitT; entries up to it are kept for tie-breaking
                 int l = i + 1, rr = n.Start;
-                double tl = nodes[l].Box.RayEnter(ox, oy, oz, ix, iy, iz, hitT);
-                double tr = nodes[rr].Box.RayEnter(ox, oy, oz, ix, iy, iz, hitT);
+                double tMax = hitT * FlatBvh.Slack;
+                double tl = nodes[l].Box.RayEnter(ox, oy, oz, ix, iy, iz, tMax);
+                double tr = nodes[rr].Box.RayEnter(ox, oy, oz, ix, iy, iz, tMax);
                 bool hl = tl < double.PositiveInfinity, hr = tr < double.PositiveInfinity;
                 if (tl <= tr)
                 {
@@ -322,14 +397,17 @@ namespace SpanStructures
             return best;
         }
 
-        /// <summary>Primitive with the nearest surface to the point (negative distance when inside). Returns the input index or -1.</summary>
-        public static int Nearest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
-                                  double x, double y, double z, out double distance)
+        /// <summary>
+        /// Primitive with the smallest signed <see cref="IPrimitiveOps{T}.Distance"/> to the point (negative inside).
+        /// Returns the input index or -1. Node pruning is widened by <see cref="FlatBvh.Slack"/>, as in RayCastClosest.
+        /// </summary>
+        public static int Nearest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                  double x, double y, double z, ref TOps ops, out double distance)
         {
             distance = double.PositiveInfinity;
             int best = -1;
             if (nodes.Length == 0) return best;
-            Span<int> stack = stackalloc int[StackSize];
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
             int sp = 0;
             stack[sp++] = 0;
             double boundSq = double.PositiveInfinity;
@@ -342,14 +420,13 @@ namespace SpanStructures
                 {
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
                     {
-                        double dx = prims[k].X - x, dy = prims[k].Y - y, dz = prims[k].Z - z;
-                        double d = System.Math.Sqrt(dx * dx + dy * dy + dz * dz) - prims[k].R;
+                        double d = ops.Distance(prims[k], x, y, z);
                         int idx = leafToInput[k];
                         if (d < distance || (d == distance && idx < best))
                         {
                             distance = d;
                             best = idx;
-                            double b = d > 0 ? d : 0;
+                            double b = d > 0 ? d * FlatBvh.Slack : 0;
                             boundSq = b * b;
                         }
                     }
@@ -364,24 +441,24 @@ namespace SpanStructures
         }
 
         /// <summary>Every overlapping pair of primitives, each reported once (broad phase).</summary>
-        public static void ForEachOverlappingPair<TP>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
-                                                      ref TP pairs) where TP : struct, IPairVisitor
+        public static void ForEachOverlappingPair<TP>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                                      ref TOps ops, ref TP pairs) where TP : struct, IPairVisitor
         {
             if (nodes.Length == 0) return;
-            Span<int> stack = stackalloc int[StackSize];
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
             for (int a = 0; a < prims.Length; a++)
             {
-                var pa = prims[a];
+                ref readonly var pa = ref prims[a];
                 int sp = 0, i = 0;
                 while (true)
                 {
                     ref readonly var n = ref nodes[i];
-                    if (n.Box.OverlapsSphere(pa.X, pa.Y, pa.Z, pa.R))
+                    if (ops.MayOverlap(pa, n.Box))
                     {
                         if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
                         int k = n.Start > a + 1 ? n.Start : a + 1;
                         for (int e = n.Start + n.Count; k < e; k++)
-                            if (prims[k].OverlapsSphere(pa.X, pa.Y, pa.Z, pa.R)) pairs.Pair(leafToInput[a], leafToInput[k]);
+                            if (ops.Overlaps(prims[k], pa)) pairs.Pair(leafToInput[a], leafToInput[k]);
                     }
                     if (sp == 0) break;
                     i = stack[--sp];

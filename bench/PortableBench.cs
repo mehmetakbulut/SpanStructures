@@ -17,8 +17,8 @@ namespace SpanStructures.Benchmarks
         public static void Run()
         {
             Console.WriteLine($"runtime: {RuntimeName()}");
-            Console.WriteLine("|      N | Flat build | Flat set+refit | Dynamic move (1 km) | Sphere query | Closest ray | Nearest |");
-            Console.WriteLine("|-------:|-----------:|---------------:|--------------------:|-------------:|------------:|--------:|");
+            Console.WriteLine("|      N | Flat build | Flat set+refit | Dynamic move (1 km) | Sphere query | Point query | Closest ray | Nearest |      Pairs |");
+            Console.WriteLine("|-------:|-----------:|---------------:|--------------------:|-------------:|------------:|------------:|--------:|-----------:|");
             foreach (var n in new[] { 1_000, 10_000, 100_000 }) Measure(n);
         }
 
@@ -93,6 +93,15 @@ namespace SpanStructures.Benchmarks
                     sink += v.Count;
                 }
             }, Q);
+            double point = Time(() =>
+            {
+                for (int i = 0; i < Q; i++)
+                {
+                    var v = new CountVisitor();
+                    flat.QueryPoint(rays[i * 6], rays[i * 6 + 1], rays[i * 6 + 2], ref v);
+                    sink += v.Count;
+                }
+            }, Q);
             double ray = Time(() =>
             {
                 for (int i = 0; i < Q; i++)
@@ -102,8 +111,14 @@ namespace SpanStructures.Benchmarks
             {
                 for (int i = 0; i < Q; i++) sink += flat.Nearest(queries[i].X, queries[i].Y, queries[i].Z, out _);
             }, Q);
+            double pairs = Time(() =>
+            {
+                var v = new CountVisitor();
+                flat.ForEachOverlappingPair(ref v);
+                sink += v.Count;
+            }, 1);
 
-            Console.WriteLine($"| {n,6} | {Ms(build),10} | {Ms(refit),14} | {Ms(move),19} | {Us(sphere),12} | {Us(ray),11} | {Us(nearest),7} |");
+            Console.WriteLine($"| {n,6} | {Ms(build),10} | {Ms(refit),14} | {Ms(move),19} | {Us(sphere),12} | {Us(point),11} | {Us(ray),11} | {Us(nearest),7} | {Ms(pairs),10} |");
             Sink += sink;
         }
 

@@ -1,10 +1,11 @@
 # Span Structures
 
-Allocation-free bounding volume hierarchies over spheres, in double precision, for .NET and Unity.
+Allocation-free bounding volume hierarchies over spheres and other primitives, in double precision, for .NET and Unity.
 
-- `FlatBvh`: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, closest-ray, nearest-neighbor and pair queries.
-- `DynamicTree`: AVL-balanced AABB tree with fattened proxies for incremental updates.
-- `FlatSphereBvh`, `DynamicSphereTree`: array-backed owners of the two trees for managed code.
+- `FlatBvh<T, TOps>`: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, closest-ray, nearest-neighbor and pair queries.
+- `DynamicTree<T, TOps>`: AVL-balanced AABB tree with fattened proxies for incremental updates.
+- `FlatPrimitiveBvh<T, TOps>`, `DynamicPrimitiveTree<T, TOps>`: array-backed owners of the two trees for managed code.
+- `FlatBvh`, `DynamicTree`, `FlatSphereBvh` and `DynamicSphereTree` keep their sphere-only API.
 - Unity only: `NativeFlatBvh`, `NativeDynamicTree` and Burst jobs, in the optional assembly `SpanStructures.Unity`.
 
 ## Layout
@@ -85,6 +86,21 @@ struct CountNeighborsJob : IJobParallelFor
 
 The package ships no generic jobs, so it needs no `[assembly: RegisterGenericJobType]`.
 
+## Primitives
+
+`T` is the primitive struct and `TOps` the struct implementing `IPrimitiveOps<T>`, its geometry.
+
+| Primitive | Ops | Size | Notes |
+|---|---|---|---|
+| `Sphere4` | `SphereOps` | 32 B | `R <= 0` contains no point; a negative R shrinks every match by \|R\|. A point set is a set of spheres with `R = 0` |
+
+Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
+
+- Each predicate follows from the signed distance `Distance` (negative inside): sphere overlap is `Distance < r`, point containment is `Distance < 0`, and a pair overlaps when one penetrates the other.
+- Overlaps are open (touching does not count). Rays are closed: a tangent ray hits, and an origin on or inside the shape hits at 0.
+- NaN or invalid primitives never match. Pair tests give bitwise the same answer in either order.
+- `RayCastClosest` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box still competes for ties. Primitives are compared exactly.
+
 ## Core design
 
 - Data is unmanaged structs only.
@@ -95,7 +111,10 @@ The package ships no generic jobs, so it needs no `[assembly: RegisterGenericJob
   - Build and traversal use fixed `stackalloc` stacks of `StackSize` (128) entries.
   - The builder stops using SAH below depth 48 and `DynamicTree` is AVL-balanced, so the stacks cannot overflow.
 - Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload.
-- The tests enforce the struct sizes, the absence of references and zero managed allocation.
+- Primitive geometry lives in an ops struct passed by `ref`, whose methods take the primitive `in`. Methods on the primitive itself would copy it at every call on Mono and IL2CPP, which keep the defensive copy C# makes for `ReadOnlySpan<T>` elements. The ops can carry unmanaged context, such as a vertex buffer.
+- The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
+- With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
+- The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results bit-for-bit.
 
 ## Footnote
 
