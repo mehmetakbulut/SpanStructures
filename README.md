@@ -5,12 +5,14 @@ Allocation-free bounding volume hierarchies over spheres, in double precision, f
 - `FlatBvh`: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, closest-ray, nearest-neighbor and pair queries.
 - `DynamicTree`: AVL-balanced AABB tree with fattened proxies for incremental updates.
 - `FlatSphereBvh`, `DynamicSphereTree`: array-backed owners of the two trees for managed code.
+- Unity only: `NativeFlatBvh`, `NativeDynamicTree` and Burst jobs, in the optional assembly `SpanStructures.Unity`.
 
 ## Layout
 
 ```
 src/SpanStructures/           Unity package and NuGet project in one folder (package.json, .meta files)
-src/SpanStructures.Samples/   second Unity package: Burst jobs and an EditMode test against the managed code
+  Unity/                      optional Unity assembly SpanStructures.Unity: native containers and Burst jobs (not in the NuGet package)
+src/SpanStructures.Samples/   second Unity package: EditMode tests of SpanStructures.Unity's Burst jobs against the managed code
 tests/SpanStructures.Tests/   xunit tests (net10.0)
 bench/                        PortableBench: the same benchmark on CoreCLR (PortableBench.csproj) and Mono (Mono/)
 ```
@@ -31,7 +33,57 @@ or in `Packages/manifest.json`:
 "com.mehmeta.span-structures.samples": "https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures.Samples#main"
 ```
 
-The base package `com.mehmeta.span-structures` is all you need. The samples package is optional: it contains example Unity usage with tests.
+The base package `com.mehmeta.span-structures` is all you need. The rest is optional:
+
+- `src/SpanStructures/Unity`, part of the base package, provides ready-made types for Burst and the Jobs system. Unity compiles it once the project has the Burst and Collections packages.
+- The samples package contains example Unity usage with tests.
+
+### Native containers and Burst jobs
+
+The types are in the `SpanStructures` namespace.
+
+- `NativeFlatBvh`: a `FlatBvh` stored in `NativeList`s, with `Build`, `Update` (takes new spheres, then refits or rebuilds), `Set`, `Refit`, `RefitOrRebuild` and every query.
+- `NativeDynamicTree`: a `DynamicTree` stored in `NativeList`s that grows on demand, with proxy edits and queries.
+- Jobs: `FlatBvhBuildJob`, `FlatBvhUpdateJob` and `FlatBvhPairsJob`, and the parallel queries `FlatBvhQuerySpheresJob`, `FlatBvhQueryPointsJob`, `FlatBvhRayCastJob`, `FlatBvhNearestJob`, `DynamicTreeQuerySpheresJob`, `DynamicTreeQueryPointsJob` and `DynamicTreeRayCastJob`. Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Ray and nearest queries write one `BvhHit` per query. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
+
+The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
+
+```csharp
+var tree = new NativeFlatBvh(spheres.Length, Allocator.Persistent);
+var hits = new NativeStream(queries.Length, Allocator.TempJob);
+JobHandle h = new FlatBvhUpdateJob { Tree = tree, Input = spheres }.Schedule(dependsOn);
+h = new FlatBvhQuerySpheresJob { Tree = tree, Queries = queries, Hits = hits.AsWriter() }.Schedule(queries.Length, 32, h);
+h.Complete();
+
+NativeStream.Reader reader = hits.AsReader();
+for (int q = 0; q < queries.Length; q++)
+{
+    int count = reader.BeginForEachIndex(q);
+    for (int k = 0; k < count; k++) Use(q, reader.Read<int>()); // input index into spheres
+    reader.EndForEachIndex();
+}
+hits.Dispose();
+```
+
+```csharp
+[BurstCompile]
+struct CountNeighborsJob : IJobParallelFor
+{
+    [ReadOnly] public NativeFlatBvh Tree;
+    [ReadOnly] public NativeArray<Sphere4> Spheres;
+    [WriteOnly] public NativeArray<int> Counts;
+
+    public void Execute(int i)
+    {
+        Sphere4 s = Spheres[i];
+        var visitor = new CountVisitor();
+        Tree.QuerySphere(s.X, s.Y, s.Z, s.R, ref visitor);
+        Counts[i] = visitor.Count;
+    }
+}
+```
+
+The package ships no generic jobs, so it needs no `[assembly: RegisterGenericJobType]`.
 
 ## Core design
 
