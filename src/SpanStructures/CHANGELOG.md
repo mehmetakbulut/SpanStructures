@@ -5,6 +5,7 @@
 - `FlatBvh<T, TOps>`, `DynamicTree<T, TOps>`, `FlatPrimitiveBvh<T, TOps>` and `DynamicPrimitiveTree<T, TOps>` index any primitive whose geometry implements `IPrimitiveOps<T>`. `SphereOps` implements it for `Sphere4`.
 - The sphere API is unchanged and sphere trees and results are bit-identical; `FlatSphereBvh` and `DynamicSphereTree` derive from the generic owners.
 - `Aabb` primitive with `AabbOps`: open overlap and containment, closed rays, signed distance.
+- `Capsule` primitive with `CapsuleOps`: sphere conventions, bit-identical to `Sphere4` when A == B, bitwise symmetric pair test.
 - `RayQuery` carries a ray with its inverse direction. `FlatBvh.Slack` widens ray and nearest-neighbor pruning so rounding cannot drop a tie.
 
 ## [0.1.0] - 2026-12-04

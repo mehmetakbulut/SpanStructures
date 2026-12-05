@@ -94,6 +94,7 @@ The package ships no generic jobs, so it needs no `[assembly: RegisterGenericJob
 |---|---|---|---|
 | `Sphere4` | `SphereOps` | 32 B | `R <= 0` contains no point; a negative R shrinks every match by \|R\|. A point set is a set of spheres with `R = 0` |
 | `Aabb` | `AabbOps` | 48 B | open predicates, unlike the node box `Box3`; Min > Max on any axis is invalid; a flat box contains no point but is hit by rays and overlaps what it penetrates |
+| `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B gives bit-identical results to `Sphere4`; DynamicTree margins are relative to R |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
