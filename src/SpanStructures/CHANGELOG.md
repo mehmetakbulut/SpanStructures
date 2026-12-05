@@ -4,4 +4,4 @@
 
 - First release: `FlatBvh`, `DynamicTree`, `FlatSphereBvh`, `DynamicSphereTree` and the shared primitives.
 - Optional Unity assembly `SpanStructures.Unity`: `NativeFlatBvh`, `NativeDynamicTree` and Burst jobs for building, updating and querying them.
-- Burst smoke test in the separate package `com.mehmeta.span-structures.samples`.
+- Burst smoke test as example usage of `SpanStructures.Unity` in the separate package `com.mehmeta.span-structures.samples`.
