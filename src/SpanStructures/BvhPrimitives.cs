@@ -54,6 +54,21 @@ namespace SpanStructures
             if (s.Z + r > MaxZ) MaxZ = s.Z + r;
         }
 
+        /// <summary>
+        /// Grows this box to contain <paramref name="b"/>. Uses the same comparisons as the sphere overload, so NaN
+        /// bounds of <paramref name="b"/> are skipped instead of propagated (unlike <see cref="Union"/>).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Encapsulate(in Box3 b)
+        {
+            if (b.MinX < MinX) MinX = b.MinX;
+            if (b.MinY < MinY) MinY = b.MinY;
+            if (b.MinZ < MinZ) MinZ = b.MinZ;
+            if (b.MaxX > MaxX) MaxX = b.MaxX;
+            if (b.MaxY > MaxY) MaxY = b.MaxY;
+            if (b.MaxZ > MaxZ) MaxZ = b.MaxZ;
+        }
+
         /// <summary>Half the surface area; proportional to the SAH cost.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly double HalfArea()
@@ -135,6 +150,14 @@ namespace SpanStructures
         {
             double dx = X - x, dy = Y - y, dz = Z - z;
             return R > 0 && dx * dx + dy * dy + dz * dz < R * R;
+        }
+
+        /// <summary>Distance from the point to the surface, negative inside.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly double Distance(double x, double y, double z)
+        {
+            double dx = X - x, dy = Y - y, dz = Z - z;
+            return System.Math.Sqrt(dx * dx + dy * dy + dz * dz) - R;
         }
 
         /// <summary>Distance along a normalized ray to the sphere surface (0 if the origin is inside), or +inf.</summary>

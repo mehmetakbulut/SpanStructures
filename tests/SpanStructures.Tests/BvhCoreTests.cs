@@ -198,6 +198,8 @@ namespace SpanStructures.Tests
                 [nameof(FlatBvhNode)] = RuntimeHelpers.IsReferenceOrContainsReferences<FlatBvhNode>(),
                 [nameof(DynamicTreeNode)] = RuntimeHelpers.IsReferenceOrContainsReferences<DynamicTreeNode>(),
                 [nameof(DynamicTreeState)] = RuntimeHelpers.IsReferenceOrContainsReferences<DynamicTreeState>(),
+                [nameof(RayQuery)] = RuntimeHelpers.IsReferenceOrContainsReferences<RayQuery>(),
+                [nameof(SphereOps)] = RuntimeHelpers.IsReferenceOrContainsReferences<SphereOps>(),
             };
 
             // Act

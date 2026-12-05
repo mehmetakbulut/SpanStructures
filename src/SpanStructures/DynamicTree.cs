@@ -29,7 +29,7 @@ namespace SpanStructures
         public int NodeCount;
         public int ProxyCount;
         public int Capacity;
-        /// <summary>Fat-box margin = MarginAbsolute + MarginRelative * radius.</summary>
+        /// <summary>Fat-box margin; each primitive's <see cref="IPrimitiveOps{T}.FatBounds"/> defines how it applies (spheres: radius R + MarginAbsolute + MarginRelative * R).</summary>
         public double MarginAbsolute;
         public double MarginRelative;
     }
@@ -72,7 +72,7 @@ namespace SpanStructures
             if (nodes.Length > s.Capacity) s.Capacity = nodes.Length;
         }
 
-        private static int Allocate(ref DynamicTreeState s, Span<DynamicTreeNode> nodes)
+        internal static int Allocate(ref DynamicTreeState s, Span<DynamicTreeNode> nodes)
         {
             int id = s.Free;
             s.Free = nodes[id].Parent;
@@ -92,23 +92,6 @@ namespace SpanStructures
             s.NodeCount--;
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static Box3 Fat(in DynamicTreeState s, in Sphere4 sp) =>
-            Box3.FromSphere(sp.X, sp.Y, sp.Z, sp.R + s.MarginAbsolute + s.MarginRelative * sp.R);
-
-        /// <summary>Inserts a proxy and returns its id, or Null if capacity is insufficient.</summary>
-        public static int CreateProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<Sphere4> spheres, in Sphere4 sphere, int userData)
-        {
-            if (NeedsCapacity(s)) return Null;
-            int id = Allocate(ref s, nodes);
-            spheres[id] = sphere;
-            nodes[id].Box = Fat(s, sphere);
-            nodes[id].Child2 = userData;
-            InsertLeaf(ref s, nodes, id);
-            s.ProxyCount++;
-            return id;
-        }
-
         public static void DestroyProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int id)
         {
             RemoveLeaf(ref s, nodes, id);
@@ -116,20 +99,9 @@ namespace SpanStructures
             s.ProxyCount--;
         }
 
-        /// <summary>Updates the exact sphere; reinserts only if it left its fat box. Returns true if it reinserted.</summary>
-        public static bool MoveProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<Sphere4> spheres, int id, in Sphere4 sphere)
-        {
-            spheres[id] = sphere;
-            if (nodes[id].Box.Contains(Box3.FromSphere(sphere.X, sphere.Y, sphere.Z, sphere.R))) return false;
-            RemoveLeaf(ref s, nodes, id);
-            nodes[id].Box = Fat(s, sphere);
-            InsertLeaf(ref s, nodes, id);
-            return true;
-        }
-
         public static int GetUserData(ReadOnlySpan<DynamicTreeNode> nodes, int id) => nodes[id].Child2;
 
-        private static void InsertLeaf(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int leaf)
+        internal static void InsertLeaf(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int leaf)
         {
             if (s.Root == Null)
             {
@@ -172,7 +144,7 @@ namespace SpanStructures
             FixUpwards(ref s, nodes, newParent);
         }
 
-        private static void RemoveLeaf(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int leaf)
+        internal static void RemoveLeaf(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int leaf)
         {
             if (leaf == s.Root) { s.Root = Null; return; }
             int parent = nodes[leaf].Parent;
@@ -269,93 +241,6 @@ namespace SpanStructures
             return iA;
         }
 
-        /// <summary>Visits the user data of every proxy whose sphere overlaps the query sphere (strict).</summary>
-        public static void QuerySphere<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
-                                           double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor
-        {
-            if (s.Root == Null) return;
-            Span<int> stack = stackalloc int[StackSize];
-            int sp = 0;
-            stack[sp++] = s.Root;
-            while (sp > 0)
-            {
-                int id = stack[--sp];
-                ref readonly var n = ref nodes[id];
-                if (!n.Box.OverlapsSphere(x, y, z, r)) continue;
-                if (n.Child1 == Null)
-                {
-                    if (spheres[id].OverlapsSphere(x, y, z, r) && !visitor.Hit(n.Child2)) return;
-                }
-                else
-                {
-                    stack[sp++] = n.Child1;
-                    stack[sp++] = n.Child2;
-                }
-            }
-        }
-
-        public static void QueryPoint<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
-                                          double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor
-        {
-            if (s.Root == Null) return;
-            Span<int> stack = stackalloc int[StackSize];
-            int sp = 0;
-            stack[sp++] = s.Root;
-            while (sp > 0)
-            {
-                int id = stack[--sp];
-                ref readonly var n = ref nodes[id];
-                if (!n.Box.ContainsPoint(x, y, z)) continue;
-                if (n.Child1 == Null)
-                {
-                    if (spheres[id].ContainsPoint(x, y, z) && !visitor.Hit(n.Child2)) return;
-                }
-                else
-                {
-                    stack[sp++] = n.Child1;
-                    stack[sp++] = n.Child2;
-                }
-            }
-        }
-
-        /// <summary>Closest hit along a normalized ray, front to back. Ties go to the lowest user data. Returns the user data or -1.</summary>
-        public static int RayCastClosest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
-                                         double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
-        {
-            hitT = maxT;
-            int best = -1;
-            if (s.Root == Null) return best;
-            double ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
-            Span<int> stack = stackalloc int[StackSize];
-            int sp = 0;
-            if (nodes[s.Root].Box.RayEnter(ox, oy, oz, ix, iy, iz, hitT) < double.PositiveInfinity) stack[sp++] = s.Root;
-            while (sp > 0)
-            {
-                int id = stack[--sp];
-                ref readonly var n = ref nodes[id];
-                if (n.Child1 == Null)
-                {
-                    double t = spheres[id].Ray(ox, oy, oz, dx, dy, dz);
-                    if (t < hitT || (t == hitT && best >= 0 && n.Child2 < best)) { hitT = t; best = n.Child2; }
-                    continue;
-                }
-                double t1 = nodes[n.Child1].Box.RayEnter(ox, oy, oz, ix, iy, iz, hitT);
-                double t2 = nodes[n.Child2].Box.RayEnter(ox, oy, oz, ix, iy, iz, hitT);
-                bool h1 = t1 < double.PositiveInfinity, h2 = t2 < double.PositiveInfinity;
-                if (t1 <= t2)
-                {
-                    if (h2) stack[sp++] = n.Child2;
-                    if (h1) stack[sp++] = n.Child1;
-                }
-                else
-                {
-                    if (h1) stack[sp++] = n.Child1;
-                    if (h2) stack[sp++] = n.Child2;
-                }
-            }
-            return best;
-        }
-
         /// <summary>True if <paramref name="id"/> is a live proxy (an allocated leaf).</summary>
         public static bool IsProxy(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, int id) =>
             (uint)id < (uint)s.Capacity && nodes[id].Height == 0 && nodes[id].Child1 == Null;
@@ -383,5 +268,172 @@ namespace SpanStructures
             }
             return leaves == s.ProxyCount ? leaves : -1;
         }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.CreateProxy"/>.</summary>
+        public static int CreateProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<Sphere4> spheres, in Sphere4 sphere, int userData)
+        {
+            var ops = new SphereOps();
+            return DynamicTree<Sphere4, SphereOps>.CreateProxy(ref s, nodes, spheres, sphere, userData, ref ops);
+        }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.MoveProxy"/>.</summary>
+        public static bool MoveProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<Sphere4> spheres, int id, in Sphere4 sphere)
+        {
+            var ops = new SphereOps();
+            return DynamicTree<Sphere4, SphereOps>.MoveProxy(ref s, nodes, spheres, id, sphere, ref ops);
+        }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.QuerySphere"/>.</summary>
+        public static void QuerySphere<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                           double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor
+        {
+            var ops = new SphereOps();
+            DynamicTree<Sphere4, SphereOps>.QuerySphere(s, nodes, spheres, x, y, z, r, ref ops, ref visitor);
+        }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.QueryPoint"/>.</summary>
+        public static void QueryPoint<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                          double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor
+        {
+            var ops = new SphereOps();
+            DynamicTree<Sphere4, SphereOps>.QueryPoint(s, nodes, spheres, x, y, z, ref ops, ref visitor);
+        }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.RayCastClosest"/>.</summary>
+        public static int RayCastClosest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                         double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
+        {
+            var ops = new SphereOps();
+            return DynamicTree<Sphere4, SphereOps>.RayCastClosest(s, nodes, spheres, new RayQuery(ox, oy, oz, dx, dy, dz), maxT, ref ops, out hitT);
+        }
+    }
+
+    /// <summary>
+    /// The <see cref="DynamicTree"/> operations that touch primitives of type <typeparamref name="T"/>, whose geometry
+    /// <typeparamref name="TOps"/> provides. Initialize, Grow, DestroyProxy, GetUserData, IsProxy and Validate do not
+    /// depend on the primitive type and stay on <see cref="DynamicTree"/>. A NaN in
+    /// <see cref="IPrimitiveOps{T}.FatBounds"/> gives a NaN box that hides other proxies from queries.
+    /// </summary>
+    public static class DynamicTree<T, TOps> where T : unmanaged where TOps : struct, IPrimitiveOps<T>
+    {
+        private const int Null = DynamicTree.Null;
+        private const int StackSize = DynamicTree.StackSize;
+
+        /// <summary>Inserts a proxy and returns its id, or Null if capacity is insufficient.</summary>
+        public static int CreateProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<T> prims, in T prim, int userData, ref TOps ops)
+        {
+            if (DynamicTree.NeedsCapacity(s)) return Null;
+            int id = DynamicTree.Allocate(ref s, nodes);
+            prims[id] = prim;
+            nodes[id].Box = ops.FatBounds(prim, s.MarginAbsolute, s.MarginRelative);
+            nodes[id].Child2 = userData;
+            DynamicTree.InsertLeaf(ref s, nodes, id);
+            s.ProxyCount++;
+            return id;
+        }
+
+        /// <summary>Updates the exact primitive; reinserts only if it left its fat box. Returns true if it reinserted.</summary>
+        public static bool MoveProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<T> prims, int id, in T prim, ref TOps ops)
+        {
+            prims[id] = prim;
+            if (nodes[id].Box.Contains(ops.Bounds(prim))) return false;
+            DynamicTree.RemoveLeaf(ref s, nodes, id);
+            nodes[id].Box = ops.FatBounds(prim, s.MarginAbsolute, s.MarginRelative);
+            DynamicTree.InsertLeaf(ref s, nodes, id);
+            return true;
+        }
+
+        /// <summary>Visits the user data of every proxy that overlaps the query sphere (strict).</summary>
+        public static void QuerySphere<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                           double x, double y, double z, double r, ref TOps ops, ref TV visitor) where TV : struct, IHitVisitor
+        {
+            if (s.Root == Null) return;
+            Span<int> stack = stackalloc int[StackSize];
+            int sp = 0;
+            stack[sp++] = s.Root;
+            while (sp > 0)
+            {
+                int id = stack[--sp];
+                ref readonly var n = ref nodes[id];
+                if (!n.Box.OverlapsSphere(x, y, z, r)) continue;
+                if (n.Child1 == Null)
+                {
+                    if (ops.OverlapsSphere(prims[id], x, y, z, r) && !visitor.Hit(n.Child2)) return;
+                }
+                else
+                {
+                    stack[sp++] = n.Child1;
+                    stack[sp++] = n.Child2;
+                }
+            }
+        }
+
+        /// <summary>Visits the user data of every proxy that strictly contains the point.</summary>
+        public static void QueryPoint<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                          double x, double y, double z, ref TOps ops, ref TV visitor) where TV : struct, IHitVisitor
+        {
+            if (s.Root == Null) return;
+            Span<int> stack = stackalloc int[StackSize];
+            int sp = 0;
+            stack[sp++] = s.Root;
+            while (sp > 0)
+            {
+                int id = stack[--sp];
+                ref readonly var n = ref nodes[id];
+                if (!n.Box.ContainsPoint(x, y, z)) continue;
+                if (n.Child1 == Null)
+                {
+                    if (ops.ContainsPoint(prims[id], x, y, z) && !visitor.Hit(n.Child2)) return;
+                }
+                else
+                {
+                    stack[sp++] = n.Child1;
+                    stack[sp++] = n.Child2;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Closest hit along a normalized ray, front to back. Ties go to the lowest user data. Returns the user data or -1.
+        /// Boxes are tested against hitT widened by <see cref="FlatBvh.Slack"/>; primitives are compared exactly.
+        /// </summary>
+        public static int RayCastClosest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                         in RayQuery ray, double maxT, ref TOps ops, out double hitT)
+        {
+            hitT = maxT;
+            int best = -1;
+            if (s.Root == Null) return best;
+            double ox = ray.OX, oy = ray.OY, oz = ray.OZ, ix = ray.IX, iy = ray.IY, iz = ray.IZ;
+            Span<int> stack = stackalloc int[StackSize];
+            int sp = 0;
+            if (nodes[s.Root].Box.RayEnter(ox, oy, oz, ix, iy, iz, hitT * FlatBvh.Slack) < double.PositiveInfinity) stack[sp++] = s.Root;
+            while (sp > 0)
+            {
+                int id = stack[--sp];
+                ref readonly var n = ref nodes[id];
+                if (n.Child1 == Null)
+                {
+                    double t = ops.Ray(prims[id], ray);
+                    if (t < hitT || (t == hitT && best >= 0 && n.Child2 < best)) { hitT = t; best = n.Child2; }
+                    continue;
+                }
+                double tMax = hitT * FlatBvh.Slack;
+                double t1 = nodes[n.Child1].Box.RayEnter(ox, oy, oz, ix, iy, iz, tMax);
+                double t2 = nodes[n.Child2].Box.RayEnter(ox, oy, oz, ix, iy, iz, tMax);
+                bool h1 = t1 < double.PositiveInfinity, h2 = t2 < double.PositiveInfinity;
+                if (t1 <= t2)
+                {
+                    if (h2) stack[sp++] = n.Child2;
+                    if (h1) stack[sp++] = n.Child1;
+                }
+                else
+                {
+                    if (h1) stack[sp++] = n.Child1;
+                    if (h2) stack[sp++] = n.Child2;
+                }
+            }
+            return best;
+        }
+
     }
 }
