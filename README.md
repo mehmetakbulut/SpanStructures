@@ -93,6 +93,7 @@ The package ships no generic jobs, so it needs no `[assembly: RegisterGenericJob
 | Primitive | Ops | Size | Notes |
 |---|---|---|---|
 | `Sphere4` | `SphereOps` | 32 B | `R <= 0` contains no point; a negative R shrinks every match by \|R\|. A point set is a set of spheres with `R = 0` |
+| `Aabb` | `AabbOps` | 48 B | open predicates, unlike the node box `Box3`; Min > Max on any axis is invalid; a flat box contains no point but is hit by rays and overlaps what it penetrates |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 

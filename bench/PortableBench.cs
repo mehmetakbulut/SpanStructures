@@ -17,9 +17,18 @@ namespace SpanStructures.Benchmarks
         public static void Run()
         {
             Console.WriteLine($"runtime: {RuntimeName()}");
-            Console.WriteLine("|      N | Flat build | Flat set+refit | Dynamic move (1 km) | Sphere query | Point query | Closest ray | Nearest |      Pairs |");
-            Console.WriteLine("|-------:|-----------:|---------------:|--------------------:|-------------:|------------:|------------:|--------:|-----------:|");
-            foreach (var n in new[] { 1_000, 10_000, 100_000 }) Measure(n);
+            Console.WriteLine("| Primitive |      N | Flat build | Flat set+refit | Dynamic move (1 km) | Sphere query | Point query | Closest ray | Nearest |      Pairs |");
+            Console.WriteLine("|:----------|-------:|-----------:|---------------:|--------------------:|-------------:|------------:|------------:|--------:|-----------:|");
+            foreach (var n in new[] { 1_000, 10_000, 100_000 })
+                Measure<Sphere4, SphereOps>("Sphere4", n, (rng, x, y, z, s) => new Sphere4(x, y, z, s),
+                    (p, dx, dy) => new Sphere4(p.X + dx, p.Y + dy, p.Z, p.R));
+            foreach (var n in new[] { 1_000, 10_000, 100_000 })
+                Measure<Aabb, AabbOps>("Aabb", n, (rng, x, y, z, s) =>
+                    {
+                        double hx = s * (0.5 + rng.NextDouble()), hy = s * (0.5 + rng.NextDouble()), hz = s * (0.5 + rng.NextDouble());
+                        return new Aabb(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz);
+                    },
+                    (p, dx, dy) => new Aabb(p.MinX + dx, p.MinY + dy, p.MinZ, p.MaxX + dx, p.MaxY + dy, p.MaxZ));
         }
 
         private static string RuntimeName()
@@ -34,32 +43,39 @@ namespace SpanStructures.Benchmarks
             return Type.GetType("Mono.RuntimeStructs") != null ? fx + " (Mono runtime)" : fx + " (CoreCLR)";
         }
 
-        private static void Measure(int n)
+        /// <summary>
+        /// Measures one primitive type. <paramref name="make"/> builds a primitive around a center with a size from
+        /// 100 to 10,000 (a sphere's radius); <paramref name="shift"/> moves one by (dx, dy, 0).
+        /// </summary>
+        private static void Measure<T, TOps>(string name, int n, Func<Random, double, double, double, double, T> make, Func<T, double, double, T> shift)
+            where T : unmanaged where TOps : struct, IPrimitiveOps<T>
         {
             const int Q = 2000;
             var rng = new Random(1);
+            var ops = new TOps();
             double cell = 100_000, side = cell * System.Math.Pow(n, 1.0 / 3);
-            var a = new Sphere4[n];
-            var b = new Sphere4[n];
+            var a = new T[n];
+            var b = new T[n];
             for (int i = 0; i < n; i++)
             {
-                a[i] = new Sphere4((rng.NextDouble() - 0.5) * side, (rng.NextDouble() - 0.5) * side, (rng.NextDouble() - 0.5) * side, 100 + rng.NextDouble() * 9_900);
-                b[i] = a[i];
-                b[i].X += (rng.NextDouble() - 0.5) * 2_000;
-                b[i].Y += (rng.NextDouble() - 0.5) * 2_000;
+                double x = (rng.NextDouble() - 0.5) * side, y = (rng.NextDouble() - 0.5) * side, z = (rng.NextDouble() - 0.5) * side, size = 100 + rng.NextDouble() * 9_900;
+                a[i] = make(rng, x, y, z, size);
+                double dx = (rng.NextDouble() - 0.5) * 2_000;
+                b[i] = shift(a[i], dx, (rng.NextDouble() - 0.5) * 2_000);
             }
             var queries = new Sphere4[Q];
             var rays = new double[Q * 6];
             for (int i = 0; i < Q; i++)
             {
-                var c = a[rng.Next(n)];
+                ops.Centroid(a[rng.Next(n)], out double cx, out double cy, out double cz);
+                var c = new Sphere4(cx, cy, cz, 0);
                 queries[i] = new Sphere4(c.X, c.Y, c.Z, cell * (0.5 + rng.NextDouble() * 1.5));
                 double dx = rng.NextDouble() - 0.5, dy = rng.NextDouble() - 0.5, dz = rng.NextDouble() - 0.5, l = System.Math.Sqrt(dx * dx + dy * dy + dz * dz);
                 rays[i * 6] = c.X; rays[i * 6 + 1] = c.Y; rays[i * 6 + 2] = c.Z;
                 rays[i * 6 + 3] = dx / l; rays[i * 6 + 4] = dy / l; rays[i * 6 + 5] = dz / l;
             }
 
-            var flat = new FlatSphereBvh();
+            var flat = new FlatPrimitiveBvh<T, TOps>();
             double build = Time(() => flat.Build(a), 1);
 
             bool flip = false;
@@ -72,7 +88,7 @@ namespace SpanStructures.Benchmarks
             }, 1);
             flat.Build(a);
 
-            var dyn = new DynamicSphereTree(2 * n + 2, marginAbsolute: 2_000);
+            var dyn = new DynamicPrimitiveTree<T, TOps>(2 * n + 2, marginAbsolute: 2_000);
             var proxies = new int[n];
             for (int i = 0; i < n; i++) proxies[i] = dyn.CreateProxy(a[i], i);
             flip = false;
@@ -118,7 +134,7 @@ namespace SpanStructures.Benchmarks
                 sink += v.Count;
             }, 1);
 
-            Console.WriteLine($"| {n,6} | {Ms(build),10} | {Ms(refit),14} | {Ms(move),19} | {Us(sphere),12} | {Us(point),11} | {Us(ray),11} | {Us(nearest),7} | {Ms(pairs),10} |");
+            Console.WriteLine($"| {name,-9} | {n,6} | {Ms(build),10} | {Ms(refit),14} | {Ms(move),19} | {Us(sphere),12} | {Us(point),11} | {Us(ray),11} | {Us(nearest),7} | {Ms(pairs),10} |");
             Sink += sink;
         }
 
