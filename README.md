@@ -95,13 +95,14 @@ The package ships no generic jobs, so it needs no `[assembly: RegisterGenericJob
 | `Sphere4` | `SphereOps` | 32 B | `R <= 0` contains no point; a negative R shrinks every match by \|R\|. A point set is a set of spheres with `R = 0` |
 | `Aabb` | `AabbOps` | 48 B | open predicates, unlike the node box `Box3`; Min > Max on any axis is invalid; a flat box contains no point but is hit by rays and overlaps what it penetrates |
 | `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B gives bit-identical results to `Sphere4`; DynamicTree margins are relative to R |
+| `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never in a pair; watertight closed rays; a zero normal is invalid |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
 - Each predicate follows from the signed distance `Distance` (negative inside): sphere overlap is `Distance < r`, point containment is `Distance < 0`, and a pair overlaps when one penetrates the other.
 - Overlaps are open (touching does not count). Rays are closed: a tangent ray hits, and an origin on or inside the shape hits at 0.
 - NaN or invalid primitives never match. Pair tests give bitwise the same answer in either order.
-- `RayCastClosest` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box still competes for ties. Primitives are compared exactly.
+- `QuerySphere`, `RayCastClosest` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. Primitives are compared exactly.
 
 ## Core design
 

@@ -306,17 +306,22 @@ namespace SpanStructures
             }
         }
 
-        /// <summary>Visits every primitive that overlaps the query sphere (strict).</summary>
+        /// <summary>
+        /// Visits every primitive that overlaps the query sphere (strict). Node boxes are tested against r widened by
+        /// <see cref="FlatBvh.Slack"/>, so a primitive whose distance rounds just below its box's (a triangle lying in a
+        /// face of its node box) is still found; primitives are tested exactly.
+        /// </summary>
         public static void QuerySphere<TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
                                            double x, double y, double z, double r, ref TOps ops, ref TV visitor) where TV : struct, IHitVisitor
         {
             if (nodes.Length == 0) return;
+            double rBox = r * FlatBvh.Slack;
             Span<int> stack = stackalloc int[FlatBvh.StackSize];
             int sp = 0, i = 0;
             while (true)
             {
                 ref readonly var n = ref nodes[i];
-                if (n.Box.OverlapsSphere(x, y, z, r))
+                if (n.Box.OverlapsSphere(x, y, z, rBox))
                 {
                     if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++)

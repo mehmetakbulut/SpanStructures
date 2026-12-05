@@ -37,6 +37,13 @@ namespace SpanStructures.Benchmarks
                         return new Capsule(x - ux * h, y - uy * h, z - uz * h, x + ux * h, y + uy * h, z + uz * h, 0.25 * s);
                     },
                     (p, dx, dy) => new Capsule(p.AX + dx, p.AY + dy, p.AZ, p.BX + dx, p.BY + dy, p.BZ, p.R));
+            foreach (var n in new[] { 1_000, 10_000, 100_000 })
+                Measure<Triangle, TriangleOps>("Triangle", n, (rng, x, y, z, s) =>
+                    {
+                        double R() => (rng.NextDouble() - 0.5) * 2 * s;
+                        return new Triangle(x + R(), y + R(), z + R(), x + R(), y + R(), z + R(), x + R(), y + R(), z + R());
+                    },
+                    (p, dx, dy) => new Triangle(p.AX + dx, p.AY + dy, p.AZ, p.BX + dx, p.BY + dy, p.BZ, p.CX + dx, p.CY + dy, p.CZ));
         }
 
         private static string RuntimeName()
