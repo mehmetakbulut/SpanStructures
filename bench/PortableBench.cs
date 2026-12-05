@@ -29,6 +29,14 @@ namespace SpanStructures.Benchmarks
                         return new Aabb(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz);
                     },
                     (p, dx, dy) => new Aabb(p.MinX + dx, p.MinY + dy, p.MinZ, p.MaxX + dx, p.MaxY + dy, p.MaxZ));
+            foreach (var n in new[] { 1_000, 10_000, 100_000 })
+                Measure<Capsule, CapsuleOps>("Capsule", n, (rng, x, y, z, s) =>
+                    {
+                        double ux = rng.NextDouble() - 0.5, uy = rng.NextDouble() - 0.5, uz = rng.NextDouble() - 0.5;
+                        double h = s / System.Math.Sqrt(ux * ux + uy * uy + uz * uz);
+                        return new Capsule(x - ux * h, y - uy * h, z - uz * h, x + ux * h, y + uy * h, z + uz * h, 0.25 * s);
+                    },
+                    (p, dx, dy) => new Capsule(p.AX + dx, p.AY + dy, p.AZ, p.BX + dx, p.BY + dy, p.BZ, p.R));
         }
 
         private static string RuntimeName()
