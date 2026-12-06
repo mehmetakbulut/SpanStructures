@@ -18,6 +18,9 @@ namespace SpanStructures
             Direction = direction;
             MaxDistance = maxDistance;
         }
+
+        /// <summary>The ray with its inverse direction, as the trees' ray queries take it; <see cref="MaxDistance"/> is not part of it.</summary>
+        public readonly RayQuery ToRayQuery() => new RayQuery(Origin.x, Origin.y, Origin.z, Direction.x, Direction.y, Direction.z);
     }
 
     /// <summary>Result of a closest-hit ray query or a nearest-neighbor query.</summary>

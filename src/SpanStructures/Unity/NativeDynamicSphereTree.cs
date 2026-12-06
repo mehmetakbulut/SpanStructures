@@ -1,0 +1,77 @@
+using Unity.Collections;
+using Unity.Jobs;
+
+namespace SpanStructures
+{
+    /// <summary>
+    /// <see cref="NativeDynamicPrimitiveTree{T, TOps}"/> over spheres: the Unity counterpart of <see cref="DynamicSphereTree"/>,
+    /// with the same methods and rules. Spheres must be finite, as for <see cref="DynamicTree"/>. The sphere jobs,
+    /// such as <see cref="DynamicSphereTreeQuerySpheresJob"/>, take this type.
+    /// </summary>
+    public struct NativeDynamicSphereTree : INativeDisposable
+    {
+        private NativeDynamicPrimitiveTree<Sphere4, SphereOps> m_Tree;
+
+        /// <param name="capacity">Number of nodes to allocate up front (at least 4); a proxy needs about two.</param>
+        /// <param name="allocator">Allocator of the node and sphere lists and the header.</param>
+        /// <param name="marginAbsolute">Fat-box margin added to every radius.</param>
+        /// <param name="marginRelative">Fat-box margin as a multiple of the radius.</param>
+        public NativeDynamicSphereTree(int capacity, AllocatorManager.AllocatorHandle allocator, double marginAbsolute = 0, double marginRelative = 0)
+        {
+            m_Tree = new NativeDynamicPrimitiveTree<Sphere4, SphereOps>(capacity, allocator, marginAbsolute, marginRelative);
+        }
+
+        public bool IsCreated => m_Tree.IsCreated;
+        public int ProxyCount => m_Tree.ProxyCount;
+        public int NodeCount => m_Tree.NodeCount;
+        /// <summary>Allocated nodes, used and free.</summary>
+        public int Capacity => m_Tree.Capacity;
+        public int Height => m_Tree.Height;
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.Reinserts"/>
+        public int Reinserts => m_Tree.Reinserts;
+
+        public DynamicTreeState State => m_Tree.State;
+        /// <summary>All allocated nodes, including free ones (Height -1).</summary>
+        public NativeArray<DynamicTreeNode>.ReadOnly Nodes => m_Tree.Nodes;
+        /// <summary>Exact spheres indexed by proxy id; entries of free nodes are stale.</summary>
+        public NativeArray<Sphere4>.ReadOnly Spheres => m_Tree.Primitives;
+
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.Reserve"/>
+        public void Reserve(int proxies) => m_Tree.Reserve(proxies);
+
+        /// <summary>Inserts a proxy and returns its id.</summary>
+        public int CreateProxy(in Sphere4 sphere, int userData) => m_Tree.CreateProxy(sphere, userData);
+
+        public void DestroyProxy(int id) => m_Tree.DestroyProxy(id);
+
+        /// <summary>Updates the exact sphere; reinserts only if it left its fat box. Returns true if it reinserted.</summary>
+        public bool MoveProxy(int id, in Sphere4 sphere) => m_Tree.MoveProxy(id, sphere);
+
+        public int GetUserData(int id) => m_Tree.GetUserData(id);
+
+        /// <summary>True if <paramref name="id"/> is a live proxy.</summary>
+        public bool IsProxy(int id) => m_Tree.IsProxy(id);
+
+        /// <inheritdoc cref="DynamicTree.QuerySphere"/>
+        public void QuerySphere<TV>(double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor =>
+            m_Tree.QuerySphere(x, y, z, r, ref visitor);
+
+        /// <summary>Visits the user data of every proxy whose sphere strictly contains the point.</summary>
+        public void QueryPoint<TV>(double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor =>
+            m_Tree.QueryPoint(x, y, z, ref visitor);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest"/>
+        public int RayCastClosest(in RayQuery ray, double maxT, out double hitT) => m_Tree.RayCastClosest(ray, maxT, out hitT);
+
+        /// <inheritdoc cref="DynamicTree.RayCastClosest"/>
+        public int RayCastClosest(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT) =>
+            m_Tree.RayCastClosest(ox, oy, oz, dx, dy, dz, maxT, out hitT);
+
+        /// <summary>Returns the number of leaves, or -1 if the structure is inconsistent.</summary>
+        public int Validate() => m_Tree.Validate();
+
+        public void Dispose() => m_Tree.Dispose();
+
+        public JobHandle Dispose(JobHandle inputDeps) => m_Tree.Dispose(inputDeps);
+    }
+}

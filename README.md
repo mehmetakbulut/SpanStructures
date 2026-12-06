@@ -6,7 +6,7 @@ Allocation-free bounding volume hierarchies over spheres and other primitives, i
 - `DynamicTree<T, TOps>`: AVL-balanced AABB tree with fattened proxies for incremental updates.
 - `FlatPrimitiveBvh<T, TOps>`, `DynamicPrimitiveTree<T, TOps>`: array-backed owners of the two trees for managed code.
 - `FlatBvh`, `DynamicTree`, `FlatSphereBvh` and `DynamicSphereTree` keep their sphere-only API.
-- Unity only: `NativeFlatBvh`, `NativeDynamicTree` and Burst jobs, in the optional assembly `SpanStructures.Unity`.
+- Unity only: `NativeFlatPrimitiveBvh<T, TOps>`, `NativeDynamicPrimitiveTree<T, TOps>`, the sphere owners `NativeFlatSphereBvh` and `NativeDynamicSphereTree`, and Burst jobs, in the optional assembly `SpanStructures.Unity`.
 
 ## Layout
 
@@ -35,7 +35,7 @@ or in `Packages/manifest.json`:
 The package needs Unity 6000.3 or later. The rest is optional:
 
 - `src/SpanStructures/Unity` provides ready-made types for Burst and the Jobs system. Unity compiles it once the project has the Burst and Collections packages.
-- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs and compare every result with the managed trees, and compile only once the project has the Burst and Collections packages.
+- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Capsule`, `Triangle` and ops with a vertex buffer, compare every result with the managed trees, and compile only once the project has the Burst and Collections packages.
 
 ### Sample project
 
@@ -49,17 +49,22 @@ unity test src/SpanStructures/Samples~ --mode EditMode --output test-results.xml
 
 The types are in the `SpanStructures` namespace.
 
-- `NativeFlatBvh`: a `FlatBvh` stored in `NativeList`s, with `Build`, `Update` (takes new spheres, then refits or rebuilds), `Set`, `Refit`, `RefitOrRebuild` and every query.
-- `NativeDynamicTree`: a `DynamicTree` stored in `NativeList`s that grows on demand, with proxy edits and queries.
-- Jobs: `FlatBvhBuildJob`, `FlatBvhUpdateJob` and `FlatBvhPairsJob`, and the parallel queries `FlatBvhQuerySpheresJob`, `FlatBvhQueryPointsJob`, `FlatBvhRayCastJob`, `FlatBvhNearestJob`, `DynamicTreeQuerySpheresJob`, `DynamicTreeQueryPointsJob` and `DynamicTreeRayCastJob`. Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Ray and nearest queries write one `BvhHit` per query. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
+- `NativeFlatPrimitiveBvh<T, TOps>`: a `FlatBvh<T, TOps>` stored in `NativeList`s, with `Build`, `Update` (takes new primitives, then refits or rebuilds), `Set`, `Get`, `Refit`, `RefitOrRebuild`, `Degradation`, `SahCost` and every query. The Unity counterpart of `FlatPrimitiveBvh<T, TOps>`.
+- `NativeDynamicPrimitiveTree<T, TOps>`: a `DynamicTree<T, TOps>` stored in `NativeList`s that grows on demand, with proxy edits, a `Reinserts` count and queries. The Unity counterpart of `DynamicPrimitiveTree<T, TOps>`.
+- `NativeFlatSphereBvh` and `NativeDynamicSphereTree`: the same over `Sphere4`, like `FlatSphereBvh` and `DynamicSphereTree`.
+- Both trees keep their `TOps` value and pass it to every call, so ops with context work: a vertex buffer in a `NativeArray` field is checked by the job system like the trees' own lists. Ray queries take a `RayQuery` or origin and direction; `BvhRay.ToRayQuery()` converts.
+- Jobs over `NativeFlatPrimitiveBvh<T, TOps>`: `FlatBvhBuildJob<T, TOps>`, `FlatBvhUpdateJob<T, TOps>` and `FlatBvhPairsJob<T, TOps>`, and the parallel queries `FlatBvhQuerySpheresJob<T, TOps>`, `FlatBvhQueryPointsJob<T, TOps>`, `FlatBvhRayCastJob<T, TOps>` and `FlatBvhNearestJob<T, TOps>`.
+- Jobs over `NativeDynamicPrimitiveTree<T, TOps>`: `DynamicTreeCreateJob<T, TOps>`, `DynamicTreeMoveJob<T, TOps>` and `DynamicTreeDestroyJob<T, TOps>`, and the parallel queries `DynamicTreeQuerySpheresJob<T, TOps>`, `DynamicTreeQueryPointsJob<T, TOps>` and `DynamicTreeRayCastJob<T, TOps>`.
+- The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhNearestJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob` and `DynamicSphereTreeRayCastJob`.
+- Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Ray and nearest queries write one `BvhHit` per query. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
 
 The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
 
 ```csharp
-var tree = new NativeFlatBvh(spheres.Length, Allocator.Persistent);
+var tree = new NativeFlatSphereBvh(spheres.Length, Allocator.Persistent);
 var hits = new NativeStream(queries.Length, Allocator.TempJob);
-JobHandle h = new FlatBvhUpdateJob { Tree = tree, Input = spheres }.Schedule(dependsOn);
-h = new FlatBvhQuerySpheresJob { Tree = tree, Queries = queries, Hits = hits.AsWriter() }.Schedule(queries.Length, 32, h);
+JobHandle h = new FlatSphereBvhUpdateJob { Tree = tree, Input = spheres }.Schedule(dependsOn);
+h = new FlatSphereBvhQuerySpheresJob { Tree = tree, Queries = queries, Hits = hits.AsWriter() }.Schedule(queries.Length, 32, h);
 h.Complete();
 
 NativeStream.Reader reader = hits.AsReader();
@@ -76,7 +81,7 @@ hits.Dispose();
 [BurstCompile]
 struct CountNeighborsJob : IJobParallelFor
 {
-    [ReadOnly] public NativeFlatBvh Tree;
+    [ReadOnly] public NativeFlatSphereBvh Tree;
     [ReadOnly] public NativeArray<Sphere4> Spheres;
     [WriteOnly] public NativeArray<int> Counts;
 
@@ -90,7 +95,19 @@ struct CountNeighborsJob : IJobParallelFor
 }
 ```
 
-The package ships no generic jobs, so it needs no `[assembly: RegisterGenericJobType]`.
+```csharp
+var tree = new NativeFlatPrimitiveBvh<Aabb, AabbOps>(boxes.Length, Allocator.Persistent);
+JobHandle h = new FlatBvhBuildJob<Aabb, AabbOps> { Tree = tree, Input = boxes }.Schedule(dependsOn);
+h = new FlatBvhRayCastJob<Aabb, AabbOps> { Tree = tree, Rays = rays, Results = hits }.Schedule(rays.Length, 32, h);
+```
+
+Burst compiles a generic job for the type arguments it sees where a non-generic method creates it, as above. A job created inside a generic method, or scheduled from Burst code, needs its type arguments named once so that Burst finds it:
+
+```csharp
+[assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Aabb, AabbOps>))]
+```
+
+The sphere jobs are not generic and need no registration.
 
 ## Primitives
 
