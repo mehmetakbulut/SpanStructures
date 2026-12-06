@@ -35,7 +35,7 @@ namespace BurstSmokeTest.Tests
         public void RestoreBurstOptions() => BurstCompiler.Options.EnableBurstCompileSynchronously = _wasSynchronous;
 
         [Test]
-        public void FlatBvhJobs_OnRandomInput_MatchManagedFlatSphereBvh()
+        public void FlatSphereBvhJobs_OnRandomInput_MatchManagedFlatSphereBvh()
         {
             // Arrange
             var rng = new Random(Seed);
@@ -54,7 +54,7 @@ namespace BurstSmokeTest.Tests
             var managed = new FlatSphereBvh();
             managed.Build(input);
 
-            var tree = new NativeFlatBvh(16, Allocator.TempJob); // small capacity: the build job grows the lists
+            var tree = new NativeFlatSphereBvh(16, Allocator.TempJob); // small capacity: the build job grows the lists
             var nInput = new NativeArray<Sphere4>(input, Allocator.TempJob);
             var nSpheres = new NativeArray<Sphere4>(querySpheres, Allocator.TempJob);
             var nPoints = new NativeArray<double3>(points, Allocator.TempJob);
@@ -67,13 +67,13 @@ namespace BurstSmokeTest.Tests
             try
             {
                 // Act: one build, then five query jobs that read the tree at the same time
-                JobHandle build = new FlatBvhBuildJob { Tree = tree, Input = nInput }.Schedule();
+                JobHandle build = new FlatSphereBvhBuildJob { Tree = tree, Input = nInput }.Schedule();
                 var handles = new NativeArray<JobHandle>(5, Allocator.Temp);
-                handles[0] = new FlatBvhQuerySpheresJob { Tree = tree, Queries = nSpheres, Hits = sphereHits.AsWriter() }.Schedule(QueryCount, 16, build);
-                handles[1] = new FlatBvhQueryPointsJob { Tree = tree, Points = nPoints, Hits = pointHits.AsWriter() }.Schedule(QueryCount, 16, build);
-                handles[2] = new FlatBvhRayCastJob { Tree = tree, Rays = nRays, Results = rayHits }.Schedule(QueryCount, 16, build);
-                handles[3] = new FlatBvhNearestJob { Tree = tree, Points = nPoints, Results = nearest }.Schedule(QueryCount, 16, build);
-                handles[4] = new FlatBvhPairsJob { Tree = tree, Pairs = pairs }.Schedule(build);
+                handles[0] = new FlatSphereBvhQuerySpheresJob { Tree = tree, Queries = nSpheres, Hits = sphereHits.AsWriter() }.Schedule(QueryCount, 16, build);
+                handles[1] = new FlatSphereBvhQueryPointsJob { Tree = tree, Points = nPoints, Hits = pointHits.AsWriter() }.Schedule(QueryCount, 16, build);
+                handles[2] = new FlatSphereBvhRayCastJob { Tree = tree, Rays = nRays, Results = rayHits }.Schedule(QueryCount, 16, build);
+                handles[3] = new FlatSphereBvhNearestJob { Tree = tree, Points = nPoints, Results = nearest }.Schedule(QueryCount, 16, build);
+                handles[4] = new FlatSphereBvhPairsJob { Tree = tree, Pairs = pairs }.Schedule(build);
                 JobHandle.CombineDependencies(handles).Complete();
                 handles.Dispose();
 
@@ -129,7 +129,7 @@ namespace BurstSmokeTest.Tests
         }
 
         [Test]
-        public void FlatBvhUpdateJob_OverManyFrames_MatchesManagedRefitOrRebuild()
+        public void FlatSphereBvhUpdateJob_OverManyFrames_MatchesManagedRefitOrRebuild()
         {
             // Arrange
             var rng = new Random(Seed + 1);
@@ -138,11 +138,11 @@ namespace BurstSmokeTest.Tests
             for (int i = 0; i < N; i++) velocity[i] = RandomPoint(rng, 2_000);
             var managed = new FlatSphereBvh();
             managed.Build(input);
-            var tree = new NativeFlatBvh(N, Allocator.TempJob);
+            var tree = new NativeFlatSphereBvh(N, Allocator.TempJob);
             var nInput = new NativeArray<Sphere4>(input, Allocator.TempJob);
             try
             {
-                new FlatBvhBuildJob { Tree = tree, Input = nInput }.Schedule().Complete();
+                new FlatSphereBvhBuildJob { Tree = tree, Input = nInput }.Schedule().Complete();
 
                 for (int frame = 0; frame < 40; frame++)
                 {
@@ -154,7 +154,7 @@ namespace BurstSmokeTest.Tests
                     }
                     nInput.CopyFrom(input);
                     managed.RefitOrRebuild();
-                    new FlatBvhUpdateJob { Tree = tree, Input = nInput }.Schedule().Complete();
+                    new FlatSphereBvhUpdateJob { Tree = tree, Input = nInput }.Schedule().Complete();
 
                     // Assert
                     Assert.That(tree.Rebuilds, Is.EqualTo(managed.Rebuilds), $"rebuilds after frame {frame}");
@@ -170,7 +170,7 @@ namespace BurstSmokeTest.Tests
         }
 
         [Test]
-        public void NativeDynamicTree_EditedInBurstJob_MatchesManagedDynamicSphereTree()
+        public void NativeDynamicSphereTree_EditedInBurstJob_MatchesManagedDynamicSphereTree()
         {
             // Arrange
             var rng = new Random(Seed + 2);
@@ -208,7 +208,7 @@ namespace BurstSmokeTest.Tests
             }
             for (int i = 0; i < N; i++) if (i % 5 == 0) managed.DestroyProxy(managedIds[i]);
 
-            var tree = new NativeDynamicTree(4, Allocator.TempJob, margin); // capacity 4: the job grows the tree
+            var tree = new NativeDynamicSphereTree(4, Allocator.TempJob, margin); // capacity 4: the job grows the tree
             var nSpheres = new NativeArray<Sphere4>(spheres, Allocator.TempJob);
             var nMoves = new NativeArray<Sphere4>(moves, Allocator.TempJob);
             var ids = new NativeList<int>(N, Allocator.TempJob);
@@ -221,11 +221,11 @@ namespace BurstSmokeTest.Tests
             try
             {
                 // Act: the same edits in a Burst job, then three query jobs that read the tree at the same time
-                JobHandle edit = new DynamicTreeEditJob { Tree = tree, Spheres = nSpheres, Moves = nMoves, Ids = ids }.Schedule();
+                JobHandle edit = new DynamicSphereTreeEditJob { Tree = tree, Spheres = nSpheres, Moves = nMoves, Ids = ids }.Schedule();
                 JobHandle.CombineDependencies(
-                    new DynamicTreeQuerySpheresJob { Tree = tree, Queries = nQueries, Hits = sphereHits.AsWriter() }.Schedule(QueryCount, 16, edit),
-                    new DynamicTreeQueryPointsJob { Tree = tree, Points = nPoints, Hits = pointHits.AsWriter() }.Schedule(QueryCount, 16, edit),
-                    new DynamicTreeRayCastJob { Tree = tree, Rays = nRays, Results = rayHits }.Schedule(QueryCount, 16, edit)).Complete();
+                    new DynamicSphereTreeQuerySpheresJob { Tree = tree, Queries = nQueries, Hits = sphereHits.AsWriter() }.Schedule(QueryCount, 16, edit),
+                    new DynamicSphereTreeQueryPointsJob { Tree = tree, Points = nPoints, Hits = pointHits.AsWriter() }.Schedule(QueryCount, 16, edit),
+                    new DynamicSphereTreeRayCastJob { Tree = tree, Rays = nRays, Results = rayHits }.Schedule(QueryCount, 16, edit)).Complete();
 
                 // Assert: same ids and the same structure
                 for (int i = 0; i < N; i++) Assert.That(ids[i], Is.EqualTo(managedIds[i]), $"id of proxy {i}");
@@ -268,7 +268,7 @@ namespace BurstSmokeTest.Tests
             }
         }
 
-        private static void AssertSameTree(in NativeFlatBvh tree, FlatSphereBvh managed)
+        private static void AssertSameTree(in NativeFlatSphereBvh tree, FlatSphereBvh managed)
         {
             Assert.That(tree.Count, Is.EqualTo(managed.Count));
             Assert.That(tree.NodeCount, Is.EqualTo(managed.NodeCount));
@@ -351,9 +351,9 @@ namespace BurstSmokeTest.Tests
     /// small tree. Runs as Burst code, including the growth of the native lists.
     /// </summary>
     [BurstCompile(FloatMode = FloatMode.Strict)]
-    public struct DynamicTreeEditJob : IJob
+    public struct DynamicSphereTreeEditJob : IJob
     {
-        public NativeDynamicTree Tree;
+        public NativeDynamicSphereTree Tree;
         [ReadOnly] public NativeArray<Sphere4> Spheres;
         [ReadOnly] public NativeArray<Sphere4> Moves;
         public NativeList<int> Ids;

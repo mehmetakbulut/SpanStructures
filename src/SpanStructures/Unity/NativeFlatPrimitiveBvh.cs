@@ -6,85 +6,99 @@ using Unity.Jobs;
 namespace SpanStructures
 {
     /// <summary>
-    /// Native owner of a <see cref="FlatBvh"/>: the Unity counterpart of <see cref="FlatSphereBvh"/>. Every method
-    /// runs on the main thread and inside Burst jobs. The lists keep their length in native memory, so a tree built
-    /// by one job is complete for the jobs that depend on it, and <see cref="Nodes"/> always holds exactly the built
-    /// nodes.
+    /// Native owner of a <see cref="FlatBvh{T, TOps}"/>: the Unity counterpart of <see cref="FlatPrimitiveBvh{T, TOps}"/>.
+    /// Every method runs on the main thread and inside Burst jobs. The lists keep their length in native memory, so a
+    /// tree built by one job is complete for the jobs that depend on it, and <see cref="Nodes"/> always holds exactly
+    /// the built nodes.
     /// <para>
     /// Pass the tree to a job as a field: with <c>[ReadOnly]</c> for queries, so several query jobs can run at once,
-    /// and without it for <see cref="Build(ReadOnlySpan{Sphere4})"/>, <see cref="Update(ReadOnlySpan{Sphere4}, double)"/>,
+    /// and without it for <see cref="Build(ReadOnlySpan{T})"/>, <see cref="Update(ReadOnlySpan{T}, double)"/>,
     /// <see cref="Set"/> and the refit methods.
     /// </para>
+    /// <para>
+    /// The ops value lives in this struct, not in native memory: give it to the constructor, or set <see cref="Ops"/>
+    /// before copying the tree into jobs. Native containers inside it, such as a vertex buffer, are checked by the job
+    /// system like the tree's own lists, and the tree does not dispose them.
+    /// </para>
     /// </summary>
-    public struct NativeFlatBvh : INativeDisposable
+    public struct NativeFlatPrimitiveBvh<T, TOps> : INativeDisposable where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
         private NativeList<FlatBvhNode> m_Nodes;
-        private NativeList<Sphere4> m_Prims;
+        private NativeList<T> m_Prims;
         private NativeList<int> m_LeafToInput;
         private NativeList<int> m_InputToLeaf;
         private NativeReference<int> m_Rebuilds;
+        private TOps m_Ops;
         private readonly int m_LeafSize;
 
-        /// <param name="initialCapacity">Number of spheres to reserve storage for; the lists grow on demand.</param>
+        /// <param name="initialCapacity">Number of primitives to reserve storage for; the lists grow on demand.</param>
         /// <param name="allocator">Allocator of the lists and the build counter.</param>
-        /// <param name="leafSize">Maximum number of spheres per leaf.</param>
-        public NativeFlatBvh(int initialCapacity, AllocatorManager.AllocatorHandle allocator, int leafSize = FlatBvh.DefaultLeafSize)
+        /// <param name="leafSize">Maximum number of primitives per leaf.</param>
+        /// <param name="ops">The primitive geometry, with any context it needs.</param>
+        public NativeFlatPrimitiveBvh(int initialCapacity, AllocatorManager.AllocatorHandle allocator, int leafSize = FlatBvh.DefaultLeafSize, TOps ops = default)
         {
             if (initialCapacity < 1) initialCapacity = 1;
             m_Nodes = new NativeList<FlatBvhNode>(FlatBvh.MaxNodes(initialCapacity), allocator);
-            m_Prims = new NativeList<Sphere4>(initialCapacity, allocator);
+            m_Prims = new NativeList<T>(initialCapacity, allocator);
             m_LeafToInput = new NativeList<int>(initialCapacity, allocator);
             m_InputToLeaf = new NativeList<int>(initialCapacity, allocator);
             m_Rebuilds = new NativeReference<int>(allocator);
+            m_Ops = ops;
             m_LeafSize = leafSize < 1 ? 1 : leafSize;
         }
 
         public bool IsCreated => m_Nodes.IsCreated;
         public int LeafSize => m_LeafSize;
-        /// <summary>Number of spheres the tree was built over.</summary>
+        /// <summary>Number of primitives the tree was built over.</summary>
         public int Count => m_Prims.Length;
         public int NodeCount => m_Nodes.Length;
-        /// <summary>Number of builds so far, including those by <see cref="Update(ReadOnlySpan{Sphere4}, double)"/> and <see cref="RefitOrRebuild"/>.</summary>
+        /// <summary>Number of builds so far, including those by <see cref="Update(ReadOnlySpan{T}, double)"/> and <see cref="RefitOrRebuild"/>.</summary>
         public int Rebuilds => m_Rebuilds.Value;
+        /// <summary>The primitive geometry. A copy of the tree made before setting it keeps the old value.</summary>
+        public TOps Ops
+        {
+            get => m_Ops;
+            set => m_Ops = value;
+        }
 
         /// <summary>The built nodes in depth-first order.</summary>
         public NativeArray<FlatBvhNode>.ReadOnly Nodes => m_Nodes.AsArray().AsReadOnly();
-        /// <summary>The spheres in leaf order.</summary>
-        public NativeArray<Sphere4>.ReadOnly Primitives => m_Prims.AsArray().AsReadOnly();
+        /// <summary>The primitives in leaf order.</summary>
+        public NativeArray<T>.ReadOnly Primitives => m_Prims.AsArray().AsReadOnly();
         public NativeArray<int>.ReadOnly LeafToInput => m_LeafToInput.AsArray().AsReadOnly();
         public NativeArray<int>.ReadOnly InputToLeaf => m_InputToLeaf.AsArray().AsReadOnly();
 
         private ReadOnlySpan<FlatBvhNode> NodeSpan => m_Nodes.AsArray().AsReadOnlySpan();
-        private ReadOnlySpan<Sphere4> PrimSpan => m_Prims.AsArray().AsReadOnlySpan();
+        private ReadOnlySpan<T> PrimSpan => m_Prims.AsArray().AsReadOnlySpan();
         private ReadOnlySpan<int> LeafToInputSpan => m_LeafToInput.AsArray().AsReadOnlySpan();
 
         /// <summary>
         /// Builds the tree over <paramref name="input"/>; queries then report indices into it.
         /// <paramref name="input"/> must not be memory of this tree, such as <see cref="Primitives"/>.
         /// </summary>
-        public void Build(ReadOnlySpan<Sphere4> input)
+        public void Build(ReadOnlySpan<T> input)
         {
             int n = input.Length;
             m_Nodes.ResizeUninitialized(FlatBvh.MaxNodes(n));
             m_Prims.ResizeUninitialized(n);
             m_LeafToInput.ResizeUninitialized(n);
             m_InputToLeaf.ResizeUninitialized(n);
-            int nodeCount = FlatBvh.Build(input, m_Nodes.AsArray().AsSpan(), m_Prims.AsArray().AsSpan(),
-                                          m_LeafToInput.AsArray().AsSpan(), m_InputToLeaf.AsArray().AsSpan(), m_LeafSize);
+            int nodeCount = FlatBvh<T, TOps>.Build(input, m_Nodes.AsArray().AsSpan(), m_Prims.AsArray().AsSpan(),
+                                                   m_LeafToInput.AsArray().AsSpan(), m_InputToLeaf.AsArray().AsSpan(), ref m_Ops, m_LeafSize);
             m_Nodes.ResizeUninitialized(nodeCount);
             m_Rebuilds.Value++;
         }
 
-        /// <inheritdoc cref="Build(ReadOnlySpan{Sphere4})"/>
-        public void Build(NativeArray<Sphere4> input) => Build(input.AsReadOnlySpan());
+        /// <inheritdoc cref="Build(ReadOnlySpan{T})"/>
+        public void Build(NativeArray<T> input) => Build(input.AsReadOnlySpan());
 
         /// <summary>
-        /// Takes new spheres for the same input and keeps the tree usable: refits, and rebuilds if
+        /// Takes new primitives for the same input and keeps the tree usable: refits, and rebuilds if
         /// <see cref="FlatBvh.Degradation"/> exceeds <paramref name="rebuildThreshold"/> or the input length changed.
-        /// Returns true if it rebuilt. Gives the same tree as <see cref="FlatSphereBvh.Set"/> for every element followed
-        /// by <see cref="FlatSphereBvh.RefitOrRebuild"/>.
+        /// Returns true if it rebuilt. Gives the same tree as <see cref="FlatPrimitiveBvh{T, TOps}.Set"/> for every
+        /// element followed by <see cref="FlatPrimitiveBvh{T, TOps}.RefitOrRebuild"/>.
         /// </summary>
-        public bool Update(ReadOnlySpan<Sphere4> input, double rebuildThreshold = FlatSphereBvh.DefaultRebuildThreshold)
+        public bool Update(ReadOnlySpan<T> input, double rebuildThreshold = FlatSphereBvh.DefaultRebuildThreshold)
         {
             int n = input.Length;
             if (n != Count)
@@ -92,39 +106,39 @@ namespace SpanStructures
                 Build(input);
                 return true;
             }
-            Span<Sphere4> prims = m_Prims.AsArray().AsSpan();
+            Span<T> prims = m_Prims.AsArray().AsSpan();
             ReadOnlySpan<int> inputToLeaf = m_InputToLeaf.AsArray().AsReadOnlySpan();
             for (int i = 0; i < n; i++) prims[inputToLeaf[i]] = input[i];
             Span<FlatBvhNode> nodes = m_Nodes.AsArray().AsSpan();
-            FlatBvh.Refit(nodes, prims);
+            FlatBvh<T, TOps>.Refit(nodes, prims, ref m_Ops);
             if (n == 0 || FlatBvh.Degradation(nodes) <= rebuildThreshold) return false;
             Build(input);
             return true;
         }
 
-        /// <inheritdoc cref="Update(ReadOnlySpan{Sphere4}, double)"/>
-        public bool Update(NativeArray<Sphere4> input, double rebuildThreshold = FlatSphereBvh.DefaultRebuildThreshold) =>
+        /// <inheritdoc cref="Update(ReadOnlySpan{T}, double)"/>
+        public bool Update(NativeArray<T> input, double rebuildThreshold = FlatSphereBvh.DefaultRebuildThreshold) =>
             Update(input.AsReadOnlySpan(), rebuildThreshold);
 
-        /// <summary>Replaces the sphere of input element <paramref name="inputIndex"/>; call a refit method afterwards.</summary>
-        public void Set(int inputIndex, in Sphere4 sphere)
+        /// <summary>Replaces the primitive of input element <paramref name="inputIndex"/>; call a refit method afterwards.</summary>
+        public void Set(int inputIndex, in T primitive)
         {
             CheckInputIndex(inputIndex);
-            m_Prims[m_InputToLeaf[inputIndex]] = sphere;
+            m_Prims[m_InputToLeaf[inputIndex]] = primitive;
         }
 
-        /// <summary>Current sphere of input element <paramref name="inputIndex"/>.</summary>
-        public Sphere4 Get(int inputIndex)
+        /// <summary>Current primitive of input element <paramref name="inputIndex"/>.</summary>
+        public T Get(int inputIndex)
         {
             CheckInputIndex(inputIndex);
             return m_Prims[m_InputToLeaf[inputIndex]];
         }
 
         /// <summary>Recomputes every box after <see cref="Set"/>, keeping the tree's shape.</summary>
-        public void Refit() => FlatBvh.Refit(m_Nodes.AsArray().AsSpan(), PrimSpan);
+        public void Refit() => FlatBvh<T, TOps>.Refit(m_Nodes.AsArray().AsSpan(), PrimSpan, ref m_Ops);
 
         /// <summary>
-        /// Refits, then rebuilds from the current spheres if <see cref="FlatBvh.Degradation"/> exceeds
+        /// Refits, then rebuilds from the current primitives if <see cref="FlatBvh.Degradation"/> exceeds
         /// <paramref name="threshold"/>. Returns true if it rebuilt. Rebuilding allocates a temporary copy with Allocator.Temp.
         /// </summary>
         public bool RefitOrRebuild(double threshold = FlatSphereBvh.DefaultRebuildThreshold)
@@ -132,8 +146,8 @@ namespace SpanStructures
             Refit();
             int n = Count;
             if (n == 0 || Degradation() <= threshold) return false;
-            var input = new NativeArray<Sphere4>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            NativeArray<Sphere4> prims = m_Prims.AsArray();
+            var input = new NativeArray<T>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            NativeArray<T> prims = m_Prims.AsArray();
             NativeArray<int> leafToInput = m_LeafToInput.AsArray();
             for (int k = 0; k < n; k++) input[leafToInput[k]] = prims[k];
             Build(input.AsReadOnlySpan());
@@ -144,25 +158,32 @@ namespace SpanStructures
         /// <summary>Current <see cref="FlatBvh.Degradation"/>; 1 right after a build.</summary>
         public double Degradation() => FlatBvh.Degradation(NodeSpan);
 
-        /// <inheritdoc cref="FlatBvh.QuerySphere"/>
+        /// <summary>Current <see cref="FlatBvh.SahCost"/>.</summary>
+        public double SahCost() => FlatBvh.SahCost(NodeSpan);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.QuerySphere"/>
         public void QuerySphere<TV>(double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor =>
-            FlatBvh.QuerySphere(NodeSpan, PrimSpan, LeafToInputSpan, x, y, z, r, ref visitor);
+            FlatBvh<T, TOps>.QuerySphere(NodeSpan, PrimSpan, LeafToInputSpan, x, y, z, r, ref m_Ops, ref visitor);
 
-        /// <inheritdoc cref="FlatBvh.QueryPoint"/>
+        /// <inheritdoc cref="FlatBvh{T, TOps}.QueryPoint"/>
         public void QueryPoint<TV>(double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor =>
-            FlatBvh.QueryPoint(NodeSpan, PrimSpan, LeafToInputSpan, x, y, z, ref visitor);
+            FlatBvh<T, TOps>.QueryPoint(NodeSpan, PrimSpan, LeafToInputSpan, x, y, z, ref m_Ops, ref visitor);
 
-        /// <inheritdoc cref="FlatBvh.RayCastClosest"/>
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastClosest"/>
+        public int RayCastClosest(in RayQuery ray, double maxT, out double hitT) =>
+            FlatBvh<T, TOps>.RayCastClosest(NodeSpan, PrimSpan, LeafToInputSpan, ray, maxT, ref m_Ops, out hitT);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastClosest"/>
         public int RayCastClosest(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT) =>
-            FlatBvh.RayCastClosest(NodeSpan, PrimSpan, LeafToInputSpan, ox, oy, oz, dx, dy, dz, maxT, out hitT);
+            RayCastClosest(new RayQuery(ox, oy, oz, dx, dy, dz), maxT, out hitT);
 
-        /// <inheritdoc cref="FlatBvh.Nearest"/>
+        /// <inheritdoc cref="FlatBvh{T, TOps}.Nearest"/>
         public int Nearest(double x, double y, double z, out double distance) =>
-            FlatBvh.Nearest(NodeSpan, PrimSpan, LeafToInputSpan, x, y, z, out distance);
+            FlatBvh<T, TOps>.Nearest(NodeSpan, PrimSpan, LeafToInputSpan, x, y, z, ref m_Ops, out distance);
 
-        /// <inheritdoc cref="FlatBvh.ForEachOverlappingPair"/>
+        /// <inheritdoc cref="FlatBvh{T, TOps}.ForEachOverlappingPair"/>
         public void ForEachOverlappingPair<TP>(ref TP pairs) where TP : struct, IPairVisitor =>
-            FlatBvh.ForEachOverlappingPair(NodeSpan, PrimSpan, LeafToInputSpan, ref pairs);
+            FlatBvh<T, TOps>.ForEachOverlappingPair(NodeSpan, PrimSpan, LeafToInputSpan, ref m_Ops, ref pairs);
 
         public void Dispose()
         {
