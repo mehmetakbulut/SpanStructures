@@ -21,8 +21,21 @@
     ],
     "autoReferenced": false,
     "defineConstraints": [
-        "UNITY_INCLUDE_TESTS"
+        "UNITY_INCLUDE_TESTS",
+        "SPAN_STRUCTURES_BURST",
+        "SPAN_STRUCTURES_COLLECTIONS"
     ],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.burst",
+            "expression": "1.8.0",
+            "define": "SPAN_STRUCTURES_BURST"
+        },
+        {
+            "name": "com.unity.collections",
+            "expression": "2.1.0",
+            "define": "SPAN_STRUCTURES_COLLECTIONS"
+        }
+    ],
     "noEngineReferences": false
 }

@@ -13,31 +13,37 @@ Allocation-free bounding volume hierarchies over spheres and other primitives, i
 ```
 src/SpanStructures/           Unity package and NuGet project in one folder (package.json, .meta files)
   Unity/                      optional Unity assembly SpanStructures.Unity: native containers and Burst jobs (not in the NuGet package)
-src/SpanStructures.Samples/   second Unity package: EditMode tests of SpanStructures.Unity's Burst jobs against the managed code
+  Samples~/                   Unity project that loads the package; its Assets/ is the package sample: EditMode tests of the Burst jobs
 tests/SpanStructures.Tests/   xunit tests (net10.0)
 bench/                        PortableBench: the same benchmark on CoreCLR (PortableBench.csproj) and Mono (Mono/)
 ```
 
 ## Usage in Unity
 
-Add the packages with Window > Package Manager > + > Install package from git URL:
+Add the package with Window > Package Manager > + > Install package from git URL:
 
 ```
 https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures#main
-https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures.Samples#main
 ```
 
 or in `Packages/manifest.json`:
 
 ```json
-"com.mehmeta.span-structures": "https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures#main",
-"com.mehmeta.span-structures.samples": "https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures.Samples#main"
+"com.mehmeta.span-structures": "https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures#main"
 ```
 
-The base package `com.mehmeta.span-structures` is all you need. The rest is optional:
+The package needs Unity 6000.3 or later. The rest is optional:
 
-- `src/SpanStructures/Unity`, part of the base package, provides ready-made types for Burst and the Jobs system. Unity compiles it once the project has the Burst and Collections packages.
-- The samples package contains example Unity usage with tests.
+- `src/SpanStructures/Unity` provides ready-made types for Burst and the Jobs system. Unity compiles it once the project has the Burst and Collections packages.
+- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs and compare every result with the managed trees, and compile only once the project has the Burst and Collections packages.
+
+### Sample project
+
+`src/SpanStructures/Samples~` is a Unity 6000.3 project. It loads the package from `../..` by a `file:` path and adds Burst and Collections. Its `Assets` folder is the sample above. Unity ignores folders whose names end in `~` when it imports the package. Open the project in the Editor and run Window > General > Test Runner > EditMode, or run the tests headless:
+
+```
+unity test src/SpanStructures/Samples~ --mode EditMode --output test-results.xml
+```
 
 ### Native containers and Burst jobs
 

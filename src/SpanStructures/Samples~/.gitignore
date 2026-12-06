@@ -1,0 +1,13 @@
+# Unity project folders and files the Editor generates
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/.utmp/
+*.csproj
+*.sln
+*.slnx
+test-results*.xml
