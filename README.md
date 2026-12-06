@@ -29,7 +29,7 @@ https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures#main
 or in `Packages/manifest.json`:
 
 ```json
-"com.mehmeta.span-structures": "https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures#main"
+"io.akbulut.span-structures": "https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures#main"
 ```
 
 The package needs Unity 6000.3 or later. The rest is optional:

@@ -8,6 +8,7 @@
 - `Capsule` primitive with `CapsuleOps`: sphere conventions, bit-identical to `Sphere4` when A == B, bitwise symmetric pair test.
 - `Triangle` primitive with `TriangleOps`: watertight two-sided rays, unsigned distance, no containment and no pairs.
 - Requires Unity 6000.3 instead of 6000.6.
+- The Unity package is renamed from `com.mehmeta.span-structures` to `io.akbulut.span-structures`. Projects that install it must change the name in their `Packages/manifest.json`.
 - The package `com.mehmeta.span-structures.samples` is gone. Its tests are now the package sample "Burst Job Tests", which is also the Unity project `Samples~` that runs them.
 - `RayQuery` carries a ray with its inverse direction. `FlatBvh.Slack` widens sphere-query, ray and nearest-neighbor pruning so rounding cannot drop a tie.
 

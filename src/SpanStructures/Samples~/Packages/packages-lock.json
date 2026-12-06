@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.mehmeta.span-structures": {
+    "io.akbulut.span-structures": {
       "version": "file:../..",
       "depth": 0,
       "source": "local",
