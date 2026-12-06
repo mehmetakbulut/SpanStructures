@@ -1,0 +1,119 @@
+# Pull requests: build and test .NET and Unity. Tags v*: the same, then publish the NuGet package.
+name: CI
+
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  dotnet:
+    name: .NET build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The NuGet package and the Unity package must both carry the tag's version.
+      - name: Check the tag against the package versions
+        if: github.ref_type == 'tag'
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          nuget="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/SpanStructures/SpanStructures.csproj)"
+          upm="$(jq -r .version src/SpanStructures/package.json)"
+          if [ "$tag" != "$nuget" ] || [ "$tag" != "$upm" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match SpanStructures.csproj ($nuget) and package.json ($upm)"
+            exit 1
+          fi
+
+      - run: dotnet restore SpanStructures.slnx
+
+      # The library sets GeneratePackageOnBuild, so this also writes the .nupkg to artifacts/package/release.
+      - run: dotnet build SpanStructures.slnx -c Release --no-restore -p:ContinuousIntegrationBuild=true
+
+      - run: dotnet test SpanStructures.slnx -c Release --no-build --logger trx --results-directory TestResults
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dotnet-test-results
+          path: TestResults
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nuget-package
+          path: artifacts/package/release/*.nupkg
+          if-no-files-found: error
+
+  unity:
+    name: Unity build and test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Unity .meta files
+        run: tools/check-meta.sh
+
+      - uses: actions/cache@v6
+        with:
+          path: src/SpanStructures/Samples~/Library
+          key: unity-library-${{ hashFiles('src/SpanStructures/**', '!src/SpanStructures/Samples~/Library/**') }}
+          restore-keys: unity-library-
+
+      # Imports the package into the Samples~ project, compiles it with Burst and Collections, and runs the EditMode tests.
+      - uses: game-ci/unity-test-runner@v4
+        id: tests
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: src/SpanStructures/Samples~
+          testMode: editmode
+          coverageEnabled: false
+          checkName: Unity EditMode test results
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: unity-test-results
+          path: ${{ steps.tests.outputs.artifactsPath }}
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish to NuGet
+    if: github.ref_type == 'tag'
+    needs: [dotnet, unity]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: nuget-package
+          path: package
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: dotnet nuget push "package/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
