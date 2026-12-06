@@ -97,12 +97,14 @@ jobs:
           projectPath: src/SpanStructures/Samples~
           testMode: editmode
           checkName: Unity EditMode test results
+          # Pinned: "latest" asks the GitHub API anonymously, which shared runners often find rate-limited (403).
+          cliVersion: v0.1.77
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: unity-test-results
-          path: ${{ steps.tests.outputs.artifactsPath }}
+          path: artifacts
           if-no-files-found: ignore
 
   # Stages the package and its symbols on nuget.org; they stay private until an owner promotes them on the website.
