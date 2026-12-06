@@ -12,3 +12,6 @@
 *.user
 *.suo
 *.DotSettings.user
+
+# BenchmarkDotNet results
+BenchmarkDotNet.Artifacts/

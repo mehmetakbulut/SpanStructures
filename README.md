@@ -11,11 +11,11 @@ Allocation-free bounding volume hierarchies over spheres and other primitives, i
 ## Layout
 
 ```
-src/SpanStructures/           Unity package and NuGet project in one folder (package.json, .meta files)
-  Unity/                      optional Unity assembly SpanStructures.Unity: native containers and Burst jobs (not in the NuGet package)
-  Samples~/                   Unity project that loads the package; its Assets/ is the package sample: EditMode tests of the Burst jobs
-tests/SpanStructures.Tests/   xunit tests (net10.0)
-bench/                        PortableBench: the same benchmark on CoreCLR (PortableBench.csproj) and Mono (Mono/)
+src/SpanStructures/               Unity package and NuGet project in one folder (package.json, .meta files)
+  Unity/                          optional Unity assembly SpanStructures.Unity: native containers and Burst jobs (not in the NuGet package)
+  Samples~/                       Unity project that loads the package; its Assets/ is the package sample: EditMode tests of the Burst jobs
+tests/SpanStructures.Tests/       xunit tests (net10.0)
+tests/SpanStructures.Benchmarks/  BenchmarkDotNet suite, on CoreCLR and Mono
 ```
 
 ## Usage in Unity
@@ -141,6 +141,18 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 - The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
 - With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
 - The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results bit-for-bit.
+
+## Benchmarks
+
+`tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray and nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items. Run it from that folder; arguments go to BenchmarkDotNet:
+
+```bash
+dotnet run -c Release -f net10.0 -- --filter '*'
+dotnet run -c Release -f net10.0 -- --filter '*Sphere4*' --job short
+dotnet run -c Release -f net10.0 -- --filter '*' --runtimes net10.0 mono80
+```
+
+`mono80` runs on the Mono VM of .NET 8 against the library's netstandard2.1 build, as Unity's Mono runs code that Burst does not compile. Results go to `BenchmarkDotNet.Artifacts/`.
 
 ## Continuous integration
 
