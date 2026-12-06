@@ -91,10 +91,11 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # The coverageEnabled input makes v4.4.0 pass --no-coverageEnabled, which the game-ci CLI rejects; set the option here instead.
+          GAME_CI_COVERAGE_ENABLED: 'false'
         with:
           projectPath: src/SpanStructures/Samples~
           testMode: editmode
-          coverageEnabled: false
           checkName: Unity EditMode test results
 
       - uses: actions/upload-artifact@v7
