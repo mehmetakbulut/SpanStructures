@@ -86,6 +86,38 @@ namespace SpanStructures.Tests
         }
 
         [Fact]
+        public void FlatBvh_Refit_LeafBoxesAreBitIdenticalToScalarEncapsulation()
+        {
+            // Arrange: negative, signed-zero, NaN and infinite radii, and signed-zero and NaN centers
+            var spheres = BvhTestData.RandomSpheres(2000, 11);
+            for (int i = 0; i < spheres.Length; i += 7) spheres[i].R = -spheres[i].R;
+            for (int i = 3; i < spheres.Length; i += 50) spheres[i].R = -0.0;
+            for (int i = 5; i < spheres.Length; i += 97) { spheres[i].X = -0.0; spheres[i].R = -0.0; }
+            for (int i = 6; i < spheres.Length; i += 97) { spheres[i].Y = 0.0; spheres[i].R = 0.0; }
+            spheres[10].R = double.NaN;
+            spheres[20].Z = double.NaN;
+            spheres[30].R = double.PositiveInfinity;
+            spheres[40].R = double.NegativeInfinity;
+            var nodes = new FlatBvhNode[FlatBvh.MaxNodes(spheres.Length)];
+            var prims = new Sphere4[spheres.Length];
+            var count = FlatBvh.Build(spheres, nodes, prims, new int[spheres.Length], new int[spheres.Length], leafSize: 2);
+            var span = nodes.AsSpan(0, count);
+
+            // Act
+            FlatBvh.Refit(span, prims);
+
+            // Assert: whichever path ran, every leaf box has the bits of the scalar loop
+            foreach (var node in span.ToArray().Where(n => n.Count > 0))
+            {
+                var expected = Box3.Empty;
+                for (int k = node.Start; k < node.Start + node.Count; k++) expected.Encapsulate(prims[k]);
+                Bits(node.Box).Should().Equal(Bits(expected));
+            }
+
+            static long[] Bits(Box3 b) => new[] { b.MinX, b.MinY, b.MinZ, b.MaxX, b.MaxY, b.MaxZ }.Select(BitConverter.DoubleToInt64Bits).ToArray();
+        }
+
+        [Fact]
         public void FlatBvh_CoincidentInput_FindsEveryPrimitive()
         {
             // Arrange: zero centroid extent on every axis
