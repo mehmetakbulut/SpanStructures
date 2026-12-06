@@ -1,5 +1,9 @@
 using System;
 using System.Runtime.CompilerServices;
+#if NET7_0_OR_GREATER
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+#endif
 
 namespace SpanStructures
 {
@@ -79,6 +83,35 @@ namespace SpanStructures
             var ops = new SphereOps();
             FlatBvh<Sphere4, SphereOps>.Refit(nodes, prims, ref ops);
         }
+
+#if NET7_0_OR_GREATER
+        /// <summary>
+        /// As <see cref="Box3.Encapsulate(in Sphere4)"/> over every sphere from <see cref="Box3.Empty"/>, with a sphere's
+        /// X, Y, Z in one vector. The radius is negated where it is below zero and comparisons are the same, so the box is
+        /// bit-identical to the scalar one, NaN and signed zeros included. The fourth lane is ignored.
+        /// </summary>
+        internal static Box3 EncapsulateVector256(ReadOnlySpan<Sphere4> spheres)
+        {
+            var min = Vector256.Create(double.PositiveInfinity);
+            var max = Vector256.Create(double.NegativeInfinity);
+            ref var first = ref Unsafe.As<Sphere4, double>(ref MemoryMarshal.GetReference(spheres));
+            for (int k = 0; k < spheres.Length; k++)
+            {
+                var c = Vector256.LoadUnsafe(ref first, (nuint)k * 4);
+                var r = Vector256.Create(c.GetElement(3));
+                r = Vector256.ConditionalSelect(Vector256.LessThan(r, Vector256<double>.Zero), -r, r);
+                var lo = c - r;
+                var hi = c + r;
+                min = Vector256.ConditionalSelect(Vector256.LessThan(lo, min), lo, min);
+                max = Vector256.ConditionalSelect(Vector256.GreaterThan(hi, max), hi, max);
+            }
+            return new Box3
+            {
+                MinX = min.GetElement(0), MinY = min.GetElement(1), MinZ = min.GetElement(2),
+                MaxX = max.GetElement(0), MaxY = max.GetElement(1), MaxZ = max.GetElement(2)
+            };
+        }
+#endif
 
         /// <summary>Leaf-weighted SAH cost relative to the root; compare against the value after Build to decide when to rebuild.</summary>
         public static double SahCost(ReadOnlySpan<FlatBvhNode> nodes)
@@ -293,11 +326,22 @@ namespace SpanStructures
         /// <summary>Recomputes every box bottom-up in O(n) after primitives changed in place.</summary>
         public static void Refit(Span<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ref TOps ops)
         {
+#if NET7_0_OR_GREATER
+            // Constant per instantiation: only Sphere4 with SphereOps takes the vector path, other primitives the loop below.
+            bool vectorSpheres = typeof(T) == typeof(Sphere4) && typeof(TOps) == typeof(SphereOps) && Vector256.IsHardwareAccelerated;
+#endif
             for (int i = nodes.Length - 1; i >= 0; i--)
             {
                 ref var n = ref nodes[i];
                 if (n.Count > 0)
                 {
+#if NET7_0_OR_GREATER
+                    if (vectorSpheres)
+                    {
+                        n.Box = FlatBvh.EncapsulateVector256(MemoryMarshal.Cast<T, Sphere4>(prims.Slice(n.Start, n.Count)));
+                        continue;
+                    }
+#endif
                     var b = Box3.Empty;
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++) ops.Grow(prims[k], ref b);
                     n.Box = b;
