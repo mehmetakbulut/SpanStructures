@@ -142,6 +142,10 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 - With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
 - The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results bit-for-bit.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs two jobs on every pull request: `.NET build and test` builds the solution, runs the xunit tests and packs the NuGet package, and `Unity build and test` checks the `.meta` files and runs the EditMode tests of the sample project through GameCI.
+
 ## Footnote
 
 ### License
