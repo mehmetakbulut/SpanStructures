@@ -17,6 +17,11 @@
     <Title>Span Structures</Title>
     <Description>Allocation-free bounding volume hierarchies over spheres and other primitives (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.</Description>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/mehmetakbulut/SpanStructures</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mehmetakbulut/SpanStructures.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
   </PropertyGroup>
 
   <!-- This folder is also the Unity package, so Unity and NuGet consumers compile the same files. Unity/ is the optional Unity-only assembly and stays out. -->
@@ -24,6 +29,7 @@
     <Compile Include="*.cs" />
     <None Include="LICENSE.md" Pack="true" PackagePath="" Visible="false" />
     <None Include="THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="../../README.md" Pack="true" PackagePath="" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
