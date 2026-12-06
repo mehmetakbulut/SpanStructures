@@ -103,6 +103,9 @@ jobs:
     if: github.ref_type == 'tag'
     needs: [dotnet, unity]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -113,7 +116,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Trusted Publishing: exchanges the job's GitHub OIDC token for a short-lived nuget.org API key.
+      - uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ vars.NUGET_USER }}
+
       - name: Push to nuget.org
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: dotnet nuget push "package/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
