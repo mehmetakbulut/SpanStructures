@@ -23,6 +23,8 @@
     <RepositoryUrl>https://github.com/mehmetakbulut/SpanStructures.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
   <!-- This folder is also the Unity package, so Unity and NuGet consumers compile the same files. Unity/ is the optional Unity-only assembly and stays out. -->
