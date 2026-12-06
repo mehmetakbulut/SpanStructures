@@ -144,6 +144,8 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
 ## Footnote
 
+### License
+
 Provided "as is" under MIT License without warranty.
 
 Copyright (c) Mehmet Akbulut
@@ -151,3 +153,7 @@ Copyright (c) Mehmet Akbulut
 DynamicTree contains code ported from Box2D, also distributed under MIT License.
 
 For third party license notices, see [THIRD-PARTY-NOTICES.md](src/SpanStructures/THIRD-PARTY-NOTICES.md).
+
+### AI Disclaimer
+
+This was originally a collection of algorithms and data structures developed for a private codebase. Claude agents were used to extract to a standalone project, expand test suite, add support for non-spherical primitives, and polish for an open-source release.
