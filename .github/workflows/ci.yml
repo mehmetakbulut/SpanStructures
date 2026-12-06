@@ -78,6 +78,14 @@ jobs:
       - name: Check Unity .meta files
         run: tools/check-meta.sh
 
+      # The Unity editor image does not fit next to the runner's preinstalled toolchains; this job needs none of them.
+      - name: Free disk space for the Unity image
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          df -h /
+
       - uses: actions/cache@v6
         with:
           path: src/SpanStructures/Samples~/Library
