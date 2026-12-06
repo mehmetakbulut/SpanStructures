@@ -144,15 +144,13 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
 ## Benchmarks
 
-`tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray and nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items. Run it from that folder; arguments go to BenchmarkDotNet:
+`tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray and nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items.
 
 ```bash
-dotnet run -c Release -f net10.0 -- --filter '*'
-dotnet run -c Release -f net10.0 -- --filter '*Sphere4*' --job short
-dotnet run -c Release -f net10.0 -- --filter '*' --runtimes net10.0 mono80
+dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*'
+dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*Sphere4*' --job short
+dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*' --runtimes net10.0 mono80
 ```
-
-`mono80` runs on the Mono VM of .NET 8 against the library's netstandard2.1 build, as Unity's Mono runs code that Burst does not compile. Results go to `BenchmarkDotNet.Artifacts/`.
 
 ## Continuous integration
 
