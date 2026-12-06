@@ -13,6 +13,6 @@
   <ItemGroup>
     <Compile Include="../PortableBench.cs" />
     <Compile Include="../Program.cs" />
-    <Reference Include="SpanStructures" HintPath="../../artifacts/bin/SpanStructures/release/SpanStructures.dll" />
+    <Reference Include="SpanStructures" HintPath="../../artifacts/bin/SpanStructures/release_netstandard2.1/SpanStructures.dll" />
   </ItemGroup>
 </Project>

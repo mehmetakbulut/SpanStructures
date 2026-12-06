@@ -12,7 +12,9 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
     </PackageReference>
   </ItemGroup>
+  <!-- Tests run against the library's net10.0 build; -p:LibraryTargetFramework=netstandard2.1 tests the netstandard2.1 build instead. -->
   <ItemGroup>
-    <ProjectReference Include="../../src/SpanStructures/SpanStructures.csproj" />
+    <ProjectReference Include="../../src/SpanStructures/SpanStructures.csproj" Condition="'$(LibraryTargetFramework)' == ''" />
+    <ProjectReference Include="../../src/SpanStructures/SpanStructures.csproj" Condition="'$(LibraryTargetFramework)' != ''" SetTargetFramework="TargetFramework=$(LibraryTargetFramework)" />
   </ItemGroup>
 </Project>
