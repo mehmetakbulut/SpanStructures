@@ -156,7 +156,7 @@ Copyright (c) Mehmet Akbulut
 
 DynamicTree contains code ported from Box2D, also distributed under MIT License.
 
-For third party license notices, see [THIRD-PARTY-NOTICES.md](src/SpanStructures/THIRD-PARTY-NOTICES.md).
+For third party license notices, see [THIRD-PARTY-NOTICES.md](https://github.com/mehmetakbulut/SpanStructures/blob/main/src/SpanStructures/THIRD-PARTY-NOTICES.md).
 
 ### AI Disclaimer
 
