@@ -17,6 +17,7 @@
     <Title>Span Structures</Title>
     <Description>Allocation-free bounding volume hierarchies over spheres and other primitives (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.</Description>
     <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+    <PackageTags>bvh;bounding-volume-hierarchy;aabb-tree;spatial;collision;raycast;span;burst;unity</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageProjectUrl>https://github.com/mehmetakbulut/SpanStructures</PackageProjectUrl>
     <RepositoryUrl>https://github.com/mehmetakbulut/SpanStructures.git</RepositoryUrl>
