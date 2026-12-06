@@ -23,13 +23,13 @@ bench/                        PortableBench: the same benchmark on CoreCLR (Port
 Add the package with Window > Package Manager > + > Install package from git URL:
 
 ```
-https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures#main
+https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#main
 ```
 
 or in `Packages/manifest.json`:
 
 ```json
-"io.akbulut.span-structures": "https://gitlab.com/MehmetA/mbvh.git?path=src/SpanStructures#main"
+"io.akbulut.span-structures": "https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#main"
 ```
 
 The package needs Unity 6000.3 or later. The rest is optional:
