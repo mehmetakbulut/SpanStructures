@@ -51,7 +51,6 @@ jobs:
       - name: Test the netstandard2.1 build
         run: dotnet test tests/SpanStructures.Tests -c Release --no-restore -p:LibraryTargetFramework=netstandard2.1 -p:ContinuousIntegrationBuild=true --logger trx --results-directory TestResults
 
-
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -105,8 +104,9 @@ jobs:
           path: ${{ steps.tests.outputs.artifactsPath }}
           if-no-files-found: ignore
 
+  # Stages the package and its symbols on nuget.org; they stay private until an owner promotes them on the website.
   publish:
-    name: Publish to NuGet
+    name: Stage on NuGet
     if: github.ref_type == 'tag'
     needs: [dotnet, unity]
     runs-on: ubuntu-latest
@@ -119,9 +119,10 @@ jobs:
           name: nuget-package
           path: package
 
+      # dotnet package stage needs the .NET 11 SDK; only this job uses it.
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       # Trusted Publishing: exchanges the job's GitHub OIDC token for a short-lived nuget.org API key.
       - uses: NuGet/login@v1
@@ -129,7 +130,11 @@ jobs:
         with:
           user: ${{ vars.NUGET_USER }}
 
-      - name: Push to nuget.org
+      # Stages each .nupkg into the group SpanStructures-<tag>; the sibling .snupkg is staged with it.
+      - name: Stage on nuget.org
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push "package/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: |
+          for pkg in package/*.nupkg; do
+            dotnet package stage push "$pkg" --source https://api.nuget.org/v3/index.json --group "SpanStructures-$GITHUB_REF_NAME"
+          done
