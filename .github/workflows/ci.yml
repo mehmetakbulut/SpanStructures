@@ -42,7 +42,7 @@ jobs:
 
       - run: dotnet restore SpanStructures.slnx
 
-      # The library sets GeneratePackageOnBuild, so this also writes the .nupkg to artifacts/package/release.
+      # The library sets GeneratePackageOnBuild, so this also writes the .nupkg and .snupkg to artifacts/package/release.
       - run: dotnet build SpanStructures.slnx -c Release --no-restore -p:ContinuousIntegrationBuild=true
 
       - name: Test the net10.0 build
@@ -62,7 +62,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: nuget-package
-          path: artifacts/package/release/*.nupkg
+          path: |
+            artifacts/package/release/*.nupkg
+            artifacts/package/release/*.snupkg
           if-no-files-found: error
 
   unity:
