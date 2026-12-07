@@ -469,6 +469,7 @@ namespace BurstSmokeTest.Tests
                     Assert.Throws<ArgumentException>(() => dynamic.MoveProxy(id, box), $"MoveProxy({id})");
                     Assert.Throws<ArgumentException>(() => dynamic.GetUserData(id), $"GetUserData({id})");
                 }
+                Assert.Throws<ArgumentOutOfRangeException>(() => dynamic.Reserve(int.MaxValue));
                 Assert.That(dynamic.Validate(), Is.EqualTo(1), "a rejected call changed the tree");
             }
             finally

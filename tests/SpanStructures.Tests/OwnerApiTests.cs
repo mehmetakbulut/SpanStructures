@@ -12,10 +12,14 @@ namespace SpanStructures.Tests
         [Fact]
         public void FlatGet_ReturnsInputElement()
         {
+            // Arrange
             var input = BvhTestData.RandomSpheres(200, 5);
             var bvh = new FlatSphereBvh();
+
+            // Act
             bvh.Build(input);
 
+            // Assert
             Enumerable.Range(0, input.Length).Select(i => bvh.Get(i)).Should().Equal(input);
             bvh.InputToLeaf.Length.Should().Be(input.Length);
             for (int i = 0; i < input.Length; i++) bvh.LeafToInput[bvh.InputToLeaf[i]].Should().Be(i);
@@ -46,7 +50,8 @@ namespace SpanStructures.Tests
             rebuilt.Should().Be(referenceRebuilt).And.Be(expectRebuild);
             updated.Nodes.ToArray().Should().Equal(reference.Nodes.ToArray());
             updated.LeafToInput.ToArray().Should().Equal(reference.LeafToInput.ToArray());
-            updated.SahCost.Should().Be(FlatBvh.SahCost(updated.Nodes));
+            updated.SahCost.Should().Be(reference.SahCost);
+            updated.Degradation.Should().Be(reference.Degradation);
         }
 
         [Fact]
