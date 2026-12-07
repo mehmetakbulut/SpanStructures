@@ -38,6 +38,7 @@ namespace SpanStructures
         public NativeFlatPrimitiveBvh(int initialCapacity, AllocatorManager.AllocatorHandle allocator, int leafSize = FlatBvh.DefaultLeafSize, TOps ops = default)
         {
             if (initialCapacity < 1) initialCapacity = 1;
+            if (initialCapacity > FlatBvh.MaxCount) initialCapacity = FlatBvh.MaxCount;
             m_Nodes = new NativeList<FlatBvhNode>(FlatBvh.MaxNodes(initialCapacity), allocator);
             m_Prims = new NativeList<T>(initialCapacity, allocator);
             m_LeafToInput = new NativeList<int>(initialCapacity, allocator);

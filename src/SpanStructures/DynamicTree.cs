@@ -38,8 +38,11 @@ namespace SpanStructures
     /// Incremental AABB tree (b2DynamicTree design): fat leaves, SAH insertion with inheritance cost and AVL
     /// rotations. Static and allocation-free over caller-owned spans; the caller grows storage when
     /// <see cref="NeedsCapacity"/> says so and then calls <see cref="Grow"/>.
-    /// Proxy ids are node indices and stay valid until the proxy is destroyed. Methods that take an id need a live
-    /// proxy (<see cref="IsProxy"/>). Spheres must be finite: a NaN coordinate, or an infinite radius with
+    /// Proxy ids are node indices. Destroying a proxy frees its id, which CreateProxy may then give to a new proxy.
+    /// DestroyProxy and MoveProxy ignore ids that are not live proxies (<see cref="IsProxy"/>); GetUserData does not check.
+    /// If <c>nodes</c> is shorter than <see cref="DynamicTreeState.Capacity"/>, no proxy can be created, moved or
+    /// destroyed, and queries find nothing.
+    /// Spheres must be finite: a NaN coordinate, or an infinite radius with
     /// <see cref="DynamicTreeState.MarginRelative"/> 0, gives a NaN box that hides other proxies from queries.
     /// </summary>
     public static class DynamicTree
@@ -102,6 +105,7 @@ namespace SpanStructures
             return true;
         }
 
+        /// <summary>User data of proxy <paramref name="id"/>. The caller must ensure that the proxy is live (<see cref="IsProxy"/>).</summary>
         public static int GetUserData(ReadOnlySpan<DynamicTreeNode> nodes, int id) => nodes[id].Child2;
 
         internal static void InsertLeaf(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int leaf)
@@ -244,9 +248,12 @@ namespace SpanStructures
             return iA;
         }
 
-        /// <summary>True if <paramref name="id"/> is a live proxy (an allocated leaf).</summary>
+        /// <summary>
+        /// True if <paramref name="id"/> is a live proxy (an allocated leaf). Always false if <paramref name="nodes"/> is
+        /// shorter than <see cref="DynamicTreeState.Capacity"/>, because tree links could point past its end.
+        /// </summary>
         public static bool IsProxy(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, int id) =>
-            (uint)id < (uint)s.Capacity && id < nodes.Length && nodes[id].Height == 0 && nodes[id].Child1 == Null;
+            (uint)id < (uint)s.Capacity && nodes.Length >= s.Capacity && nodes[id].Height == 0 && nodes[id].Child1 == Null;
 
         /// <summary>Structural check for tests: parent links, heights, containment. Returns the number of leaves or -1.</summary>
         public static int Validate(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes)
@@ -360,7 +367,7 @@ namespace SpanStructures
         public static void QuerySphere<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
                                            double x, double y, double z, double r, ref TOps ops, ref TV visitor) where TV : struct, IHitVisitor
         {
-            if (s.Root == Null) return;
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return;
             double rBox = r * FlatBvh.Slack;
             Span<int> stack = stackalloc int[StackSize];
             int sp = 0;
@@ -386,7 +393,7 @@ namespace SpanStructures
         public static void QueryPoint<TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
                                           double x, double y, double z, ref TOps ops, ref TV visitor) where TV : struct, IHitVisitor
         {
-            if (s.Root == Null) return;
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return;
             Span<int> stack = stackalloc int[StackSize];
             int sp = 0;
             stack[sp++] = s.Root;
@@ -416,7 +423,7 @@ namespace SpanStructures
         {
             hitT = maxT;
             int best = -1;
-            if (s.Root == Null) return best;
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return best;
             double ox = ray.OX, oy = ray.OY, oz = ray.OZ, ix = ray.IX, iy = ray.IY, iz = ray.IZ;
             Span<int> stack = stackalloc int[StackSize];
             int sp = 0;
