@@ -111,7 +111,7 @@ namespace SpanStructures
         /// Returns true if it rebuilt. Gives the same tree as <see cref="FlatPrimitiveBvh{T, TOps}.Set"/> for every
         /// element followed by <see cref="FlatPrimitiveBvh{T, TOps}.RefitOrRebuild"/>.
         /// </summary>
-        public bool Update(ReadOnlySpan<T> input, double rebuildThreshold = FlatSphereBvh.DefaultRebuildThreshold)
+        public bool Update(ReadOnlySpan<T> input, double rebuildThreshold = FlatBvh.DefaultRebuildThreshold)
         {
             int n = input.Length;
             if (n != Count)
@@ -130,7 +130,7 @@ namespace SpanStructures
         }
 
         /// <inheritdoc cref="Update(ReadOnlySpan{T}, double)"/>
-        public bool Update(NativeArray<T> input, double rebuildThreshold = FlatSphereBvh.DefaultRebuildThreshold) =>
+        public bool Update(NativeArray<T> input, double rebuildThreshold = FlatBvh.DefaultRebuildThreshold) =>
             Update(input.AsReadOnlySpan(), rebuildThreshold);
 
         /// <summary>Replaces the primitive of input element <paramref name="inputIndex"/>; call a refit method afterwards.</summary>
@@ -154,11 +154,11 @@ namespace SpanStructures
         /// Refits, then rebuilds from the current primitives if <see cref="FlatBvh.Degradation"/> exceeds
         /// <paramref name="threshold"/>. Returns true if it rebuilt. Rebuilding allocates a temporary copy with Allocator.Temp.
         /// </summary>
-        public bool RefitOrRebuild(double threshold = FlatSphereBvh.DefaultRebuildThreshold)
+        public bool RefitOrRebuild(double threshold = FlatBvh.DefaultRebuildThreshold)
         {
             Refit();
             int n = Count;
-            if (n == 0 || Degradation() <= threshold) return false;
+            if (n == 0 || Degradation <= threshold) return false;
             var input = new NativeArray<T>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             NativeArray<T> prims = m_Prims.AsArray();
             NativeArray<int> leafToInput = m_LeafToInput.AsArray();
@@ -169,10 +169,10 @@ namespace SpanStructures
         }
 
         /// <summary>Current <see cref="FlatBvh.Degradation"/>; 1 right after a build.</summary>
-        public double Degradation() => FlatBvh.Degradation(NodeSpan);
+        public double Degradation => FlatBvh.Degradation(NodeSpan);
 
         /// <summary>Current <see cref="FlatBvh.SahCost"/>.</summary>
-        public double SahCost() => FlatBvh.SahCost(NodeSpan);
+        public double SahCost => FlatBvh.SahCost(NodeSpan);
 
         /// <inheritdoc cref="FlatBvh{T, TOps}.QuerySphere"/>
         public void QuerySphere<TV>(double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor =>

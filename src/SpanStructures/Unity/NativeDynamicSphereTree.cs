@@ -34,10 +34,10 @@ namespace SpanStructures
         /// <summary>All allocated nodes, including free ones (Height -1).</summary>
         public NativeArray<DynamicTreeNode>.ReadOnly Nodes => m_Tree.Nodes;
         /// <summary>Exact spheres indexed by proxy id; entries of free nodes are stale.</summary>
-        public NativeArray<Sphere4>.ReadOnly Spheres => m_Tree.Primitives;
+        public NativeArray<Sphere4>.ReadOnly Primitives => m_Tree.Primitives;
 
         /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.Reserve"/>
-        public void Reserve(int proxies) => m_Tree.Reserve(proxies);
+        public void Reserve(int n) => m_Tree.Reserve(n);
 
         /// <summary>Inserts a proxy and returns its id.</summary>
         public int CreateProxy(in Sphere4 sphere, int userData) => m_Tree.CreateProxy(sphere, userData);

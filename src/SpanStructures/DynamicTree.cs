@@ -48,7 +48,7 @@ namespace SpanStructures
     public static class DynamicTree
     {
         public const int Null = -1;
-        public const int StackSize = 128;
+        internal const int StackSize = 128;
 
         public static void Initialize(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, double marginAbsolute = 0, double marginRelative = 0)
         {

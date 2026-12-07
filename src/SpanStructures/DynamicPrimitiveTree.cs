@@ -28,20 +28,44 @@ namespace SpanStructures
 
         public int ProxyCount => _state.ProxyCount;
         public int NodeCount => _state.NodeCount;
+        /// <summary>Allocated nodes, used and free.</summary>
+        public int Capacity => _state.Capacity;
         public int Height => _state.Root == DynamicTree.Null ? 0 : _nodes[_state.Root].Height;
+        /// <summary>Number of <see cref="MoveProxy"/> calls that reinserted the proxy.</summary>
         public int Reinserts { get; private set; }
 
+        public DynamicTreeState State => _state;
+        /// <summary>All allocated nodes, including free ones (Height -1).</summary>
+        public ReadOnlySpan<DynamicTreeNode> Nodes => _nodes;
+        /// <summary>Exact primitives indexed by proxy id; entries of free nodes are stale.</summary>
+        public ReadOnlySpan<T> Primitives => _prims;
+
+        /// <summary>
+        /// Grows the storage, if needed, so that <paramref name="n"/> more proxies fit without growing again.
+        /// Throws <see cref="ArgumentOutOfRangeException"/> if that takes more than int.MaxValue nodes.
+        /// </summary>
+        public void Reserve(int n)
+        {
+            if (!DynamicTree.NeedsCapacity(_state, n)) return;
+            long required = _state.NodeCount + 2L * n;
+            if (required > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(n), "The tree cannot hold more than int.MaxValue nodes.");
+            long grown = _nodes.Length;
+            while (grown < required) grown *= 2;
+            int c = grown > int.MaxValue ? int.MaxValue : (int)grown;
+            Array.Resize(ref _nodes, c);
+            Array.Resize(ref _prims, c);
+            DynamicTree.Grow(ref _state, _nodes);
+        }
+
+        /// <summary>Inserts a proxy and returns its id.</summary>
         public int CreateProxy(in T primitive, int userData)
         {
-            if (DynamicTree.NeedsCapacity(_state))
-            {
-                int c = _nodes.Length * 2;
-                Array.Resize(ref _nodes, c);
-                Array.Resize(ref _prims, c);
-                DynamicTree.Grow(ref _state, _nodes);
-            }
+            Reserve(1);
             return DynamicTree<T, TOps>.CreateProxy(ref _state, _nodes, _prims, primitive, userData, ref _ops);
         }
+
+        /// <summary>True if <paramref name="id"/> is a live proxy.</summary>
+        public bool IsProxy(int id) => DynamicTree.IsProxy(_state, _nodes, id);
 
         public void DestroyProxy(int id)
         {

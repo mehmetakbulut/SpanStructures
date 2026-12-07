@@ -154,7 +154,7 @@ namespace SpanStructures.Tests
             }
 
             // Assert
-            degradation.Should().OnlyContain(d => d <= FlatSphereBvh.DefaultRebuildThreshold);
+            degradation.Should().OnlyContain(d => d <= FlatBvh.DefaultRebuildThreshold);
             bvh.Rebuilds.Should().BeGreaterThan(2);
             bvh.Rebuilds.Should().BeLessThan(100, "refits must still be the common case");
         }
