@@ -178,7 +178,7 @@ namespace SpanStructures
     }
 
     /// <summary>
-    /// Creates a proxy for every element of <see cref="Spheres"/>, in order, with the user data of the same element,
+    /// Creates a proxy for every element of <see cref="Primitives"/>, in order, with the user data of the same element,
     /// and writes its id to the same element of <see cref="Ids"/>. The ids are those <see cref="DynamicSphereTree"/>
     /// returns for the same calls. Grows the tree as needed.
     /// </summary>
@@ -186,7 +186,7 @@ namespace SpanStructures
     public struct DynamicSphereTreeCreateJob : IJob
     {
         public NativeDynamicSphereTree Tree;
-        [ReadOnly] public NativeArray<Sphere4> Spheres;
+        [ReadOnly] public NativeArray<Sphere4> Primitives;
         /// <summary>One per sphere.</summary>
         [ReadOnly] public NativeArray<int> UserData;
         /// <summary>One per sphere.</summary>
@@ -194,12 +194,12 @@ namespace SpanStructures
 
         public void Execute()
         {
-            for (int i = 0; i < Spheres.Length; i++) Ids[i] = Tree.CreateProxy(Spheres[i], UserData[i]);
+            for (int i = 0; i < Primitives.Length; i++) Ids[i] = Tree.CreateProxy(Primitives[i], UserData[i]);
         }
     }
 
     /// <summary>
-    /// Moves proxy Ids[i] to Spheres[i], in order; <see cref="NativeDynamicSphereTree.Reinserts"/> counts the moves that
+    /// Moves proxy Ids[i] to Primitives[i], in order; <see cref="NativeDynamicSphereTree.Reinserts"/> counts the moves that
     /// reinserted.
     /// </summary>
     [BurstCompile(FloatMode = FloatMode.Strict)]
@@ -208,11 +208,11 @@ namespace SpanStructures
         public NativeDynamicSphereTree Tree;
         [ReadOnly] public NativeArray<int> Ids;
         /// <summary>One per id.</summary>
-        [ReadOnly] public NativeArray<Sphere4> Spheres;
+        [ReadOnly] public NativeArray<Sphere4> Primitives;
 
         public void Execute()
         {
-            for (int i = 0; i < Ids.Length; i++) Tree.MoveProxy(Ids[i], Spheres[i]);
+            for (int i = 0; i < Ids.Length; i++) Tree.MoveProxy(Ids[i], Primitives[i]);
         }
     }
 

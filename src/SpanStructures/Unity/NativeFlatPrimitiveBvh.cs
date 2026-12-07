@@ -110,6 +110,7 @@ namespace SpanStructures
         /// <see cref="FlatBvh.Degradation"/> exceeds <paramref name="rebuildThreshold"/> or the input length changed.
         /// Returns true if it rebuilt. Gives the same tree as <see cref="FlatPrimitiveBvh{T, TOps}.Set"/> for every
         /// element followed by <see cref="FlatPrimitiveBvh{T, TOps}.RefitOrRebuild"/>.
+        /// <paramref name="input"/> must not be memory of this tree, such as <see cref="Primitives"/>.
         /// </summary>
         public bool Update(ReadOnlySpan<T> input, double rebuildThreshold = FlatBvh.DefaultRebuildThreshold)
         {

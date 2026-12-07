@@ -67,12 +67,14 @@ namespace SpanStructures
         /// <summary>True if <paramref name="id"/> is a live proxy.</summary>
         public bool IsProxy(int id) => DynamicTree.IsProxy(_state, _nodes, id);
 
+        /// <summary>Removes proxy <paramref name="id"/>.</summary>
         public void DestroyProxy(int id)
         {
             CheckProxy(id);
             DynamicTree.DestroyProxy(ref _state, _nodes, id);
         }
 
+        /// <summary>Updates the exact primitive; reinserts only if it left its fat box. Returns true if it reinserted.</summary>
         public bool MoveProxy(int id, in T primitive)
         {
             CheckProxy(id);
@@ -81,6 +83,7 @@ namespace SpanStructures
             return moved;
         }
 
+        /// <summary>User data of proxy <paramref name="id"/>.</summary>
         public int GetUserData(int id)
         {
             CheckProxy(id);

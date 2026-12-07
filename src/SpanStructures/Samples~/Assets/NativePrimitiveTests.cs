@@ -267,10 +267,10 @@ namespace BurstSmokeTest.Tests
             try
             {
                 // Act: create, move, destroy the first fifth, create more (reusing freed nodes), then query at the same time
-                JobHandle h = new DynamicSphereTreeCreateJob { Tree = tree, Spheres = first, UserData = userData.GetSubArray(0, N), Ids = ids.GetSubArray(0, N) }.Schedule();
-                h = new DynamicSphereTreeMoveJob { Tree = tree, Ids = ids.GetSubArray(0, N), Spheres = nMoves }.Schedule(h);
+                JobHandle h = new DynamicSphereTreeCreateJob { Tree = tree, Primitives = first, UserData = userData.GetSubArray(0, N), Ids = ids.GetSubArray(0, N) }.Schedule();
+                h = new DynamicSphereTreeMoveJob { Tree = tree, Ids = ids.GetSubArray(0, N), Primitives = nMoves }.Schedule(h);
                 h = new DynamicSphereTreeDestroyJob { Tree = tree, Ids = ids.GetSubArray(0, N / 5) }.Schedule(h);
-                h = new DynamicSphereTreeCreateJob { Tree = tree, Spheres = second, UserData = userData.GetSubArray(N, extra), Ids = ids.GetSubArray(N, extra) }.Schedule(h);
+                h = new DynamicSphereTreeCreateJob { Tree = tree, Primitives = second, UserData = userData.GetSubArray(N, extra), Ids = ids.GetSubArray(N, extra) }.Schedule(h);
                 JobHandle.CombineDependencies(
                     new DynamicSphereTreeQuerySpheresJob { Tree = tree, Queries = results.Spheres, Hits = results.SphereHits.AsWriter() }.Schedule(QueryCount, 16, h),
                     new DynamicSphereTreeQueryPointsJob { Tree = tree, Points = results.Points, Hits = results.PointHits.AsWriter() }.Schedule(QueryCount, 16, h),

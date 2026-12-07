@@ -13,9 +13,12 @@ namespace SpanStructures
     /// <para>
     /// Pass the tree to a job as a field: with <c>[ReadOnly]</c> for queries, so several query jobs can run at once,
     /// and without it to create, move or destroy proxies. Proxy ids are the same as a
-    /// <see cref="DynamicPrimitiveTree{T, TOps}"/> would return for the same calls. Methods that take an id throw for
-    /// ids that are not live proxies while Unity's collection checks are on. Fat boxes must not contain NaN, as for
-    /// <see cref="DynamicTree{T, TOps}"/>.
+    /// <see cref="DynamicPrimitiveTree{T, TOps}"/> would return for the same calls. Fat boxes must
+    /// not contain NaN, as for <see cref="DynamicTree{T, TOps}"/>.
+    /// </para>
+    /// <para>
+    /// While Unity's collection checks are on, methods that take an id throw if it is not a live proxy. While they are
+    /// off, DestroyProxy and MoveProxy ignore such ids and the result of GetUserData is undefined.
     /// </para>
     /// <para>
     /// The ops value lives in this struct, not in native memory: give it to the constructor, or set <see cref="Ops"/>
@@ -103,7 +106,10 @@ namespace SpanStructures
             m_State.Value = s;
         }
 
-        /// <summary>Inserts a proxy and returns its id.</summary>
+        /// <summary>
+        /// Inserts a proxy and returns its id. If the tree cannot grow, throws while Unity's collection checks are on and
+        /// returns <see cref="DynamicTree.Null"/> while they are off.
+        /// </summary>
         public int CreateProxy(in T primitive, int userData)
         {
             Reserve(1);
@@ -113,6 +119,7 @@ namespace SpanStructures
             return id;
         }
 
+        /// <summary>Removes proxy <paramref name="id"/>.</summary>
         public void DestroyProxy(int id)
         {
             CheckProxy(id);
@@ -132,6 +139,7 @@ namespace SpanStructures
             return moved;
         }
 
+        /// <summary>User data of proxy <paramref name="id"/>.</summary>
         public int GetUserData(int id)
         {
             CheckProxy(id);
@@ -177,7 +185,7 @@ namespace SpanStructures
         private static void CheckReserve(long nodes)
         {
             if (nodes > int.MaxValue)
-                throw new ArgumentException("The tree cannot hold more than int.MaxValue nodes.");
+                throw new ArgumentOutOfRangeException("n", "The tree cannot hold more than int.MaxValue nodes.");
         }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
