@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BenchmarkDotNet suite. net10.0 runs on CoreCLR against the library's net10.0 build; net8.0 exists for the mono80 runtime, -->
+  <!-- which runs on the Mono VM against the netstandard2.1 build (.NET 8 is the last release with a linux-x64 Mono runtime pack). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
+    <!-- BenchmarkDotNet builds the mono80 runtime with UseMonoRuntime, for which net10.0 has no linux-x64 runtime pack. -->
+    <TargetFrameworks Condition="'$(UseMonoRuntime)' == 'true'">net8.0</TargetFrameworks>
+    <LangVersion>10</LangVersion>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SpanStructures/SpanStructures.csproj" />
+  </ItemGroup>
+</Project>

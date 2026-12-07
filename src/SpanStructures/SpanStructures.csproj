@@ -3,6 +3,8 @@
   <!-- AssemblyName, RootNamespace and PackageId all default to this file's name. -->
   <PropertyGroup>
     <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
+    <!-- The Mono benchmarks build every project with UseMonoRuntime; net10.0 has no linux-x64 Mono runtime pack. -->
+    <TargetFrameworks Condition="'$(UseMonoRuntime)' == 'true'">netstandard2.1</TargetFrameworks>
     <LangVersion>9</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

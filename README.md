@@ -11,11 +11,11 @@ Allocation-free bounding volume hierarchies over spheres and other primitives, i
 ## Layout
 
 ```
-src/SpanStructures/           Unity package and NuGet project in one folder (package.json, .meta files)
-  Unity/                      optional Unity assembly SpanStructures.Unity: native containers and Burst jobs (not in the NuGet package)
-  Samples~/                   Unity project that loads the package; its Assets/ is the package sample: EditMode tests of the Burst jobs
-tests/SpanStructures.Tests/   xunit tests (net10.0)
-bench/                        PortableBench: the same benchmark on CoreCLR (PortableBench.csproj) and Mono (Mono/)
+src/SpanStructures/               Unity package and NuGet project in one folder (package.json, .meta files)
+  Unity/                          optional Unity assembly SpanStructures.Unity: native containers and Burst jobs (not in the NuGet package)
+  Samples~/                       Unity project that loads the package; its Assets/ is the package sample: EditMode tests of the Burst jobs
+tests/SpanStructures.Tests/       xunit tests (net10.0)
+tests/SpanStructures.Benchmarks/  BenchmarkDotNet suite, on CoreCLR and Mono
 ```
 
 ## Usage in Unity
@@ -141,6 +141,54 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 - The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
 - With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
 - The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results bit-for-bit.
+
+## Benchmarks
+
+`tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray and nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items.
+
+```bash
+dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*'
+dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*Sphere4*' --job short
+dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*' --runtimes net10.0 mono80
+```
+
+### Results
+
+BenchmarkDotNet 0.15.8, 5 warm-up and 15 measured iterations, on a 4-vCPU Intel Xeon cloud VM at 2.10 GHz (Ubuntu 24.04).
+
+.NET 10.0.11, CoreCLR:
+
+| Primitive | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Sphere4 | 1,000 | 640 µs | 8.50 µs | 5.85 µs | 1.04 µs | 0.11 µs | 0.38 µs | 0.29 µs | 146 µs |
+| Sphere4 | 10,000 | 7.29 ms | 193 µs | 72.0 µs | 1.51 µs | 0.21 µs | 0.50 µs | 0.49 µs | 2.16 ms |
+| Sphere4 | 100,000 | 81.5 ms | 2.83 ms | 831 µs | 2.03 µs | 0.36 µs | 0.79 µs | 0.72 µs | 26.0 ms |
+| Aabb | 1,000 | 634 µs | 10.5 µs | 7.18 µs | 1.45 µs | 0.13 µs | 0.39 µs | 0.41 µs | 105 µs |
+| Aabb | 10,000 | 8.33 ms | 341 µs | 100 µs | 1.88 µs | 0.25 µs | 0.53 µs | 0.59 µs | 2.04 ms |
+| Aabb | 100,000 | 98.9 ms | 4.64 ms | 964 µs | 2.69 µs | 0.42 µs | 0.81 µs | 0.84 µs | 25.9 ms |
+| Capsule | 1,000 | 931 µs | 14.8 µs | 10.1 µs | 1.47 µs | 0.16 µs | 0.51 µs | 0.36 µs | 252 µs |
+| Capsule | 10,000 | 12.5 ms | 522 µs | 219 µs | 1.97 µs | 0.26 µs | 0.59 µs | 0.50 µs | 3.27 ms |
+| Capsule | 100,000 | 173 ms | 7.10 ms | 2.65 ms | 2.66 µs | 0.40 µs | 0.83 µs | 0.84 µs | 40.2 ms |
+| Triangle | 1,000 | 944 µs | 18.8 µs | 22.9 µs | 2.07 µs | 0.11 µs | 0.73 µs | 0.44 µs | 0.37 µs |
+| Triangle | 10,000 | 11.5 ms | 427 µs | 229 µs | 2.65 µs | 0.20 µs | 1.27 µs | 0.59 µs | 3.58 µs |
+| Triangle | 100,000 | 140 ms | 5.73 ms | 2.27 ms | 3.30 µs | 0.29 µs | 2.66 µs | 0.88 µs | 38.0 µs |
+
+.NET 8.0.30, Mono:
+
+| Primitive | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Sphere4 | 1,000 | 928 µs | 17.4 µs | 37.2 µs | 1.55 µs | 0.26 µs | 1.69 µs | 0.47 µs | 219 µs |
+| Sphere4 | 10,000 | 11.4 ms | 437 µs | 342 µs | 2.10 µs | 0.41 µs | 2.42 µs | 0.72 µs | 3.19 ms |
+| Sphere4 | 100,000 | 143 ms | 5.58 ms | 3.59 ms | 2.69 µs | 0.60 µs | 3.00 µs | 0.97 µs | 32.9 ms |
+| Aabb | 1,000 | 948 µs | 20.4 µs | 44.1 µs | 2.04 µs | 0.26 µs | 2.05 µs | 0.60 µs | 174 µs |
+| Aabb | 10,000 | 11.8 ms | 464 µs | 432 µs | 2.60 µs | 0.38 µs | 2.78 µs | 0.81 µs | 2.71 ms |
+| Aabb | 100,000 | 167 ms | 6.11 ms | 4.67 ms | 3.54 µs | 0.63 µs | 3.95 µs | 1.13 µs | 29.2 ms |
+| Capsule | 1,000 | 1.69 ms | 39.2 µs | 56.1 µs | 1.97 µs | 0.33 µs | 1.87 µs | 0.60 µs | 433 µs |
+| Capsule | 10,000 | 18.6 ms | 765 µs | 550 µs | 2.55 µs | 0.39 µs | 2.44 µs | 0.73 µs | 5.37 ms |
+| Capsule | 100,000 | 247 ms | 9.78 ms | 6.05 ms | 3.28 µs | 0.60 µs | 3.36 µs | 1.09 µs | 65.0 ms |
+| Triangle | 1,000 | 4.29 ms | 81.8 µs | 64.0 µs | 3.25 µs | 0.19 µs | 3.26 µs | 0.61 µs | 3.18 µs |
+| Triangle | 10,000 | 55.0 ms | 1.43 ms | 1.10 ms | 3.88 µs | 0.33 µs | 5.70 µs | 0.90 µs | 27.5 µs |
+| Triangle | 100,000 | 684 ms | 14.4 ms | 10.9 ms | 4.83 µs | 0.49 µs | 11.0 µs | 1.19 µs | 249 µs |
 
 ## Continuous integration
 
