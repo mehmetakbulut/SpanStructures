@@ -82,13 +82,21 @@ namespace SpanStructures
         private ReadOnlySpan<DynamicTreeNode> NodeSpan => m_Nodes.AsArray().AsReadOnlySpan();
         private ReadOnlySpan<T> PrimSpan => m_Prims.AsArray().AsReadOnlySpan();
 
-        /// <summary>Grows the storage, if needed, so that <paramref name="proxies"/> more proxies fit without growing again.</summary>
+        /// <summary>
+        /// Grows the storage, if needed, so that <paramref name="proxies"/> more proxies fit without growing again.
+        /// If that takes more than int.MaxValue nodes, throws while Unity's collection checks are on and does nothing
+        /// while they are off.
+        /// </summary>
         public void Reserve(int proxies)
         {
             DynamicTreeState s = m_State.Value;
             if (!DynamicTree.NeedsCapacity(s, proxies)) return;
-            int capacity = m_Nodes.Length;
-            while (capacity < s.NodeCount + 2 * proxies) capacity *= 2;
+            long required = s.NodeCount + 2L * proxies;
+            CheckReserve(required);
+            if (required > int.MaxValue) return;
+            long grown = m_Nodes.Length;
+            while (grown < required) grown *= 2;
+            int capacity = grown > int.MaxValue ? int.MaxValue : (int)grown;
             m_Nodes.Resize(capacity, NativeArrayOptions.ClearMemory);
             m_Prims.Resize(capacity, NativeArrayOptions.ClearMemory);
             DynamicTree.Grow(ref s, m_Nodes.AsArray().AsSpan());
@@ -164,6 +172,13 @@ namespace SpanStructures
             JobHandle.CombineDependencies(
                 JobHandle.CombineDependencies(m_Nodes.Dispose(inputDeps), m_Prims.Dispose(inputDeps), m_State.Dispose(inputDeps)),
                 m_Reinserts.Dispose(inputDeps));
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        private static void CheckReserve(long nodes)
+        {
+            if (nodes > int.MaxValue)
+                throw new ArgumentException("The tree cannot hold more than int.MaxValue nodes.");
+        }
 
         [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
         private void CheckProxy(int id)

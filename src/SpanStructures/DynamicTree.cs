@@ -58,7 +58,7 @@ namespace SpanStructures
         }
 
         /// <summary>True if inserting <paramref name="proxies"/> more proxies needs more storage than <see cref="DynamicTreeState.Capacity"/>.</summary>
-        public static bool NeedsCapacity(in DynamicTreeState s, int proxies = 1) => s.NodeCount + 2 * proxies > s.Capacity;
+        public static bool NeedsCapacity(in DynamicTreeState s, int proxies = 1) => s.NodeCount + 2L * proxies > s.Capacity;
 
         /// <summary>Links storage beyond the current capacity into the free list; <paramref name="nodes"/> must keep existing contents.</summary>
         public static void Grow(ref DynamicTreeState s, Span<DynamicTreeNode> nodes)
@@ -92,11 +92,14 @@ namespace SpanStructures
             s.NodeCount--;
         }
 
-        public static void DestroyProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int id)
+        /// <summary>Removes a proxy. Returns false and changes nothing if <paramref name="id"/> is not a live proxy.</summary>
+        public static bool DestroyProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int id)
         {
+            if (!IsProxy(s, nodes, id)) return false;
             RemoveLeaf(ref s, nodes, id);
             Release(ref s, nodes, id);
             s.ProxyCount--;
+            return true;
         }
 
         public static int GetUserData(ReadOnlySpan<DynamicTreeNode> nodes, int id) => nodes[id].Child2;
@@ -243,7 +246,7 @@ namespace SpanStructures
 
         /// <summary>True if <paramref name="id"/> is a live proxy (an allocated leaf).</summary>
         public static bool IsProxy(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, int id) =>
-            (uint)id < (uint)s.Capacity && nodes[id].Height == 0 && nodes[id].Child1 == Null;
+            (uint)id < (uint)s.Capacity && id < nodes.Length && nodes[id].Height == 0 && nodes[id].Child1 == Null;
 
         /// <summary>Structural check for tests: parent links, heights, containment. Returns the number of leaves or -1.</summary>
         public static int Validate(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes)
@@ -319,10 +322,13 @@ namespace SpanStructures
         private const int Null = DynamicTree.Null;
         private const int StackSize = DynamicTree.StackSize;
 
-        /// <summary>Inserts a proxy and returns its id, or Null if capacity is insufficient.</summary>
+        /// <summary>
+        /// Inserts a proxy and returns its id. Returns Null if the tree needs more capacity, or if <paramref name="nodes"/>
+        /// or <paramref name="prims"/> is shorter than <see cref="DynamicTreeState.Capacity"/>.
+        /// </summary>
         public static int CreateProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<T> prims, in T prim, int userData, ref TOps ops)
         {
-            if (DynamicTree.NeedsCapacity(s)) return Null;
+            if (DynamicTree.NeedsCapacity(s) || nodes.Length < s.Capacity || prims.Length < s.Capacity) return Null;
             int id = DynamicTree.Allocate(ref s, nodes);
             prims[id] = prim;
             nodes[id].Box = ops.FatBounds(prim, s.MarginAbsolute, s.MarginRelative);
@@ -332,9 +338,13 @@ namespace SpanStructures
             return id;
         }
 
-        /// <summary>Updates the exact primitive; reinserts only if it left its fat box. Returns true if it reinserted.</summary>
+        /// <summary>
+        /// Updates the exact primitive; reinserts only if it left its fat box. Returns true if it reinserted. Returns false
+        /// and changes nothing if <paramref name="id"/> is not a live proxy or is past the end of <paramref name="prims"/>.
+        /// </summary>
         public static bool MoveProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<T> prims, int id, in T prim, ref TOps ops)
         {
+            if (!DynamicTree.IsProxy(s, nodes, id) || id >= prims.Length) return false;
             prims[id] = prim;
             if (nodes[id].Box.Contains(ops.Bounds(prim))) return false;
             DynamicTree.RemoveLeaf(ref s, nodes, id);
