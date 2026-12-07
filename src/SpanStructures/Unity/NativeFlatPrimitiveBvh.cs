@@ -75,10 +75,15 @@ namespace SpanStructures
         /// <summary>
         /// Builds the tree over <paramref name="input"/>; queries then report indices into it.
         /// <paramref name="input"/> must not be memory of this tree, such as <see cref="Primitives"/>.
+        /// If it is longer than <see cref="FlatBvh.MaxCount"/>, throws while Unity's collection checks are on and leaves
+        /// the tree empty while they are off.
         /// </summary>
         public void Build(ReadOnlySpan<T> input)
         {
             int n = input.Length;
+            CheckCount(n);
+            if (n > FlatBvh.MaxCount) n = 0;
+            input = input.Slice(0, n);
             m_Nodes.ResizeUninitialized(FlatBvh.MaxNodes(n));
             m_Prims.ResizeUninitialized(n);
             m_LeafToInput.ResizeUninitialized(n);
@@ -87,6 +92,13 @@ namespace SpanStructures
                                                    m_LeafToInput.AsArray().AsSpan(), m_InputToLeaf.AsArray().AsSpan(), ref m_Ops, m_LeafSize);
             m_Nodes.ResizeUninitialized(nodeCount);
             m_Rebuilds.Value++;
+        }
+
+        [Conditional("ENABLE_UNITY_COLLECTIONS_CHECKS"), Conditional("UNITY_DOTS_DEBUG")]
+        private static void CheckCount(int count)
+        {
+            if (count > FlatBvh.MaxCount)
+                throw new ArgumentException("Input is longer than FlatBvh.MaxCount.");
         }
 
         /// <inheritdoc cref="Build(ReadOnlySpan{T})"/>

@@ -125,8 +125,12 @@ namespace SpanStructures
                 return;
             }
             double t1 = (min - o) * inv, t2 = (max - o) * inv;
-            tmin = System.Math.Max(tmin, System.Math.Min(t1, t2));
-            tmax = System.Math.Min(tmax, System.Math.Max(t1, t2));
+            // Explicit comparisons, because Math.Min/Max treat NaN differently across runtimes.
+            // If t1 or t2 is NaN (NaN box, origin or direction), the ray misses the box.
+            double lo = t1 < t2 ? t1 : t2, hi = t1 < t2 ? t2 : t1;
+            if (!(lo <= hi)) { tmin = double.PositiveInfinity; return; }
+            if (lo > tmin) tmin = lo;
+            if (hi < tmax) tmax = hi;
         }
     }
 

@@ -59,7 +59,11 @@ namespace SpanStructures
         /// </summary>
         public const double Slack = 1.0 + 1.0 / (1L << 40);
 
-        public static int MaxNodes(int count) => count <= 1 ? 1 : 2 * count - 1;
+        /// <summary>Most primitives a tree can hold: 2^30, for which <see cref="MaxNodes"/> is int.MaxValue.</summary>
+        public const int MaxCount = 1 << 30;
+
+        /// <summary>Number of nodes to allocate for <paramref name="count"/> primitives, or -1 above <see cref="MaxCount"/>.</summary>
+        public static int MaxNodes(int count) => count <= 1 ? 1 : count > MaxCount ? -1 : 2 * count - 1;
 
         /// <summary>Bin of a centroid, clamped in floating point first so NaN and out-of-range values never index out of bounds.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -201,13 +205,17 @@ namespace SpanStructures
 
         /// <summary>
         /// Builds a tree over <paramref name="input"/>. Writes nodes, leaf-ordered primitives and both index maps.
-        /// Returns the node count (0 for empty input). <paramref name="input"/> must not overlap <paramref name="prims"/>.
+        /// Returns the node count (0 for empty input). Returns -1 and writes nothing if the input is longer than
+        /// <see cref="FlatBvh.MaxCount"/>, <paramref name="nodes"/> is shorter than <see cref="FlatBvh.MaxNodes"/>, or
+        /// another span is shorter than the input. <paramref name="input"/> must not overlap <paramref name="prims"/>.
         /// </summary>
         public static int Build(ReadOnlySpan<T> input, Span<FlatBvhNode> nodes, Span<T> prims,
                                 Span<int> leafToInput, Span<int> inputToLeaf, ref TOps ops, int leafSize = FlatBvh.DefaultLeafSize)
         {
             int n = input.Length;
             if (n == 0) return 0;
+            if (n > FlatBvh.MaxCount || nodes.Length < FlatBvh.MaxNodes(n) || prims.Length < n || leafToInput.Length < n || inputToLeaf.Length < n)
+                return -1;
             if (leafSize < 1) leafSize = 1;
             for (int i = 0; i < n; i++) leafToInput[i] = i;
 
@@ -253,7 +261,7 @@ namespace SpanStructures
                 double cmin = axis == 0 ? cminX : axis == 1 ? cminY : cminZ;
                 double extent = axis == 0 ? ex : axis == 1 ? ey : ez;
 
-                int split = (task.Start + task.End) >> 1;
+                int split = task.Start + (count >> 1);
                 if (extent > 0 && extent < double.PositiveInfinity && task.Depth < FlatBvh.SahDepthLimit)
                 {
                     for (int b = 0; b < Bins; b++) { binCount[b] = 0; binBox[b] = Box3.Empty; }

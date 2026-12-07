@@ -37,10 +37,14 @@ namespace SpanStructures
         /// <summary>The primitive geometry; holds any context the ops need.</summary>
         public ref TOps Ops => ref _ops;
 
-        /// <summary>Builds over <paramref name="input"/>, which may alias <see cref="Primitives"/>: aliased input is copied first.</summary>
+        /// <summary>
+        /// Builds over <paramref name="input"/>, which may alias <see cref="Primitives"/>: aliased input is copied first.
+        /// Throws <see cref="ArgumentException"/> if the input is longer than <see cref="FlatBvh.MaxCount"/>.
+        /// </summary>
         public void Build(ReadOnlySpan<T> input)
         {
             int n = input.Length;
+            if (n > FlatBvh.MaxCount) throw new ArgumentException($"At most {FlatBvh.MaxCount} primitives.", nameof(input));
             if (input.Overlaps(new ReadOnlySpan<T>(_prims)))
             {
                 // input aliases this tree's own primitives (e.g. Build(Primitives)); copy before overwriting
