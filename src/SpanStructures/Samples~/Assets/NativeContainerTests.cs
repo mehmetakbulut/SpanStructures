@@ -651,8 +651,8 @@ namespace BurstSmokeTest.Tests
             bool rebuilt = false;
             if (MayRebuild) rebuilt = Tree.RefitOrRebuild(Threshold);
             else Tree.Refit();
-            Stats[0] = Tree.Degradation();
-            Stats[1] = Tree.SahCost();
+            Stats[0] = Tree.Degradation;
+            Stats[1] = Tree.SahCost;
             Stats[2] = rebuilt ? 1 : 0;
         }
     }
@@ -691,8 +691,8 @@ namespace BurstSmokeTest.Tests
             Out[o++] = Tree.Count;
             Out[o++] = Tree.NodeCount;
             Out[o++] = Tree.Rebuilds;
-            Out[o++] = Tree.Degradation();
-            Out[o++] = Tree.SahCost();
+            Out[o++] = Tree.Degradation;
+            Out[o++] = Tree.SahCost;
             Out[o++] = Tree.RayCastClosest(new RayQuery(-1e5, 0, 0, 1, 0, 0), 1e7, out double t);
             Out[o++] = t;
             Out[o++] = Tree.Nearest(0, 0, 0, out double d);

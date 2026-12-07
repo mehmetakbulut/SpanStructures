@@ -134,7 +134,7 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
   - `Sphere4` is 32 bytes, laid out like `double4`.
 - Algorithms are static methods over `Span<T>`/`ReadOnlySpan<T>`. Storage lifecycle, including its growth, belongs to the caller.
 - No allocations, exceptions, recursion or LINQ.
-  - Build and traversal use fixed `stackalloc` stacks of `StackSize` (128) entries.
+  - Build and traversal use fixed `stackalloc` stacks of 128 entries.
   - The builder stops using SAH below depth 48 and `DynamicTree` is AVL-balanced, so the stacks cannot overflow.
 - Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload.
 - Primitive geometry lives in an ops struct passed by `ref`, whose methods take the primitive `in`. Methods on the primitive itself would copy it at every call on Mono and IL2CPP, which keep the defensive copy C# makes for `ReadOnlySpan<T>` elements. The ops can carry unmanaged context, such as a vertex buffer.

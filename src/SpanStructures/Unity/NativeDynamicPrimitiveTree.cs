@@ -83,15 +83,15 @@ namespace SpanStructures
         private ReadOnlySpan<T> PrimSpan => m_Prims.AsArray().AsReadOnlySpan();
 
         /// <summary>
-        /// Grows the storage, if needed, so that <paramref name="proxies"/> more proxies fit without growing again.
+        /// Grows the storage, if needed, so that <paramref name="n"/> more proxies fit without growing again.
         /// If that takes more than int.MaxValue nodes, throws while Unity's collection checks are on and does nothing
         /// while they are off.
         /// </summary>
-        public void Reserve(int proxies)
+        public void Reserve(int n)
         {
             DynamicTreeState s = m_State.Value;
-            if (!DynamicTree.NeedsCapacity(s, proxies)) return;
-            long required = s.NodeCount + 2L * proxies;
+            if (!DynamicTree.NeedsCapacity(s, n)) return;
+            long required = s.NodeCount + 2L * n;
             CheckReserve(required);
             if (required > int.MaxValue) return;
             long grown = m_Nodes.Length;

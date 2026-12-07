@@ -35,11 +35,11 @@ namespace SpanStructures
         public NativeFlatPrimitiveBvh<T, TOps> Tree;
         /// <summary>The new primitives in input order. Must not be memory of <see cref="Tree"/>.</summary>
         [ReadOnly] public NativeArray<T> Input;
-        /// <summary>Rebuild when the degradation exceeds this. 0, the default, means FlatSphereBvh.DefaultRebuildThreshold (1.5).</summary>
+        /// <summary>Rebuild when the degradation exceeds this. 0, the default, means FlatBvh.DefaultRebuildThreshold (1.5).</summary>
         public double RebuildThreshold;
 
         public void Execute() =>
-            Tree.Update(Input.AsReadOnlySpan(), RebuildThreshold > 0 ? RebuildThreshold : FlatSphereBvh.DefaultRebuildThreshold);
+            Tree.Update(Input.AsReadOnlySpan(), RebuildThreshold > 0 ? RebuildThreshold : FlatBvh.DefaultRebuildThreshold);
     }
 
     /// <summary>

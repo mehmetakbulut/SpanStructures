@@ -42,11 +42,11 @@ namespace SpanStructures
         public void Build(NativeArray<Sphere4> input) => m_Tree.Build(input);
 
         /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.Update(ReadOnlySpan{T}, double)"/>
-        public bool Update(ReadOnlySpan<Sphere4> input, double rebuildThreshold = FlatSphereBvh.DefaultRebuildThreshold) =>
+        public bool Update(ReadOnlySpan<Sphere4> input, double rebuildThreshold = FlatBvh.DefaultRebuildThreshold) =>
             m_Tree.Update(input, rebuildThreshold);
 
         /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.Update(ReadOnlySpan{T}, double)"/>
-        public bool Update(NativeArray<Sphere4> input, double rebuildThreshold = FlatSphereBvh.DefaultRebuildThreshold) =>
+        public bool Update(NativeArray<Sphere4> input, double rebuildThreshold = FlatBvh.DefaultRebuildThreshold) =>
             m_Tree.Update(input, rebuildThreshold);
 
         /// <summary>Replaces the sphere of input element <paramref name="inputIndex"/>; call a refit method afterwards.</summary>
@@ -59,13 +59,13 @@ namespace SpanStructures
         public void Refit() => m_Tree.Refit();
 
         /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.RefitOrRebuild"/>
-        public bool RefitOrRebuild(double threshold = FlatSphereBvh.DefaultRebuildThreshold) => m_Tree.RefitOrRebuild(threshold);
+        public bool RefitOrRebuild(double threshold = FlatBvh.DefaultRebuildThreshold) => m_Tree.RefitOrRebuild(threshold);
 
         /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.Degradation"/>
-        public double Degradation() => m_Tree.Degradation();
+        public double Degradation => m_Tree.Degradation;
 
         /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.SahCost"/>
-        public double SahCost() => m_Tree.SahCost();
+        public double SahCost => m_Tree.SahCost;
 
         /// <inheritdoc cref="FlatBvh.QuerySphere"/>
         public void QuerySphere<TV>(double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor =>

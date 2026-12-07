@@ -189,8 +189,8 @@ namespace BurstSmokeTest.Tests
                     // Assert
                     Assert.That(tree.Rebuilds, Is.EqualTo(managed.Rebuilds), $"rebuilds after frame {frame}");
                     AssertSameTree(tree, managed, comparePrimitives: true);
-                    Assert.That(tree.Degradation().Equals(managed.Degradation), $"degradation after frame {frame}");
-                    Assert.That(tree.SahCost().Equals(FlatBvh.SahCost(managed.Nodes)), $"SAH cost after frame {frame}");
+                    Assert.That(tree.Degradation.Equals(managed.Degradation), $"degradation after frame {frame}");
+                    Assert.That(tree.SahCost.Equals(FlatBvh.SahCost(managed.Nodes)), $"SAH cost after frame {frame}");
                 }
                 Assert.That(managedRebuilds, Is.GreaterThan(1), "only the length change rebuilt; the threshold was never compared");
                 Assert.That(managedRebuilds, Is.LessThan(40), "every frame rebuilt; refits were never compared");
@@ -337,7 +337,7 @@ namespace BurstSmokeTest.Tests
 
                 // Assert: the same tree
                 AssertSameTree(tree, managed, comparePrimitives: typeof(T) == typeof(TM));
-                Assert.That(tree.SahCost().Equals(FlatBvh.SahCost(managed.Nodes)), "SAH cost");
+                Assert.That(tree.SahCost.Equals(FlatBvh.SahCost(managed.Nodes)), "SAH cost");
 
                 // Assert: every query gives the same answer
                 long sphereTotal = 0, pointTotal = 0, rayTotal = 0;

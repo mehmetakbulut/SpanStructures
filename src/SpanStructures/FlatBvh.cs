@@ -48,14 +48,18 @@ namespace SpanStructures
     public static class FlatBvh
     {
         /// <summary>Depth after which the builder stops evaluating SAH and splits in the middle; bounds the traversal stack.</summary>
-        public const int SahDepthLimit = 48;
+        internal const int SahDepthLimit = 48;
         /// <summary>Traversal stack size. Tree depth is at most SahDepthLimit + log2(n) + 1.</summary>
-        public const int StackSize = 128;
+        internal const int StackSize = 128;
+        /// <summary>Default maximum number of primitives per leaf.</summary>
         public const int DefaultLeafSize = 4;
+        /// <summary>Default <see cref="Degradation"/> above which the owners' RefitOrRebuild and Update rebuild.</summary>
+        public const double DefaultRebuildThreshold = 1.5;
         internal const int Bins = 16;
         /// <summary>
         /// Relative widening (1 + 2^-40) of the distance bounds RayCastClosest and Nearest prune nodes with. Covers the
         /// rounding between a primitive's exact test and its box test, so ties still resolve to the lowest input index.
+        /// Query results depend on this value, so it stays fixed across versions.
         /// </summary>
         public const double Slack = 1.0 + 1.0 / (1L << 40);
 
