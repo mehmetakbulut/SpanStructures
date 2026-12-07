@@ -78,6 +78,39 @@ namespace SpanStructures.Tests
         }
 
         [Fact]
+        public void ProxyMethods_NodeSpanShorterThanCapacity_ChangeNothing()
+        {
+            // Arrange: 25 proxies use 49 of the 64 nodes
+            var (state, nodes, spheres) = NewTree(64);
+            var ids = new int[25];
+            for (int i = 0; i < ids.Length; i++) ids[i] = DynamicTree.CreateProxy(ref state, nodes, spheres, new Sphere4(i * 10, i % 3, 0, 1), i);
+            var snapshot = (DynamicTreeNode[])nodes.Clone();
+            var before = state;
+
+            // Act
+            bool anyChanged = false;
+            for (int length = 0; length < nodes.Length; length++)
+            {
+                foreach (int id in ids)
+                {
+                    anyChanged |= DynamicTree.DestroyProxy(ref state, nodes.AsSpan(0, length), id);
+                    anyChanged |= DynamicTree.MoveProxy(ref state, nodes.AsSpan(0, length), spheres, id, new Sphere4(1e6, 0, 0, 1));
+                }
+            }
+            int created = DynamicTree.CreateProxy(ref state, nodes.AsSpan(0, nodes.Length - 1), spheres, new Sphere4(0, 0, 0, 1), 99);
+            var visitor = new CountVisitor();
+            DynamicTree.QuerySphere(state, nodes.AsSpan(0, nodes.Length - 1), spheres, 0, 0, 0, 1e9, ref visitor);
+
+            // Assert
+            anyChanged.Should().BeFalse();
+            created.Should().Be(DynamicTree.Null);
+            visitor.Count.Should().Be(0, "a query over a span shorter than the capacity finds nothing");
+            state.Should().Be(before);
+            nodes.Should().Equal(snapshot);
+            DynamicTree.Validate(state, nodes).Should().Be(ids.Length);
+        }
+
+        [Fact]
         public void CreateProxy_PrimitiveSpanShorterThanCapacity_ReturnsNull()
         {
             // Arrange
@@ -96,8 +129,10 @@ namespace SpanStructures.Tests
         [Fact]
         public void NeedsCapacity_HugeRequest_DoesNotOverflow()
         {
+            // Arrange
             var (state, _, _) = NewTree();
 
+            // Act and assert: twice each request exceeds int.MaxValue
             DynamicTree.NeedsCapacity(state, int.MaxValue).Should().BeTrue();
             DynamicTree.NeedsCapacity(state, 1_100_000_000).Should().BeTrue();
         }
@@ -105,6 +140,7 @@ namespace SpanStructures.Tests
         [Fact]
         public void MaxNodes_AtAndAboveMaxCount()
         {
+            // Act and assert
             FlatBvh.MaxNodes(FlatBvh.MaxCount).Should().Be(int.MaxValue);
             FlatBvh.MaxNodes(FlatBvh.MaxCount + 1).Should().Be(-1);
             FlatBvh.MaxNodes(int.MaxValue).Should().Be(-1);
@@ -130,15 +166,22 @@ namespace SpanStructures.Tests
             // Assert
             count.Should().Be(-1);
             nodes.Should().OnlyContain(n => n.Count == 0 && n.Start == 0);
+            prims.Should().OnlyContain(p => p.Equals(default(Sphere4)));
             leafToInput.Should().OnlyContain(i => i == 0);
+            inputToLeaf.Should().OnlyContain(i => i == 0);
         }
 
         [Fact]
         public void Build_ExactSpans_Builds()
         {
+            // Arrange
             var input = BvhTestData.RandomSpheres(100, 3);
+
+            // Act
             int count = FlatBvh.Build(input, new FlatBvhNode[FlatBvh.MaxNodes(input.Length)], new Sphere4[input.Length],
                                       new int[input.Length], new int[input.Length]);
+
+            // Assert
             count.Should().BeGreaterThan(0);
         }
 
@@ -148,9 +191,11 @@ namespace SpanStructures.Tests
         [InlineData(double.PositiveInfinity, 0, 0)]
         public void RayEnter_NonFiniteOrigin_Misses(double ox, double oy, double oz)
         {
+            // Arrange
             var box = new Box3 { MinX = -1, MinY = -1, MinZ = -1, MaxX = 1, MaxY = 1, MaxZ = 1 };
             var ray = new RayQuery(ox, oy, oz, 0.6, 0.8, 0);
 
+            // Act and assert
             box.RayEnter(ray.OX, ray.OY, ray.OZ, ray.IX, ray.IY, ray.IZ, double.PositiveInfinity)
                 .Should().Be(double.PositiveInfinity);
         }
@@ -158,9 +203,11 @@ namespace SpanStructures.Tests
         [Fact]
         public void RayEnter_NaNBox_Misses()
         {
+            // Arrange
             var box = new Box3 { MinX = double.NaN, MinY = -1, MinZ = -1, MaxX = 1, MaxY = 1, MaxZ = 1 };
             var ray = new RayQuery(-5, 0.1, 0.1, 1, 0, 0);
 
+            // Act and assert
             box.RayEnter(ray.OX, ray.OY, ray.OZ, ray.IX, ray.IY, ray.IZ, double.PositiveInfinity)
                 .Should().Be(double.PositiveInfinity);
         }
@@ -168,9 +215,11 @@ namespace SpanStructures.Tests
         [Fact]
         public void RayEnter_FiniteHit_ReturnsEntry()
         {
+            // Arrange
             var box = new Box3 { MinX = -1, MinY = -1, MinZ = -1, MaxX = 1, MaxY = 1, MaxZ = 1 };
             var ray = new RayQuery(-5, 0.1, 0.1, 1, 0, 0);
 
+            // Act and assert
             box.RayEnter(ray.OX, ray.OY, ray.OZ, ray.IX, ray.IY, ray.IZ, double.PositiveInfinity).Should().Be(4);
             box.RayEnter(ray.OX, ray.OY, ray.OZ, ray.IX, ray.IY, ray.IZ, 3).Should().Be(double.PositiveInfinity);
         }
