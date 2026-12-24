@@ -1,5 +1,8 @@
 using System;
 using System.Runtime.CompilerServices;
+#if NET7_0_OR_GREATER
+using System.Runtime.Intrinsics.X86;
+#endif
 
 // Engine-agnostic spatial core for .NET and for Unity, including Burst jobs.
 // Rules for everything in this namespace: blittable structs only, no allocation, no exceptions,
@@ -43,6 +46,9 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Box3 Union(in Box3 a, in Box3 b)
         {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) { Box3Avx.Union(a, b, out var v); return v; }
+#endif
             Box3 r;
             r.MinX = a.MinX < b.MinX ? a.MinX : b.MinX;
             r.MinY = a.MinY < b.MinY ? a.MinY : b.MinY;
@@ -57,6 +63,9 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Encapsulate(in Sphere4 s)
         {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) { Box3Avx.Encapsulate(ref this, s); return; }
+#endif
             double r = s.R < 0 ? -s.R : s.R;
             if (s.X - r < MinX) MinX = s.X - r;
             if (s.Y - r < MinY) MinY = s.Y - r;
@@ -73,6 +82,10 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Encapsulate(in Box3 b)
         {
+#if NET7_0_OR_GREATER
+            // b first: its NaN bounds are skipped
+            if (Avx2.IsSupported) { Box3Avx.Union(b, this, out this); return; }
+#endif
             if (b.MinX < MinX) MinX = b.MinX;
             if (b.MinY < MinY) MinY = b.MinY;
             if (b.MinZ < MinZ) MinZ = b.MinZ;
@@ -90,6 +103,8 @@ namespace SpanStructures
         }
 
         /// <summary>True if <paramref name="o"/> lies inside this box; shared faces count.</summary>
+        // Scalar on purpose: MoveProxy calls it on a box whose fields were just written one by one, and a vector load
+        // of those stalls on store forwarding.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool Contains(in Box3 o) =>
             MinX <= o.MinX && MinY <= o.MinY && MinZ <= o.MinZ &&
@@ -97,13 +112,21 @@ namespace SpanStructures
 
         /// <summary>True if the point is inside or on the box.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public readonly bool ContainsPoint(double x, double y, double z) =>
-            x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
+        public readonly bool ContainsPoint(double x, double y, double z)
+        {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) return Box3Avx.ContainsPoint(this, x, y, z);
+#endif
+            return x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
+        }
 
         /// <summary>Squared distance from a point to the box (0 inside).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly double DistanceSq(double x, double y, double z)
         {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) return Box3Avx.DistanceSq(this, x, y, z);
+#endif
             double d = 0, t;
             if (x < MinX) { t = MinX - x; d += t * t; } else if (x > MaxX) { t = x - MaxX; d += t * t; }
             if (y < MinY) { t = MinY - y; d += t * t; } else if (y > MaxY) { t = y - MaxY; d += t * t; }
@@ -123,6 +146,9 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly double RayEnter(double ox, double oy, double oz, double ix, double iy, double iz, double tMax)
         {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported && Box3Avx.TryRayEnter(this, ox, oy, oz, ix, iy, iz, tMax, out double t)) return t;
+#endif
             double tmin = 0, tmax = tMax;
             Slab(MinX, MaxX, ox, ix, ref tmin, ref tmax);
             Slab(MinY, MaxY, oy, iy, ref tmin, ref tmax);
