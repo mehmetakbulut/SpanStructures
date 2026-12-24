@@ -18,18 +18,65 @@ tests/SpanStructures.Tests/       xunit tests (net10.0)
 tests/SpanStructures.Benchmarks/  BenchmarkDotNet suite, on CoreCLR and Mono
 ```
 
+## Usage in .NET
+
+```bash
+dotnet add package SpanStructures
+```
+
+The package targets .NET Standard 2.1 and .NET 10 and has no dependencies.
+
+```csharp
+using SpanStructures;
+
+var spheres = new Sphere4[]
+{
+    new Sphere4(0, 0, 0, 1),
+    new Sphere4(5, 0, 0, 1),
+    new Sphere4(5.5, 0, 0, 1),
+};
+
+// Static set: build once, then move primitives and refit.
+var bvh = new FlatSphereBvh();
+bvh.Build(spheres);
+
+int hit = bvh.RayCastClosest(-10, 0, 0, 1, 0, 0, maxT: 100, out double t); // 0, at t = 9
+int nearest = bvh.Nearest(4, 3, 0, out double distance);                   // 1
+var count = new CountVisitor();
+bvh.QuerySphere(5, 0, 0, 0.25, ref count);                                 // count.Count == 2
+var pairs = new PrintPairs();
+bvh.ForEachOverlappingPair(ref pairs);                                     // 1 2
+
+bvh.Set(0, new Sphere4(4, 0, 0, 1));
+bvh.RefitOrRebuild(); // rebuilds only when the refitted tree has degraded
+
+// Changing set: proxies are created, moved and destroyed one at a time.
+var tree = new DynamicSphereTree(marginAbsolute: 0.1);
+int id = tree.CreateProxy(spheres[0], userData: 42);
+tree.MoveProxy(id, new Sphere4(0.05, 0, 0, 1)); // false: still inside its fattened box
+tree.DestroyProxy(id);
+
+// Queries report input indices to a struct visitor; return false from Hit to stop early.
+struct PrintPairs : IPairVisitor
+{
+    public void Pair(int a, int b) => System.Console.WriteLine($"{a} {b}");
+}
+```
+
+The owners are thin: they hold the arrays and call the static methods of `FlatBvh<T, TOps>` and `DynamicTree<T, TOps>`, which work on any `Span<T>` the caller owns.
+
 ## Usage in Unity
 
 Add the package with Window > Package Manager > + > Install package from git URL:
 
 ```
-https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#main
+https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#v0.1.0
 ```
 
 or in `Packages/manifest.json`:
 
 ```json
-"io.akbulut.span-structures": "https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#main"
+"io.akbulut.span-structures": "https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#v0.1.0"
 ```
 
 The package needs Unity 6000.7 or later.
