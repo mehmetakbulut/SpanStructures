@@ -10,8 +10,10 @@ namespace SpanStructures
     /// </summary>
     public struct Triangle
     {
+        /// <summary>Vertices A, B and C.</summary>
         public double AX, AY, AZ, BX, BY, BZ, CX, CY, CZ;
 
+        /// <summary>Triangle from its vertices, in either winding.</summary>
         public Triangle(double ax, double ay, double az, double bx, double by, double bz, double cx, double cy, double cz)
         {
             AX = ax; AY = ay; AZ = az; BX = bx; BY = by; BZ = bz; CX = cx; CY = cy; CZ = cz;
@@ -164,6 +166,7 @@ namespace SpanStructures
             z = Center(p, 2);
         }
 
+        /// <inheritdoc/>
         public double Center(in Triangle p, int axis)
         {
             double a = axis == 0 ? p.AX : axis == 1 ? p.AY : p.AZ;
@@ -175,6 +178,7 @@ namespace SpanStructures
             return m < lo ? lo : (m > hi ? hi : m);
         }
 
+        /// <inheritdoc/>
         public Box3 FatBounds(in Triangle p, double marginAbsolute, double marginRelative)
         {
             var b = Bounds(p);
@@ -189,6 +193,7 @@ namespace SpanStructures
             return b;
         }
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool OverlapsSphere(in Triangle p, double x, double y, double z, double r) => p.OverlapsSphere(x, y, z, r);
 
@@ -196,15 +201,19 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool ContainsPoint(in Triangle p, double x, double y, double z) => false;
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Ray(in Triangle p, in RayQuery ray) => p.Ray(ray);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Distance(in Triangle p, double x, double y, double z) => p.Distance(x, y, z);
 
+        /// <summary>Always false: triangles never overlap each other.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MayOverlap(in Triangle p, in Box3 box) => false;
 
+        /// <summary>Always false: triangles never overlap each other.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Overlaps(in Triangle a, in Triangle b) => false;
     }

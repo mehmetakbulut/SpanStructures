@@ -48,10 +48,13 @@ namespace SpanStructures
             m_LeafSize = leafSize < 1 ? 1 : leafSize;
         }
 
+        /// <summary>True from construction until the tree is disposed.</summary>
         public bool IsCreated => m_Nodes.IsCreated;
+        /// <summary>Maximum number of primitives per leaf.</summary>
         public int LeafSize => m_LeafSize;
         /// <summary>Number of primitives the tree was built over.</summary>
         public int Count => m_Prims.Length;
+        /// <summary>Number of built nodes.</summary>
         public int NodeCount => m_Nodes.Length;
         /// <summary>Number of builds so far, including those by <see cref="Update(ReadOnlySpan{T}, double)"/> and <see cref="RefitOrRebuild"/>.</summary>
         public int Rebuilds => m_Rebuilds.Value;
@@ -66,7 +69,9 @@ namespace SpanStructures
         public NativeArray<FlatBvhNode>.ReadOnly Nodes => m_Nodes.AsArray().AsReadOnly();
         /// <summary>The primitives in leaf order.</summary>
         public NativeArray<T>.ReadOnly Primitives => m_Prims.AsArray().AsReadOnly();
+        /// <summary>Input index of each primitive in leaf order.</summary>
         public NativeArray<int>.ReadOnly LeafToInput => m_LeafToInput.AsArray().AsReadOnly();
+        /// <summary>Position in leaf order of each input element.</summary>
         public NativeArray<int>.ReadOnly InputToLeaf => m_InputToLeaf.AsArray().AsReadOnly();
 
         private ReadOnlySpan<FlatBvhNode> NodeSpan => m_Nodes.AsArray().AsReadOnlySpan();
@@ -199,6 +204,7 @@ namespace SpanStructures
         public void ForEachOverlappingPair<TP>(ref TP pairs) where TP : struct, IPairVisitor =>
             FlatBvh<T, TOps>.ForEachOverlappingPair(NodeSpan, PrimSpan, LeafToInputSpan, ref m_Ops, ref pairs);
 
+        /// <summary>Frees the lists and the build counter.</summary>
         public void Dispose()
         {
             m_Nodes.Dispose();
@@ -208,6 +214,10 @@ namespace SpanStructures
             m_Rebuilds.Dispose();
         }
 
+        /// <summary>
+        /// Schedules freeing the lists and the build counter after <paramref name="inputDeps"/> and returns the handle
+        /// of that work.
+        /// </summary>
         public JobHandle Dispose(JobHandle inputDeps) =>
             JobHandle.CombineDependencies(
                 JobHandle.CombineDependencies(m_Nodes.Dispose(inputDeps), m_Prims.Dispose(inputDeps), m_LeafToInput.Dispose(inputDeps)),

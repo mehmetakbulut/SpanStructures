@@ -18,10 +18,12 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatBvhBuildJob<T, TOps> : IJob where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to build.</summary>
         public NativeFlatPrimitiveBvh<T, TOps> Tree;
         /// <summary>Must not be memory of <see cref="Tree"/>.</summary>
         [ReadOnly] public NativeArray<T> Input;
 
+        /// <inheritdoc/>
         public void Execute() => Tree.Build(Input.AsReadOnlySpan());
     }
 
@@ -32,12 +34,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatBvhUpdateJob<T, TOps> : IJob where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to update.</summary>
         public NativeFlatPrimitiveBvh<T, TOps> Tree;
         /// <summary>The new primitives in input order. Must not be memory of <see cref="Tree"/>.</summary>
         [ReadOnly] public NativeArray<T> Input;
         /// <summary>Rebuild when the degradation exceeds this. 0, the default, means FlatBvh.DefaultRebuildThreshold (1.5).</summary>
         public double RebuildThreshold;
 
+        /// <inheritdoc/>
         public void Execute() =>
             Tree.Update(Input.AsReadOnlySpan(), RebuildThreshold > 0 ? RebuildThreshold : FlatBvh.DefaultRebuildThreshold);
     }
@@ -49,10 +53,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatBvhQuerySpheresJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to query.</summary>
         [ReadOnly] public NativeFlatPrimitiveBvh<T, TOps> Tree;
+        /// <summary>The query spheres, one per job index.</summary>
         [ReadOnly] public NativeArray<Sphere4> Queries;
+        /// <summary>Writer of a NativeStream with Queries.Length buffers.</summary>
         public NativeStream.Writer Hits;
 
+        /// <summary>Runs query <paramref name="index"/>.</summary>
         public void Execute(int index)
         {
             Sphere4 q = Queries[index];
@@ -67,10 +75,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatBvhQueryPointsJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to query.</summary>
         [ReadOnly] public NativeFlatPrimitiveBvh<T, TOps> Tree;
+        /// <summary>The query points, one per job index.</summary>
         [ReadOnly] public NativeArray<double3> Points;
+        /// <summary>Writer of a NativeStream with Points.Length buffers.</summary>
         public NativeStream.Writer Hits;
 
+        /// <summary>Runs query <paramref name="index"/>.</summary>
         public void Execute(int index)
         {
             double3 p = Points[index];
@@ -85,10 +97,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatBvhRayCastJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to query.</summary>
         [ReadOnly] public NativeFlatPrimitiveBvh<T, TOps> Tree;
+        /// <summary>The rays, one per job index.</summary>
         [ReadOnly] public NativeArray<BvhRay> Rays;
+        /// <summary>The closest hit of each ray.</summary>
         [WriteOnly] public NativeArray<BvhHit> Results;
 
+        /// <summary>Casts ray <paramref name="index"/>.</summary>
         public void Execute(int index)
         {
             BvhRay r = Rays[index];
@@ -101,10 +117,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatBvhNearestJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to query.</summary>
         [ReadOnly] public NativeFlatPrimitiveBvh<T, TOps> Tree;
+        /// <summary>The query points, one per job index.</summary>
         [ReadOnly] public NativeArray<double3> Points;
+        /// <summary>The nearest primitive of each point.</summary>
         [WriteOnly] public NativeArray<BvhHit> Results;
 
+        /// <summary>Runs query <paramref name="index"/>.</summary>
         public void Execute(int index)
         {
             double3 p = Points[index];
@@ -117,9 +137,12 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatBvhPairsJob<T, TOps> : IJob where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to query.</summary>
         [ReadOnly] public NativeFlatPrimitiveBvh<T, TOps> Tree;
+        /// <summary>The output list; it grows as needed.</summary>
         public NativeList<int2> Pairs;
 
+        /// <inheritdoc/>
         public void Execute()
         {
             Pairs.Clear();
@@ -136,13 +159,16 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct DynamicTreeCreateJob<T, TOps> : IJob where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to add the proxies to.</summary>
         public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>The primitives to create proxies for.</summary>
         [ReadOnly] public NativeArray<T> Primitives;
         /// <summary>One per primitive.</summary>
         [ReadOnly] public NativeArray<int> UserData;
         /// <summary>One per primitive.</summary>
         [WriteOnly] public NativeArray<int> Ids;
 
+        /// <inheritdoc/>
         public void Execute()
         {
             for (int i = 0; i < Primitives.Length; i++) Ids[i] = Tree.CreateProxy(Primitives[i], UserData[i]);
@@ -156,11 +182,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct DynamicTreeMoveJob<T, TOps> : IJob where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree that holds the proxies.</summary>
         public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>Ids of the proxies to move.</summary>
         [ReadOnly] public NativeArray<int> Ids;
         /// <summary>One per id.</summary>
         [ReadOnly] public NativeArray<T> Primitives;
 
+        /// <inheritdoc/>
         public void Execute()
         {
             for (int i = 0; i < Ids.Length; i++) Tree.MoveProxy(Ids[i], Primitives[i]);
@@ -171,9 +200,12 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct DynamicTreeDestroyJob<T, TOps> : IJob where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to remove the proxies from.</summary>
         public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>Ids of the proxies to destroy.</summary>
         [ReadOnly] public NativeArray<int> Ids;
 
+        /// <inheritdoc/>
         public void Execute()
         {
             for (int i = 0; i < Ids.Length; i++) Tree.DestroyProxy(Ids[i]);
@@ -184,10 +216,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct DynamicTreeQuerySpheresJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to query.</summary>
         [ReadOnly] public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>The query spheres, one per job index.</summary>
         [ReadOnly] public NativeArray<Sphere4> Queries;
+        /// <summary>Writer of a NativeStream with Queries.Length buffers.</summary>
         public NativeStream.Writer Hits;
 
+        /// <summary>Runs query <paramref name="index"/>.</summary>
         public void Execute(int index)
         {
             Sphere4 q = Queries[index];
@@ -202,10 +238,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct DynamicTreeQueryPointsJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to query.</summary>
         [ReadOnly] public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>The query points, one per job index.</summary>
         [ReadOnly] public NativeArray<double3> Points;
+        /// <summary>Writer of a NativeStream with Points.Length buffers.</summary>
         public NativeStream.Writer Hits;
 
+        /// <summary>Runs query <paramref name="index"/>.</summary>
         public void Execute(int index)
         {
             double3 p = Points[index];
@@ -220,10 +260,14 @@ namespace SpanStructures
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct DynamicTreeRayCastJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
+        /// <summary>The tree to query.</summary>
         [ReadOnly] public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>The rays, one per job index.</summary>
         [ReadOnly] public NativeArray<BvhRay> Rays;
+        /// <summary>The closest hit of each ray; needs Rays.Length elements.</summary>
         [WriteOnly] public NativeArray<BvhHit> Results;
 
+        /// <summary>Casts ray <paramref name="index"/>.</summary>
         public void Execute(int index)
         {
             BvhRay r = Rays[index];

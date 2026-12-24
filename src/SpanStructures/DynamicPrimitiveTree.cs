@@ -14,6 +14,11 @@ namespace SpanStructures
         private DynamicTreeNode[] _nodes;
         private T[] _prims;
 
+        /// <summary>Creates an empty tree.</summary>
+        /// <param name="capacity">Number of nodes to allocate up front (at least 4); a proxy needs about two.</param>
+        /// <param name="marginAbsolute">Fat-box margin; <see cref="IPrimitiveOps{T}.FatBounds"/> defines how it applies.</param>
+        /// <param name="marginRelative">Fat-box margin relative to the primitive's size.</param>
+        /// <param name="ops">The primitive geometry, with any context it needs.</param>
         public DynamicPrimitiveTree(int capacity = 64, double marginAbsolute = 0, double marginRelative = 0, TOps ops = default)
         {
             _ops = ops;
@@ -26,14 +31,18 @@ namespace SpanStructures
         /// <summary>The primitive geometry; holds any context the ops need.</summary>
         public ref TOps Ops => ref _ops;
 
+        /// <summary>Number of live proxies.</summary>
         public int ProxyCount => _state.ProxyCount;
+        /// <summary>Nodes in use: the proxies and the interior nodes above them.</summary>
         public int NodeCount => _state.NodeCount;
         /// <summary>Allocated nodes, used and free.</summary>
         public int Capacity => _state.Capacity;
+        /// <summary>Height of the root: 0 if the tree is empty or holds one proxy.</summary>
         public int Height => _state.Root == DynamicTree.Null ? 0 : _nodes[_state.Root].Height;
         /// <summary>Number of <see cref="MoveProxy"/> calls that reinserted the proxy.</summary>
         public int Reinserts { get; private set; }
 
+        /// <summary>Copy of the tree's header.</summary>
         public DynamicTreeState State => _state;
         /// <summary>All allocated nodes, including free ones (Height -1).</summary>
         public ReadOnlySpan<DynamicTreeNode> Nodes => _nodes;
@@ -95,15 +104,19 @@ namespace SpanStructures
             if (!DynamicTree.IsProxy(_state, _nodes, id)) throw new ArgumentException($"{id} is not a live proxy", nameof(id));
         }
 
+        /// <inheritdoc cref="DynamicTree{T, TOps}.QuerySphere"/>
         public void QuerySphere<TV>(double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor =>
             DynamicTree<T, TOps>.QuerySphere(_state, _nodes, _prims, x, y, z, r, ref _ops, ref visitor);
 
+        /// <inheritdoc cref="DynamicTree{T, TOps}.QueryPoint"/>
         public void QueryPoint<TV>(double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor =>
             DynamicTree<T, TOps>.QueryPoint(_state, _nodes, _prims, x, y, z, ref _ops, ref visitor);
 
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest"/>
         public int RayCastClosest(in RayQuery ray, double maxT, out double hitT) =>
             DynamicTree<T, TOps>.RayCastClosest(_state, _nodes, _prims, ray, maxT, ref _ops, out hitT);
 
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest"/>
         public int RayCastClosest(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT) =>
             RayCastClosest(new RayQuery(ox, oy, oz, dx, dy, dz), maxT, out hitT);
 

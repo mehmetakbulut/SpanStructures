@@ -20,10 +20,13 @@ namespace SpanStructures
             m_Tree = new NativeFlatPrimitiveBvh<Sphere4, SphereOps>(initialCapacity, allocator, leafSize);
         }
 
+        /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.IsCreated"/>
         public bool IsCreated => m_Tree.IsCreated;
+        /// <summary>Maximum number of spheres per leaf.</summary>
         public int LeafSize => m_Tree.LeafSize;
         /// <summary>Number of spheres the tree was built over.</summary>
         public int Count => m_Tree.Count;
+        /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.NodeCount"/>
         public int NodeCount => m_Tree.NodeCount;
         /// <summary>Number of builds so far, including those by <see cref="Update(ReadOnlySpan{Sphere4}, double)"/> and <see cref="RefitOrRebuild"/>.</summary>
         public int Rebuilds => m_Tree.Rebuilds;
@@ -32,7 +35,9 @@ namespace SpanStructures
         public NativeArray<FlatBvhNode>.ReadOnly Nodes => m_Tree.Nodes;
         /// <summary>The spheres in leaf order.</summary>
         public NativeArray<Sphere4>.ReadOnly Primitives => m_Tree.Primitives;
+        /// <summary>Input index of each sphere in leaf order.</summary>
         public NativeArray<int>.ReadOnly LeafToInput => m_Tree.LeafToInput;
+        /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.InputToLeaf"/>
         public NativeArray<int>.ReadOnly InputToLeaf => m_Tree.InputToLeaf;
 
         /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.Build(ReadOnlySpan{T})"/>
@@ -88,8 +93,10 @@ namespace SpanStructures
         /// <inheritdoc cref="FlatBvh.ForEachOverlappingPair"/>
         public void ForEachOverlappingPair<TP>(ref TP pairs) where TP : struct, IPairVisitor => m_Tree.ForEachOverlappingPair(ref pairs);
 
+        /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.Dispose()"/>
         public void Dispose() => m_Tree.Dispose();
 
+        /// <inheritdoc cref="NativeFlatPrimitiveBvh{T, TOps}.Dispose(JobHandle)"/>
         public JobHandle Dispose(JobHandle inputDeps) => m_Tree.Dispose(inputDeps);
     }
 }

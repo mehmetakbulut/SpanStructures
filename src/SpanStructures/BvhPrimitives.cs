@@ -9,6 +9,7 @@ namespace SpanStructures
     /// <summary>Double-precision axis-aligned box (48 bytes).</summary>
     public struct Box3
     {
+        /// <summary>Minimum and maximum corner.</summary>
         public double MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
 
         /// <summary>Box with inverted bounds; any Encapsulate or Union replaces it.</summary>
@@ -29,6 +30,10 @@ namespace SpanStructures
             return b;
         }
 
+        /// <summary>
+        /// Smallest box containing both. Not symmetric for NaN: a NaN bound of <paramref name="b"/> is kept, one of
+        /// <paramref name="a"/> is ignored.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Box3 Union(in Box3 a, in Box3 b)
         {
@@ -42,6 +47,7 @@ namespace SpanStructures
             return r;
         }
 
+        /// <summary>Grows this box to contain the bounds of a sphere, using |R|; NaN bounds are skipped.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Encapsulate(in Sphere4 s)
         {
@@ -77,11 +83,13 @@ namespace SpanStructures
             return dx * dy + dy * dz + dz * dx;
         }
 
+        /// <summary>True if <paramref name="o"/> lies inside this box; shared faces count.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool Contains(in Box3 o) =>
             MinX <= o.MinX && MinY <= o.MinY && MinZ <= o.MinZ &&
             MaxX >= o.MaxX && MaxY >= o.MaxY && MaxZ >= o.MaxZ;
 
+        /// <summary>True if the point is inside or on the box.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool ContainsPoint(double x, double y, double z) =>
             x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
@@ -97,6 +105,7 @@ namespace SpanStructures
             return d;
         }
 
+        /// <summary>Closed overlap with a sphere: touching counts. A negative r acts as |r|.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool OverlapsSphere(double x, double y, double z, double r) => DistanceSq(x, y, z) <= r * r;
 
@@ -137,8 +146,10 @@ namespace SpanStructures
     /// <summary>Sphere as center and radius (32 bytes). Memory layout matches Unity.Mathematics double4.</summary>
     public struct Sphere4
     {
+        /// <summary>Center (X, Y, Z) and radius R. A negative R shrinks every match by |R|.</summary>
         public double X, Y, Z, R;
 
+        /// <summary>Sphere of radius <paramref name="r"/> centered at (x, y, z).</summary>
         public Sphere4(double x, double y, double z, double r) { X = x; Y = y; Z = z; R = r; }
 
         /// <summary>|center distance| &lt; R + r (never true when R + r &lt;= 0).</summary>
@@ -149,6 +160,7 @@ namespace SpanStructures
             return rr > 0 && dx * dx + dy * dy + dz * dz < rr * rr;
         }
 
+        /// <summary>|center distance| &lt; R (never true when R &lt;= 0).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool ContainsPoint(double x, double y, double z)
         {
@@ -186,20 +198,25 @@ namespace SpanStructures
     /// </summary>
     public interface IHitVisitor
     {
+        /// <summary>Receives a match: its input index (FlatBvh) or user data (DynamicTree). Return false to stop.</summary>
         bool Hit(int index);
     }
 
     /// <summary>Receives each overlapping pair once, a &lt; b not guaranteed.</summary>
     public interface IPairVisitor
     {
+        /// <summary>Called once per overlapping pair with the input indices of its primitives.</summary>
         void Pair(int a, int b);
     }
 
     /// <summary>Counts hits; useful for tests and benchmarks.</summary>
     public struct CountVisitor : IHitVisitor, IPairVisitor
     {
+        /// <summary>Number of hits and pairs received so far.</summary>
         public int Count;
+        /// <summary>Counts the hit and continues the query.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)] public bool Hit(int index) { Count++; return true; }
+        /// <summary>Counts the pair.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)] public void Pair(int a, int b) => Count++;
     }
 }

@@ -21,15 +21,20 @@ namespace SpanStructures
             m_Tree = new NativeDynamicPrimitiveTree<Sphere4, SphereOps>(capacity, allocator, marginAbsolute, marginRelative);
         }
 
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.IsCreated"/>
         public bool IsCreated => m_Tree.IsCreated;
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.ProxyCount"/>
         public int ProxyCount => m_Tree.ProxyCount;
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.NodeCount"/>
         public int NodeCount => m_Tree.NodeCount;
         /// <summary>Allocated nodes, used and free.</summary>
         public int Capacity => m_Tree.Capacity;
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.Height"/>
         public int Height => m_Tree.Height;
         /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.Reinserts"/>
         public int Reinserts => m_Tree.Reinserts;
 
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.State"/>
         public DynamicTreeState State => m_Tree.State;
         /// <summary>All allocated nodes, including free ones (Height -1).</summary>
         public NativeArray<DynamicTreeNode>.ReadOnly Nodes => m_Tree.Nodes;
@@ -42,11 +47,13 @@ namespace SpanStructures
         /// <summary>Inserts a proxy and returns its id.</summary>
         public int CreateProxy(in Sphere4 sphere, int userData) => m_Tree.CreateProxy(sphere, userData);
 
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.DestroyProxy"/>
         public void DestroyProxy(int id) => m_Tree.DestroyProxy(id);
 
         /// <summary>Updates the exact sphere; reinserts only if it left its fat box. Returns true if it reinserted.</summary>
         public bool MoveProxy(int id, in Sphere4 sphere) => m_Tree.MoveProxy(id, sphere);
 
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.GetUserData"/>
         public int GetUserData(int id) => m_Tree.GetUserData(id);
 
         /// <summary>True if <paramref name="id"/> is a live proxy.</summary>
@@ -70,8 +77,10 @@ namespace SpanStructures
         /// <summary>Returns the number of leaves, or -1 if the structure is inconsistent.</summary>
         public int Validate() => m_Tree.Validate();
 
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.Dispose()"/>
         public void Dispose() => m_Tree.Dispose();
 
+        /// <inheritdoc cref="NativeDynamicPrimitiveTree{T, TOps}.Dispose(JobHandle)"/>
         public JobHandle Dispose(JobHandle inputDeps) => m_Tree.Dispose(inputDeps);
     }
 }
