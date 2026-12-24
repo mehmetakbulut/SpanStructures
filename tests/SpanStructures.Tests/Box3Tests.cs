@@ -7,7 +7,7 @@ using Xunit;
 namespace SpanStructures.Tests
 {
     /// <summary>
-    /// Compares <see cref="Box3"/> with the scalar formulas below, bit for bit. On the net10.0 build with AVX2 this
+    /// Compares <see cref="Box3"/> and the box tests of the ops with the scalar formulas below, bit for bit. On the net10.0 build with AVX2 this
     /// covers the vector code, elsewhere the scalar code.
     /// </summary>
     public class Box3Tests
@@ -21,14 +21,14 @@ namespace SpanStructures.Tests
         };
 
         [Fact]
-        public void Union_IsBitIdenticalToScalar() => Check((rng, _) =>
+        public void Union_EqualsScalar() => Check((rng, _) =>
         {
             Box3 a = NextBox(rng), b = NextBox(rng);
             return (Bits(Box3.Union(a, b)), Bits(ScalarUnion(a, b)), $"{Text(a)} | {Text(b)}");
         });
 
         [Fact]
-        public void EncapsulateBox_IsBitIdenticalToScalar() => Check((rng, _) =>
+        public void EncapsulateBox_EqualsScalar() => Check((rng, _) =>
         {
             Box3 box = NextBox(rng), b = NextBox(rng), actual = box;
             actual.Encapsulate(b);
@@ -36,7 +36,7 @@ namespace SpanStructures.Tests
         });
 
         [Fact]
-        public void EncapsulateSphere_IsBitIdenticalToScalar() => Check((rng, _) =>
+        public void EncapsulateSphere_EqualsScalar() => Check((rng, _) =>
         {
             Box3 box = NextBox(rng), actual = box;
             var s = new Sphere4(Next(rng), Next(rng), Next(rng), Next(rng));
@@ -56,7 +56,7 @@ namespace SpanStructures.Tests
         });
 
         [Fact]
-        public void DistanceSq_IsBitIdenticalToScalar() => Check((rng, _) =>
+        public void DistanceSq_EqualsScalar() => Check((rng, _) =>
         {
             var b = NextBox(rng);
             double x = Next(rng), y = Next(rng), z = Next(rng);
@@ -68,7 +68,7 @@ namespace SpanStructures.Tests
         });
 
         [Fact]
-        public void RayEnter_IsBitIdenticalToScalar() => Check((rng, i) =>
+        public void RayEnter_EqualsScalar() => Check((rng, i) =>
         {
             var b = NextBox(rng);
             double ox = Next(rng), oy = Next(rng), oz = Next(rng), ix = 1 / Next(rng), iy = 1 / Next(rng), iz = 1 / Next(rng);
@@ -79,6 +79,41 @@ namespace SpanStructures.Tests
             ScalarSlab(b.MinZ, b.MaxZ, oz, iz, ref tmin, ref tmax);
             double expected = tmax >= tmin ? tmin : double.PositiveInfinity;
             return (Bits(b.RayEnter(ox, oy, oz, ix, iy, iz, tMax)), Bits(expected), $"{Text(b)} | {ox:R} {oy:R} {oz:R} | {ix:R} {iy:R} {iz:R} | {tMax:R}");
+        });
+
+        [Fact]
+        public void AabbGrow_EqualsScalar() => Check((rng, _) =>
+        {
+            Box3 box = NextBox(rng), p = NextBox(rng), actual = box;
+            var aabb = new Aabb(p.MinX, p.MinY, p.MinZ, p.MaxX, p.MaxY, p.MaxZ);
+            new AabbOps().Grow(aabb, ref actual);
+            return (Bits(actual), Bits(IsValid(p) ? ScalarUnion(p, box) : box), $"{Text(box)} | {Text(p)}");
+        });
+
+        [Fact]
+        public void AabbMayOverlap_EqualsScalar() => Check((rng, _) =>
+        {
+            Box3 box = NextBox(rng), p = NextBox(rng);
+            var aabb = new Aabb(p.MinX, p.MinY, p.MinZ, p.MaxX, p.MaxY, p.MaxZ);
+            bool expected = ScalarTouches(p, box) && IsValid(p);
+            return (Bits(new AabbOps().MayOverlap(aabb, box) ? 1 : 0), Bits(expected ? 1 : 0), $"{Text(box)} | {Text(p)}");
+        });
+
+        [Fact]
+        public void CapsuleGrow_EqualsScalar() => Check((rng, _) =>
+        {
+            Box3 box = NextBox(rng), actual = box;
+            var p = NextCapsule(rng);
+            new CapsuleOps().Grow(p, ref actual);
+            return (Bits(actual), Bits(ScalarUnion(ScalarBounds(p), box)), $"{Text(box)} | {Text(p)}");
+        });
+
+        [Fact]
+        public void CapsuleMayOverlap_EqualsScalar() => Check((rng, _) =>
+        {
+            var box = NextBox(rng);
+            var p = NextCapsule(rng);
+            return (Bits(new CapsuleOps().MayOverlap(p, box) ? 1 : 0), Bits(ScalarTouches(ScalarBounds(p), box) ? 1 : 0), $"{Text(box)} | {Text(p)}");
         });
 
         private static void Check(Func<Random, int, (long[] Actual, long[] Expected, string Input)> run)
@@ -119,6 +154,23 @@ namespace SpanStructures.Tests
             MaxX = a.MaxX > b.MaxX ? a.MaxX : b.MaxX, MaxY = a.MaxY > b.MaxY ? a.MaxY : b.MaxY, MaxZ = a.MaxZ > b.MaxZ ? a.MaxZ : b.MaxZ,
         };
 
+        private static Capsule NextCapsule(Random rng) => new Capsule(Next(rng), Next(rng), Next(rng), Next(rng), Next(rng), Next(rng), Next(rng));
+
+        private static Box3 ScalarBounds(in Capsule p)
+        {
+            double r = p.R < 0 ? -p.R : p.R;
+            return new Box3
+            {
+                MinX = (p.AX < p.BX ? p.AX : p.BX) - r, MinY = (p.AY < p.BY ? p.AY : p.BY) - r, MinZ = (p.AZ < p.BZ ? p.AZ : p.BZ) - r,
+                MaxX = (p.AX > p.BX ? p.AX : p.BX) + r, MaxY = (p.AY > p.BY ? p.AY : p.BY) + r, MaxZ = (p.AZ > p.BZ ? p.AZ : p.BZ) + r,
+            };
+        }
+
+        private static bool IsValid(in Box3 b) => b.MinX <= b.MaxX && b.MinY <= b.MaxY && b.MinZ <= b.MaxZ;
+
+        private static bool ScalarTouches(in Box3 a, in Box3 b) =>
+            a.MinX <= b.MaxX && b.MinX <= a.MaxX && a.MinY <= b.MaxY && b.MinY <= a.MaxY && a.MinZ <= b.MaxZ && b.MinZ <= a.MaxZ;
+
         private static double Gap(double p, double min, double max) => p < min ? min - p : p > max ? p - max : 0;
 
         private static double Square(double d) => d * d;
@@ -141,6 +193,8 @@ namespace SpanStructures.Tests
 
         private static long[] Bits(in Box3 b) =>
             new[] { b.MinX, b.MinY, b.MinZ, b.MaxX, b.MaxY, b.MaxZ }.Select(BitConverter.DoubleToInt64Bits).ToArray();
+
+        private static string Text(in Capsule p) => $"{p.AX:R} {p.AY:R} {p.AZ:R} {p.BX:R} {p.BY:R} {p.BZ:R} {p.R:R}";
 
         private static string Text(in Box3 b) => $"{b.MinX:R} {b.MinY:R} {b.MinZ:R} {b.MaxX:R} {b.MaxY:R} {b.MaxZ:R}";
     }

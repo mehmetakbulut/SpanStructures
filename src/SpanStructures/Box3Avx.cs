@@ -6,10 +6,11 @@ using System.Runtime.Intrinsics.X86;
 namespace SpanStructures
 {
     /// <summary>
-    /// AVX2 versions of the <see cref="Box3"/> methods of the same names, for callers that checked Avx2.IsSupported.
-    /// Results are bit-identical to the scalar code, NaN and signed zeros included: MINPD(a, b) is a &lt; b ? a : b
-    /// and MAXPD(a, b) is a &gt; b ? a : b, so both return b if either operand is NaN or both are zero. Operand order
-    /// therefore matters. Vector256.Min and Max propagate NaN and order the zeros, so they are not equivalent.
+    /// AVX2 versions of the <see cref="Box3"/>, <see cref="AabbOps"/> and <see cref="CapsuleOps"/> methods of the same
+    /// names, for callers that checked Avx2.IsSupported.
+    /// MINPD(a, b) is a &lt; b ? a : b and MAXPD(a, b) is a &gt; b ? a : b, as in the scalar code: both return b if
+    /// either operand is NaN or both are zero. Operand order therefore matters. Vector256.Min and Max propagate NaN and
+    /// order the zeros, so they are not equivalent.
     /// </summary>
     internal static class Box3Avx
     {
@@ -31,12 +32,7 @@ namespace SpanStructures
             var r = Avx2.Permute4x64(c, 0b11_11_11_11);
             // negated only below zero, as in the scalar code: clearing the sign bit would change -0
             r = Avx.BlendVariable(r, Avx.Xor(r, Vector256.Create(-0.0)), Avx.CompareLessThan(r, Vector256<double>.Zero));
-            var min = Avx.Subtract(c, r);
-            var max = Avx.Add(c, r);
-            var box4 = MinXyzMaxX(box);
-            var maxYz = Sse2.Max(Avx2.Permute4x64(max, 0b11_11_10_01).GetLower(), MaxYz(box));
-            Avx.Blend(Avx.Min(min, box4), Avx.Max(Avx2.Permute4x64(max, 0b00_00_00_00), box4), 0b1000).StoreUnsafe(ref First(box));
-            maxYz.StoreUnsafe(ref First(box), 4);
+            Encapsulate(ref box, Avx.Subtract(c, r), Avx.Add(c, r));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -50,6 +46,36 @@ namespace SpanStructures
             var maxYz = Sse2.Max(Vector128.Create(b.MaxY, b.MaxZ), MaxYz(box));
             Avx.Blend(Avx.Min(b4, box4), Avx.Max(b4, box4), 0b1000).StoreUnsafe(ref First(box));
             maxYz.StoreUnsafe(ref First(box), 4);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void Grow(in Capsule p, ref Box3 box)
+        {
+            CapsuleBounds(p, out var min, out var max);
+            Encapsulate(ref box, min, max);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void Grow(in Aabb p, ref Box3 box)
+        {
+            ref var b = ref Unsafe.As<Aabb, Box3>(ref Unsafe.AsRef(in p));
+            if (AllXyz(Avx.CompareLessThanOrEqual(MinXyzMaxX(b), MaxXyz(b)))) Union(b, box, out box);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool MayOverlap(in Aabb p, in Box3 box)
+        {
+            ref var b = ref Unsafe.As<Aabb, Box3>(ref Unsafe.AsRef(in p));
+            var min = MinXyzMaxX(b);
+            var max = MaxXyz(b);
+            return AllXyz(Avx.And(Touches(min, max, box), Avx.CompareLessThanOrEqual(min, max)));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool MayOverlap(in Capsule p, in Box3 box)
+        {
+            CapsuleBounds(p, out var min, out var max);
+            return AllXyz(Touches(min, max, box));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -98,6 +124,33 @@ namespace SpanStructures
             t = AllXyz(hit) ? tmin.ToScalar() : double.PositiveInfinity;
             return true;
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void CapsuleBounds(in Capsule p, out Vector256<double> min, out Vector256<double> max)
+        {
+            // AX, AY, AZ, R and BX, BY, BZ, padding; the fourth lanes are ignored
+            ref var first = ref Unsafe.As<Capsule, double>(ref Unsafe.AsRef(in p));
+            var a = Vector256.LoadUnsafe(ref first);
+            var b = Vector256.LoadUnsafe(ref first, 4);
+            var r = Vector256.Create(p.R < 0 ? -p.R : p.R);
+            min = Avx.Subtract(Avx.Min(a, b), r);
+            max = Avx.Add(Avx.Max(a, b), r);
+        }
+
+        /// <summary>Encapsulates the bounds in the X, Y and Z lanes; NaN bounds are skipped.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void Encapsulate(ref Box3 box, Vector256<double> min, Vector256<double> max)
+        {
+            var box4 = MinXyzMaxX(box);
+            var maxYz = Sse2.Max(Avx2.Permute4x64(max, 0b11_11_10_01).GetLower(), MaxYz(box));
+            Avx.Blend(Avx.Min(min, box4), Avx.Max(Avx2.Permute4x64(max, 0b00_00_00_00), box4), 0b1000).StoreUnsafe(ref First(box));
+            maxYz.StoreUnsafe(ref First(box), 4);
+        }
+
+        /// <summary>Per axis: closed overlap of the bounds with the box.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Vector256<double> Touches(Vector256<double> min, Vector256<double> max, in Box3 box) =>
+            Avx.And(Avx.CompareLessThanOrEqual(min, MaxXyz(box)), Avx.CompareLessThanOrEqual(MinXyzMaxX(box), max));
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static ref double First(in Box3 b) => ref Unsafe.As<Box3, double>(ref Unsafe.AsRef(in b));

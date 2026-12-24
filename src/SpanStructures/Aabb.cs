@@ -1,4 +1,7 @@
 using System.Runtime.CompilerServices;
+#if NET7_0_OR_GREATER
+using System.Runtime.Intrinsics.X86;
+#endif
 
 namespace SpanStructures
 {
@@ -103,6 +106,9 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Grow(in Aabb p, ref Box3 box)
         {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) { Box3Avx.Grow(p, ref box); return; }
+#endif
             if (!p.IsValid) return;
             if (p.MinX < box.MinX) box.MinX = p.MinX;
             if (p.MinY < box.MinY) box.MinY = p.MinY;
@@ -164,9 +170,14 @@ namespace SpanStructures
 
         /// <summary>Closed overlap with the node box.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool MayOverlap(in Aabb p, in Box3 box) =>
-            p.MinX <= box.MaxX && box.MinX <= p.MaxX && p.MinY <= box.MaxY && box.MinY <= p.MaxY &&
-            p.MinZ <= box.MaxZ && box.MinZ <= p.MaxZ && p.IsValid;
+        public bool MayOverlap(in Aabb p, in Box3 box)
+        {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) return Box3Avx.MayOverlap(p, box);
+#endif
+            return p.MinX <= box.MaxX && box.MinX <= p.MaxX && p.MinY <= box.MaxY && box.MinY <= p.MaxY &&
+                   p.MinZ <= box.MaxZ && box.MinZ <= p.MaxZ && p.IsValid;
+        }
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
