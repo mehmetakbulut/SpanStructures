@@ -50,8 +50,8 @@ namespace SpanStructures
         /// <summary>Box3.Encapsulate of the bounds. NaN bounds must be skipped, as Box3.Encapsulate does.</summary>
         void Grow(in T p, ref Box3 box);
         /// <summary>
-        /// The bounds, as one box (DynamicTree). <see cref="Box3.Empty"/> for a primitive that matches nothing;
-        /// <see cref="SphereOps"/> returns a NaN box for a NaN sphere instead, which only makes MoveProxy reinsert it.
+        /// The bounds, as one box (DynamicTree). <see cref="Box3.Empty"/> for a primitive that matches nothing, which
+        /// every box contains, so MoveProxy leaves such a proxy where it is.
         /// </summary>
         Box3 Bounds(in T p);
         /// <summary>Binning key of the SAH build; must lie inside the bounds.</summary>
@@ -86,9 +86,9 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Grow(in Sphere4 p, ref Box3 box) => box.Encapsulate(p);
 
-        /// <summary>Box of the sphere with radius |R|. A NaN sphere gives a NaN box, unlike in <see cref="FatBounds"/>.</summary>
+        /// <summary>Box of the sphere with radius |R|. A box with a NaN, from a NaN field, becomes <see cref="Box3.Empty"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Box3 Bounds(in Sphere4 p) => Box3.FromSphere(p.X, p.Y, p.Z, p.R);
+        public Box3 Bounds(in Sphere4 p) => Box3.NaNToEmpty(Box3.FromSphere(p.X, p.Y, p.Z, p.R));
 
         /// <summary>The center of the sphere.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

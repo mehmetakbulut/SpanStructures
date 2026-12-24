@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Fixed: a `Sphere4` with a NaN field, or with an infinite radius at relative margin 0, no longer hides other proxies from `DynamicTree` queries, and the infinite sphere is found. `SphereOps.FatBounds` returns `Box3.Empty` instead of a box with a NaN.
+- Changed: `SphereOps.Bounds` returns `Box3.Empty` instead of a box with a NaN, as the other primitives do. `MoveProxy` to a NaN sphere no longer reinserts it and returns false.
 - On .NET 10 with AVX2, `Box3.Union`, `Encapsulate`, `ContainsPoint`, `DistanceSq` and `RayEnter`, and `Grow` and `MayOverlap` of `AabbOps` and `CapsuleOps`, use vector instructions. Builds, refits, reinsertions, queries and pairs are faster.
 - `TriangleOps` builds flat trees faster on Mono: the centroid calls `Math.Min` and `Math.Max` only when rounding moves it outside the vertices, and `Grow` only where a box grows (netstandard2.1 and Unity builds).
 - `Triangle.Ray` checks validity only for hits.
