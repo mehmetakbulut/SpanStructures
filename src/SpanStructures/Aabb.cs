@@ -11,8 +11,10 @@ namespace SpanStructures
     /// </summary>
     public struct Aabb
     {
+        /// <summary>Minimum and maximum corner.</summary>
         public double MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
 
+        /// <summary>Box from its minimum and maximum corner; they are stored as given, see <see cref="IsValid"/>.</summary>
         public Aabb(double minX, double minY, double minZ, double maxX, double maxY, double maxZ)
         {
             MinX = minX; MinY = minY; MinZ = minZ; MaxX = maxX; MaxY = maxY; MaxZ = maxZ;
@@ -25,6 +27,7 @@ namespace SpanStructures
             get => MinX <= MaxX && MinY <= MaxY && MinZ <= MaxZ;
         }
 
+        /// <summary>The same bounds as a node box, even if invalid.</summary>
         public readonly Box3 ToBox3() => new Box3 { MinX = MinX, MinY = MinY, MinZ = MinZ, MaxX = MaxX, MaxY = MaxY, MaxZ = MaxZ };
 
         /// <summary>
@@ -96,6 +99,7 @@ namespace SpanStructures
     public struct AabbOps : IPrimitiveOps<Aabb>
     {
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Grow(in Aabb p, ref Box3 box)
         {
@@ -108,6 +112,7 @@ namespace SpanStructures
             if (p.MaxZ > box.MaxZ) box.MaxZ = p.MaxZ;
         }
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Box3 Bounds(in Aabb p) => p.IsValid ? p.ToBox3() : Box3.Empty;
 
@@ -120,10 +125,12 @@ namespace SpanStructures
             z = 0.5 * p.MinZ + 0.5 * p.MaxZ;
         }
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Center(in Aabb p, int axis) =>
             axis == 0 ? 0.5 * p.MinX + 0.5 * p.MaxX : axis == 1 ? 0.5 * p.MinY + 0.5 * p.MaxY : 0.5 * p.MinZ + 0.5 * p.MaxZ;
 
+        /// <inheritdoc/>
         public Box3 FatBounds(in Aabb p, double marginAbsolute, double marginRelative)
         {
             if (!p.IsValid) return Box3.Empty;
@@ -139,15 +146,19 @@ namespace SpanStructures
             return b;
         }
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool OverlapsSphere(in Aabb p, double x, double y, double z, double r) => p.OverlapsSphere(x, y, z, r);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool ContainsPoint(in Aabb p, double x, double y, double z) => p.ContainsPoint(x, y, z);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Ray(in Aabb p, in RayQuery ray) => p.Ray(ray);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Distance(in Aabb p, double x, double y, double z) => p.Distance(x, y, z);
 
@@ -157,6 +168,7 @@ namespace SpanStructures
             p.MinX <= box.MaxX && box.MinX <= p.MaxX && p.MinY <= box.MaxY && box.MinY <= p.MaxY &&
             p.MinZ <= box.MaxZ && box.MinZ <= p.MaxZ && p.IsValid;
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Overlaps(in Aabb a, in Aabb b) => a.Overlaps(b);
     }

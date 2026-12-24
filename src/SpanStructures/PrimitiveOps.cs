@@ -8,8 +8,10 @@ namespace SpanStructures
     /// </summary>
     public struct RayQuery
     {
+        /// <summary>Origin O, direction D and inverse direction I = 1 / D, per component.</summary>
         public double OX, OY, OZ, DX, DY, DZ, IX, IY, IZ;
 
+        /// <summary>Precomputes the inverse of the direction, which must be normalized; this is not checked.</summary>
         public RayQuery(double ox, double oy, double oz, double dx, double dy, double dz)
         {
             OX = ox; OY = oy; OZ = oz; DX = dx; DY = dy; DZ = dz;
@@ -61,7 +63,9 @@ namespace SpanStructures
         /// sphere boxes instead, so callers keep spheres finite.
         /// </summary>
         Box3 FatBounds(in T p, double marginAbsolute, double marginRelative);
+        /// <summary>Exact test of sphere queries: <see cref="Distance"/> &lt; r.</summary>
         bool OverlapsSphere(in T p, double x, double y, double z, double r);
+        /// <summary>Exact test of point queries: <see cref="Distance"/> &lt; 0.</summary>
         bool ContainsPoint(in T p, double x, double y, double z);
         /// <summary>Entry distance along the ray (0 if the origin is on or inside the shape), +inf on a miss.</summary>
         double Ray(in T p, in RayQuery ray);
@@ -76,15 +80,19 @@ namespace SpanStructures
     /// <summary>Ops for <see cref="Sphere4"/>, the legacy predicates unchanged.</summary>
     public struct SphereOps : IPrimitiveOps<Sphere4>
     {
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Grow(in Sphere4 p, ref Box3 box) => box.Encapsulate(p);
 
+        /// <summary>Box of the sphere with radius |R|. A NaN sphere gives a NaN box, not <see cref="Box3.Empty"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Box3 Bounds(in Sphere4 p) => Box3.FromSphere(p.X, p.Y, p.Z, p.R);
 
+        /// <summary>The center of the sphere.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Centroid(in Sphere4 p, out double x, out double y, out double z) { x = p.X; y = p.Y; z = p.Z; }
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Center(in Sphere4 p, int axis) => axis == 0 ? p.X : axis == 1 ? p.Y : p.Z;
 
@@ -97,21 +105,27 @@ namespace SpanStructures
         public Box3 FatBounds(in Sphere4 p, double marginAbsolute, double marginRelative) =>
             Box3.FromSphere(p.X, p.Y, p.Z, p.R + marginAbsolute + marginRelative * p.R);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool OverlapsSphere(in Sphere4 p, double x, double y, double z, double r) => p.OverlapsSphere(x, y, z, r);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool ContainsPoint(in Sphere4 p, double x, double y, double z) => p.ContainsPoint(x, y, z);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Ray(in Sphere4 p, in RayQuery q) => p.Ray(q.OX, q.OY, q.OZ, q.DX, q.DY, q.DZ);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Distance(in Sphere4 p, double x, double y, double z) => p.Distance(x, y, z);
 
+        /// <summary>Closed overlap of the sphere with the node box.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MayOverlap(in Sphere4 p, in Box3 box) => box.OverlapsSphere(p.X, p.Y, p.Z, p.R);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Overlaps(in Sphere4 a, in Sphere4 b) => a.OverlapsSphere(b.X, b.Y, b.Z, b.R);
     }

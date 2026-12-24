@@ -54,11 +54,15 @@ namespace SpanStructures
             m_State.Value = state;
         }
 
+        /// <summary>True from construction until the tree is disposed.</summary>
         public bool IsCreated => m_State.IsCreated;
+        /// <summary>Number of live proxies.</summary>
         public int ProxyCount => m_State.Value.ProxyCount;
+        /// <summary>Nodes in use: the proxies and the interior nodes above them.</summary>
         public int NodeCount => m_State.Value.NodeCount;
         /// <summary>Allocated nodes, used and free.</summary>
         public int Capacity => m_State.Value.Capacity;
+        /// <summary>Height of the root: 0 if the tree is empty or holds one proxy.</summary>
         public int Height
         {
             get
@@ -76,6 +80,7 @@ namespace SpanStructures
             set => m_Ops = value;
         }
 
+        /// <summary>Copy of the tree's header.</summary>
         public DynamicTreeState State => m_State.Value;
         /// <summary>All allocated nodes, including free ones (Height -1).</summary>
         public NativeArray<DynamicTreeNode>.ReadOnly Nodes => m_Nodes.AsArray().AsReadOnly();
@@ -168,6 +173,7 @@ namespace SpanStructures
         /// <summary>Returns the number of leaves, or -1 if the structure is inconsistent.</summary>
         public int Validate() => DynamicTree.Validate(m_State.Value, NodeSpan);
 
+        /// <summary>Frees the node and primitive lists, the header and the reinsert counter.</summary>
         public void Dispose()
         {
             m_Nodes.Dispose();
@@ -176,6 +182,10 @@ namespace SpanStructures
             m_Reinserts.Dispose();
         }
 
+        /// <summary>
+        /// Schedules freeing the node and primitive lists, the header and the reinsert counter after
+        /// <paramref name="inputDeps"/> and returns the handle of that work.
+        /// </summary>
         public JobHandle Dispose(JobHandle inputDeps) =>
             JobHandle.CombineDependencies(
                 JobHandle.CombineDependencies(m_Nodes.Dispose(inputDeps), m_Prims.Dispose(inputDeps), m_State.Dispose(inputDeps)),

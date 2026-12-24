@@ -24,13 +24,22 @@ namespace SpanStructures
     /// <summary>Header of a <see cref="DynamicTree"/>; lives next to the node storage.</summary>
     public struct DynamicTreeState
     {
+        /// <summary>Index of the root node, or <see cref="DynamicTree.Null"/> if the tree is empty.</summary>
         public int Root;
+        /// <summary>First node of the free list, or <see cref="DynamicTree.Null"/> if no node is free.</summary>
         public int Free;
+        /// <summary>Nodes in use: the proxies and the interior nodes above them.</summary>
         public int NodeCount;
+        /// <summary>Number of live proxies.</summary>
         public int ProxyCount;
+        /// <summary>
+        /// Nodes managed by the tree, used and free; set by <see cref="DynamicTree.Initialize"/> and
+        /// <see cref="DynamicTree.Grow"/>.
+        /// </summary>
         public int Capacity;
         /// <summary>Fat-box margin; each primitive's <see cref="IPrimitiveOps{T}.FatBounds"/> defines how it applies (spheres: radius R + MarginAbsolute + MarginRelative * R).</summary>
         public double MarginAbsolute;
+        /// <summary>Fat-box margin relative to the primitive's size; see <see cref="MarginAbsolute"/>.</summary>
         public double MarginRelative;
     }
 
@@ -47,9 +56,14 @@ namespace SpanStructures
     /// </summary>
     public static class DynamicTree
     {
+        /// <summary>Index that refers to no node.</summary>
         public const int Null = -1;
         internal const int StackSize = 128;
 
+        /// <summary>
+        /// Resets <paramref name="s"/> to an empty tree with all of <paramref name="nodes"/> on the free list; their
+        /// contents are discarded.
+        /// </summary>
         public static void Initialize(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, double marginAbsolute = 0, double marginRelative = 0)
         {
             s = default;

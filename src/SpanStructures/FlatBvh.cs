@@ -13,6 +13,7 @@ namespace SpanStructures
     /// </summary>
     public struct FlatBvhNode
     {
+        /// <summary>Bounds of the primitives below the node; <see cref="Box3.Empty"/> if none of them has any.</summary>
         public Box3 Box;
         /// <summary>Leaf: first primitive slot. Interior: index of the right child.</summary>
         public int Start;

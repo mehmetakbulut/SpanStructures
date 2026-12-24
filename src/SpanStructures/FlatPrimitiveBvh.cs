@@ -18,20 +18,32 @@ namespace SpanStructures
         private int _count;
         private int _nodeCount;
 
+        /// <summary>Creates an empty tree.</summary>
+        /// <param name="ops">The primitive geometry, with any context it needs.</param>
         public FlatPrimitiveBvh(TOps ops = default) { _ops = ops; }
 
+        /// <summary>Maximum number of primitives per leaf, applied by the next build. Values below 1 act as 1.</summary>
         public int LeafSize { get; set; } = FlatBvh.DefaultLeafSize;
+        /// <summary>Number of primitives the tree was built over.</summary>
         public int Count => _count;
+        /// <summary>Number of built nodes.</summary>
         public int NodeCount => _nodeCount;
+        /// <summary>
+        /// Number of builds so far, including those by <see cref="Update"/> and <see cref="RefitOrRebuild"/>.
+        /// </summary>
         public int Rebuilds { get; private set; }
         /// <summary>Current <see cref="FlatBvh.Degradation"/>; 1 right after Build.</summary>
         public double Degradation => FlatBvh.Degradation(Nodes);
         /// <summary>Current <see cref="FlatBvh.SahCost"/>.</summary>
         public double SahCost => FlatBvh.SahCost(Nodes);
 
+        /// <summary>The built nodes in depth-first order.</summary>
         public ReadOnlySpan<FlatBvhNode> Nodes => new ReadOnlySpan<FlatBvhNode>(_nodes, 0, _nodeCount);
+        /// <summary>The primitives in leaf order.</summary>
         public ReadOnlySpan<T> Primitives => new ReadOnlySpan<T>(_prims, 0, _count);
+        /// <summary>Input index of each primitive in leaf order.</summary>
         public ReadOnlySpan<int> LeafToInput => new ReadOnlySpan<int>(_leafToInput, 0, _count);
+        /// <summary>Position in leaf order of each input element.</summary>
         public ReadOnlySpan<int> InputToLeaf => new ReadOnlySpan<int>(_inputToLeaf, 0, _count);
 
         /// <summary>The primitive geometry; holds any context the ops need.</summary>
@@ -106,6 +118,7 @@ namespace SpanStructures
             return true;
         }
 
+        /// <summary>Recomputes every box after <see cref="Set"/>, keeping the tree's shape.</summary>
         public void Refit() => FlatBvh<T, TOps>.Refit(new Span<FlatBvhNode>(_nodes, 0, _nodeCount), Primitives, ref _ops);
 
         /// <summary>
@@ -122,21 +135,27 @@ namespace SpanStructures
             return true;
         }
 
+        /// <inheritdoc cref="FlatBvh{T, TOps}.QuerySphere"/>
         public void QuerySphere<TV>(double x, double y, double z, double r, ref TV visitor) where TV : struct, IHitVisitor =>
             FlatBvh<T, TOps>.QuerySphere(Nodes, Primitives, LeafToInput, x, y, z, r, ref _ops, ref visitor);
 
+        /// <inheritdoc cref="FlatBvh{T, TOps}.QueryPoint"/>
         public void QueryPoint<TV>(double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor =>
             FlatBvh<T, TOps>.QueryPoint(Nodes, Primitives, LeafToInput, x, y, z, ref _ops, ref visitor);
 
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastClosest"/>
         public int RayCastClosest(in RayQuery ray, double maxT, out double hitT) =>
             FlatBvh<T, TOps>.RayCastClosest(Nodes, Primitives, LeafToInput, ray, maxT, ref _ops, out hitT);
 
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastClosest"/>
         public int RayCastClosest(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT) =>
             RayCastClosest(new RayQuery(ox, oy, oz, dx, dy, dz), maxT, out hitT);
 
+        /// <inheritdoc cref="FlatBvh{T, TOps}.Nearest"/>
         public int Nearest(double x, double y, double z, out double distance) =>
             FlatBvh<T, TOps>.Nearest(Nodes, Primitives, LeafToInput, x, y, z, ref _ops, out distance);
 
+        /// <inheritdoc cref="FlatBvh{T, TOps}.ForEachOverlappingPair"/>
         public void ForEachOverlappingPair<TP>(ref TP pairs) where TP : struct, IPairVisitor =>
             FlatBvh<T, TOps>.ForEachOverlappingPair(Nodes, Primitives, LeafToInput, ref _ops, ref pairs);
     }

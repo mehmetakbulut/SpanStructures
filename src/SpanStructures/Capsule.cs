@@ -12,8 +12,10 @@ namespace SpanStructures
     [StructLayout(LayoutKind.Sequential, Size = 64)]
     public struct Capsule
     {
+        /// <summary>Segment ends A and B, and radius R.</summary>
         public double AX, AY, AZ, R, BX, BY, BZ;
 
+        /// <summary>Capsule of radius <paramref name="r"/> around the segment from (ax, ay, az) to (bx, by, bz).</summary>
         public Capsule(double ax, double ay, double az, double bx, double by, double bz, double r)
         {
             AX = ax; AY = ay; AZ = az; BX = bx; BY = by; BZ = bz; R = r;
@@ -48,6 +50,7 @@ namespace SpanStructures
             return rr > 0 && SegmentDistanceSq(x, y, z) < rr * rr;
         }
 
+        /// <summary>Segment distance &lt; R (never true when R &lt;= 0).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool ContainsPoint(double x, double y, double z) => R > 0 && SegmentDistanceSq(x, y, z) < R * R;
 
@@ -172,12 +175,15 @@ namespace SpanStructures
             double.IsNaN(b.MinX) || double.IsNaN(b.MinY) || double.IsNaN(b.MinZ) ||
             double.IsNaN(b.MaxX) || double.IsNaN(b.MaxY) || double.IsNaN(b.MaxZ) ? Box3.Empty : b;
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Grow(in Capsule p, ref Box3 box) => box.Encapsulate(Box(p, p.R));
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Box3 Bounds(in Capsule p) => NaNToEmpty(Box(p, p.R));
 
+        /// <summary>The midpoint of the segment AB.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Centroid(in Capsule p, out double x, out double y, out double z)
         {
@@ -186,10 +192,12 @@ namespace SpanStructures
             z = 0.5 * p.AZ + 0.5 * p.BZ;
         }
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Center(in Capsule p, int axis) =>
             axis == 0 ? 0.5 * p.AX + 0.5 * p.BX : axis == 1 ? 0.5 * p.AY + 0.5 * p.BY : 0.5 * p.AZ + 0.5 * p.BZ;
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Box3 FatBounds(in Capsule p, double marginAbsolute, double marginRelative)
         {
@@ -198,15 +206,19 @@ namespace SpanStructures
             return NaNToEmpty(Box(p, r));
         }
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool OverlapsSphere(in Capsule p, double x, double y, double z, double r) => p.OverlapsSphere(x, y, z, r);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool ContainsPoint(in Capsule p, double x, double y, double z) => p.ContainsPoint(x, y, z);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Ray(in Capsule p, in RayQuery ray) => p.Ray(ray);
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public double Distance(in Capsule p, double x, double y, double z) => p.Distance(x, y, z);
 
@@ -219,6 +231,7 @@ namespace SpanStructures
                    b.MinZ <= box.MaxZ && box.MinZ <= b.MaxZ;
         }
 
+        /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Overlaps(in Capsule a, in Capsule b) => a.Overlaps(b);
     }
