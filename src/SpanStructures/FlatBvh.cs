@@ -58,7 +58,7 @@ namespace SpanStructures
         public const double DefaultRebuildThreshold = 1.5;
         internal const int Bins = 16;
         /// <summary>
-        /// Relative widening (1 + 2^-40) of the distance bounds QuerySphere, RayCastClosest and Nearest prune nodes with,
+        /// Relative widening (1 + 2^-40) of the distance bounds QuerySphere, RayCastClosest, RayCastAny and Nearest prune nodes with,
         /// in <see cref="FlatBvh{T, TOps}"/> and <see cref="DynamicTree{T, TOps}"/>. Covers the rounding between a
         /// primitive's exact test and its box test, so no match is dropped and ties still resolve to the lowest index.
         /// Query results depend on this value, so it stays fixed across versions.
@@ -181,12 +181,36 @@ namespace SpanStructures
             FlatBvh<Sphere4, SphereOps>.QueryPoint(nodes, prims, leafToInput, x, y, z, ref ops, ref visitor);
         }
 
-        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.RayCastClosest"/>.</summary>
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.RayCastClosest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, out double)"/>.</summary>
         public static int RayCastClosest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
                                          double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
         {
             var ops = new SphereOps();
             return FlatBvh<Sphere4, SphereOps>.RayCastClosest(nodes, prims, leafToInput, new RayQuery(ox, oy, oz, dx, dy, dz), maxT, ref ops, out hitT);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.RayCastClosest{TF}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, ref TF, out double)"/>.</summary>
+        public static int RayCastClosest<TF>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                             in RayQuery ray, double maxT, ref TF filter, out double hitT) where TF : struct, IRayFilter
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.RayCastClosest(nodes, prims, leafToInput, ray, maxT, ref ops, ref filter, out hitT);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.RayCastAny(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps)"/>.</summary>
+        public static bool RayCastAny(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                      double ox, double oy, double oz, double dx, double dy, double dz, double maxT)
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.RayCastAny(nodes, prims, leafToInput, new RayQuery(ox, oy, oz, dx, dy, dz), maxT, ref ops);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.RayCastAny{TF}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, ref TF)"/>.</summary>
+        public static bool RayCastAny<TF>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                          in RayQuery ray, double maxT, ref TF filter) where TF : struct, IRayFilter
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.RayCastAny(nodes, prims, leafToInput, ray, maxT, ref ops, ref filter);
         }
 
         /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Nearest"/>.</summary>
@@ -430,6 +454,18 @@ namespace SpanStructures
         public static int RayCastClosest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
                                          in RayQuery ray, double maxT, ref TOps ops, out double hitT)
         {
+            var all = new AcceptEveryHit();
+            return RayCastClosest(nodes, prims, leafToInput, ray, maxT, ref ops, ref all, out hitT);
+        }
+
+        /// <summary>
+        /// Closest hit that <paramref name="filter"/> accepts, with the rules of the unfiltered overload. The filter is only asked
+        /// about hits that would become the closest so far, in traversal order. A filter that rejects every hit therefore
+        /// sees all of them with t &lt;= maxT, each once.
+        /// </summary>
+        public static int RayCastClosest<TF>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                             in RayQuery ray, double maxT, ref TOps ops, ref TF filter, out double hitT) where TF : struct, IRayFilter
+        {
             hitT = maxT;
             int best = -1;
             bool found = false;
@@ -449,7 +485,8 @@ namespace SpanStructures
                         double t = ops.Ray(prims[k], ray);
                         int idx = leafToInput[k];
                         // closed at maxT: a hit exactly at hitT counts while nothing is found yet; a miss is +inf and never counts
-                        if (t < hitT || (t == hitT && t < double.PositiveInfinity && (!found || idx < best))) { hitT = t; best = idx; found = true; }
+                        if ((t < hitT || (t == hitT && t < double.PositiveInfinity && (!found || idx < best)))
+                            && filter.Accept(idx, t)) { hitT = t; best = idx; found = true; }
                     }
                     continue;
                 }
@@ -471,6 +508,46 @@ namespace SpanStructures
                 }
             }
             return best;
+        }
+
+        /// <summary>
+        /// True if a normalized ray hits any primitive with t &lt;= maxT, for example to test line of sight. The same answer as
+        /// whether RayCastClosest finds a hit, but it stops at the first one it meets. That one depends on the tree's
+        /// shape, so it is not reported.
+        /// </summary>
+        public static bool RayCastAny(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                      in RayQuery ray, double maxT, ref TOps ops)
+        {
+            var all = new AcceptEveryHit();
+            return RayCastAny(nodes, prims, leafToInput, ray, maxT, ref ops, ref all);
+        }
+
+        /// <summary>
+        /// True if a normalized ray hits any primitive with t &lt;= maxT that <paramref name="filter"/> accepts. Stops at the first
+        /// accepted hit, so the filter may not see the others.
+        /// </summary>
+        public static bool RayCastAny<TF>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                          in RayQuery ray, double maxT, ref TOps ops, ref TF filter) where TF : struct, IRayFilter
+        {
+            if (nodes.Length == 0) return false;
+            double ox = ray.OX, oy = ray.OY, oz = ray.OZ, ix = ray.IX, iy = ray.IY, iz = ray.IZ, tMax = maxT * FlatBvh.Slack;
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
+            int sp = 0, i = 0;
+            while (true)
+            {
+                ref readonly var n = ref nodes[i];
+                if (n.Box.RayEnter(ox, oy, oz, ix, iy, iz, tMax) < double.PositiveInfinity)
+                {
+                    if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
+                    for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
+                    {
+                        double t = ops.Ray(prims[k], ray);
+                        if (t <= maxT && t < double.PositiveInfinity && filter.Accept(leafToInput[k], t)) return true;
+                    }
+                }
+                if (sp == 0) return false;
+                i = stack[--sp];
+            }
         }
 
         /// <summary>

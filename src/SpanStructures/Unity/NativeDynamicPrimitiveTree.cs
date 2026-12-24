@@ -162,13 +162,29 @@ namespace SpanStructures
         public void QueryPoint<TV>(double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor =>
             DynamicTree<T, TOps>.QueryPoint(m_State.Value, NodeSpan, PrimSpan, x, y, z, ref m_Ops, ref visitor);
 
-        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest"/>
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps, out double)"/>
         public int RayCastClosest(in RayQuery ray, double maxT, out double hitT) =>
             DynamicTree<T, TOps>.RayCastClosest(m_State.Value, NodeSpan, PrimSpan, ray, maxT, ref m_Ops, out hitT);
 
-        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest"/>
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps, out double)"/>
         public int RayCastClosest(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT) =>
             RayCastClosest(new RayQuery(ox, oy, oz, dx, dy, dz), maxT, out hitT);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest{TF}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps, ref TF, out double)"/>
+        public int RayCastClosest<TF>(in RayQuery ray, double maxT, ref TF filter, out double hitT) where TF : struct, IRayFilter =>
+            DynamicTree<T, TOps>.RayCastClosest(m_State.Value, NodeSpan, PrimSpan, ray, maxT, ref m_Ops, ref filter, out hitT);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastAny(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps)"/>
+        public bool RayCastAny(in RayQuery ray, double maxT) =>
+            DynamicTree<T, TOps>.RayCastAny(m_State.Value, NodeSpan, PrimSpan, ray, maxT, ref m_Ops);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastAny(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps)"/>
+        public bool RayCastAny(double ox, double oy, double oz, double dx, double dy, double dz, double maxT) =>
+            RayCastAny(new RayQuery(ox, oy, oz, dx, dy, dz), maxT);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastAny{TF}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps, ref TF)"/>
+        public bool RayCastAny<TF>(in RayQuery ray, double maxT, ref TF filter) where TF : struct, IRayFilter =>
+            DynamicTree<T, TOps>.RayCastAny(m_State.Value, NodeSpan, PrimSpan, ray, maxT, ref m_Ops, ref filter);
 
         /// <summary>Returns the number of leaves, or -1 if the structure is inconsistent.</summary>
         public int Validate() => DynamicTree.Validate(m_State.Value, NodeSpan);

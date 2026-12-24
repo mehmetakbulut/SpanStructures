@@ -80,12 +80,27 @@ namespace SpanStructures
         public void QueryPoint<TV>(double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor =>
             m_Tree.QueryPoint(x, y, z, ref visitor);
 
-        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastClosest"/>
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastClosest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, out double)"/>
         public int RayCastClosest(in RayQuery ray, double maxT, out double hitT) => m_Tree.RayCastClosest(ray, maxT, out hitT);
 
-        /// <inheritdoc cref="FlatBvh.RayCastClosest"/>
+        /// <inheritdoc cref="FlatBvh.RayCastClosest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{Sphere4}, ReadOnlySpan{int}, double, double, double, double, double, double, double, out double)"/>
         public int RayCastClosest(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT) =>
             m_Tree.RayCastClosest(ox, oy, oz, dx, dy, dz, maxT, out hitT);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastClosest{TF}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, ref TF, out double)"/>
+        public int RayCastClosest<TF>(in RayQuery ray, double maxT, ref TF filter, out double hitT) where TF : struct, IRayFilter =>
+            m_Tree.RayCastClosest(ray, maxT, ref filter, out hitT);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastAny(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps)"/>
+        public bool RayCastAny(in RayQuery ray, double maxT) => m_Tree.RayCastAny(ray, maxT);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastAny(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps)"/>
+        public bool RayCastAny(double ox, double oy, double oz, double dx, double dy, double dz, double maxT) =>
+            m_Tree.RayCastAny(ox, oy, oz, dx, dy, dz, maxT);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastAny{TF}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, ref TF)"/>
+        public bool RayCastAny<TF>(in RayQuery ray, double maxT, ref TF filter) where TF : struct, IRayFilter =>
+            m_Tree.RayCastAny(ray, maxT, ref filter);
 
         /// <inheritdoc cref="FlatBvh.Nearest"/>
         public int Nearest(double x, double y, double z, out double distance) => m_Tree.Nearest(x, y, z, out distance);

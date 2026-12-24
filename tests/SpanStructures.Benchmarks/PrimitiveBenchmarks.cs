@@ -126,6 +126,16 @@ namespace SpanStructures.Benchmarks
             return sink;
         }
 
+        /// <summary>The rays of <see cref="RayCastClosest"/>, stopping at the first hit.</summary>
+        [Benchmark(OperationsPerInvoke = Queries)]
+        public long RayCastAny()
+        {
+            long sink = 0;
+            for (int i = 0; i < Queries; i++)
+                if (_built.RayCastAny(_rays[i * 6], _rays[i * 6 + 1], _rays[i * 6 + 2], _rays[i * 6 + 3], _rays[i * 6 + 4], _rays[i * 6 + 5], double.PositiveInfinity)) sink++;
+            return sink;
+        }
+
         [Benchmark(OperationsPerInvoke = Queries)]
         public long Nearest()
         {

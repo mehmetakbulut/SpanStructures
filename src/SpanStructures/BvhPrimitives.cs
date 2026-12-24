@@ -240,6 +240,27 @@ namespace SpanStructures
         void Pair(int a, int b);
     }
 
+    /// <summary>
+    /// Decides which hits of a ray cast count, for example to ignore the shooter or to let a ray through a hole in a wall.
+    /// Implement as a struct so the JIT (or Burst) specializes and inlines it; it is passed by <c>ref</c> and may collect data.
+    /// </summary>
+    public interface IRayFilter
+    {
+        /// <summary>
+        /// Receives a hit: its input index (FlatBvh) or user data (DynamicTree), and the distance
+        /// <see cref="IPrimitiveOps{T}.Ray"/> returned, which is where the ray enters the primitive (0 if it starts inside).
+        /// Return false to ignore the primitive, and the ray continues past it. Hits arrive in no particular order, each
+        /// primitive at most once. The result must not depend on earlier calls if the cast is to be independent of tree shape.
+        /// </summary>
+        bool Accept(int index, double t);
+    }
+
+    /// <summary>The filter of the unfiltered ray casts.</summary>
+    internal struct AcceptEveryHit : IRayFilter
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)] public bool Accept(int index, double t) => true;
+    }
+
     /// <summary>Counts hits and pairs; useful for tests and benchmarks.</summary>
     public struct CountVisitor : IHitVisitor, IPairVisitor
     {

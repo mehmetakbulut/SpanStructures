@@ -7,7 +7,7 @@ using Xunit;
 namespace SpanStructures.Tests
 {
     /// <summary>
-    /// Compares <see cref="Box3"/> and the box tests of the ops with the scalar formulas below, bit for bit. On the net10.0 build with AVX2 this
+    /// Compares <see cref="Box3"/> and the box tests of the ops with the scalar formulas below. On the net10.0 build with AVX2 this
     /// covers the vector code, elsewhere the scalar code.
     /// </summary>
     public class Box3Tests

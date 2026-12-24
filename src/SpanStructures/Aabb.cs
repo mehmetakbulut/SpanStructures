@@ -67,7 +67,7 @@ namespace SpanStructures
         public readonly double Ray(in RayQuery q) =>
             IsValid ? ToBox3().RayEnter(q.OX, q.OY, q.OZ, q.IX, q.IY, q.IZ, double.PositiveInfinity) : double.PositiveInfinity;
 
-        /// <summary>Overlap when the separation on every axis is negative; touching boxes do not overlap. Bitwise symmetric.</summary>
+        /// <summary>Overlap when the separation on every axis is negative; touching boxes do not overlap.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool Overlaps(in Aabb o) =>
             MinX < o.MaxX && o.MinX < MaxX && MinY < o.MaxY && o.MinY < MaxY && MinZ < o.MaxZ && o.MinZ < MaxZ &&

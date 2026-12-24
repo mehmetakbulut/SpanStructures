@@ -8,7 +8,7 @@ using Xunit;
 namespace SpanStructures.Tests
 {
     /// <summary>
-    /// Pins sphere behaviour bit for bit: tree layouts, hit order and every query result over a scene with negative,
+    /// Pins sphere behaviour: tree layouts, hit order and every query result over a scene with negative,
     /// zero, NaN and infinite radii. The expected hashes were produced by the sphere-only code before the trees became
     /// generic, so a change here means sphere results changed.
     /// </summary>

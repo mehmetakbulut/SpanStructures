@@ -16,6 +16,7 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
@@ -24,11 +25,13 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQuerySpheresJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhUpdateJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
@@ -37,10 +40,12 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQuerySpheresJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
@@ -49,10 +54,12 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQuerySpheresJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 
@@ -271,10 +278,12 @@ namespace BurstSmokeTest.Tests
                 h = new DynamicSphereTreeMoveJob { Tree = tree, Ids = ids.GetSubArray(0, N), Primitives = nMoves }.Schedule(h);
                 h = new DynamicSphereTreeDestroyJob { Tree = tree, Ids = ids.GetSubArray(0, N / 5) }.Schedule(h);
                 h = new DynamicSphereTreeCreateJob { Tree = tree, Primitives = second, UserData = userData.GetSubArray(N, extra), Ids = ids.GetSubArray(N, extra) }.Schedule(h);
+                JobHandle any = new DynamicSphereTreeRayCastAnyJob { Tree = tree, Rays = results.Rays, Results = results.RayAnyHits }.Schedule(QueryCount, 16, h);
                 JobHandle.CombineDependencies(
                     new DynamicSphereTreeQuerySpheresJob { Tree = tree, Queries = results.Spheres, Hits = results.SphereHits.AsWriter() }.Schedule(QueryCount, 16, h),
                     new DynamicSphereTreeQueryPointsJob { Tree = tree, Points = results.Points, Hits = results.PointHits.AsWriter() }.Schedule(QueryCount, 16, h),
                     new DynamicSphereTreeRayCastJob { Tree = tree, Rays = results.Rays, Results = results.RayHits }.Schedule(QueryCount, 16, h)).Complete();
+                any.Complete();
 
                 // Assert
                 for (int i = 0; i < N + extra; i++) Assert.That(ids[i], Is.EqualTo(managedIds[i]), $"id of proxy {i}");
@@ -323,14 +332,15 @@ namespace BurstSmokeTest.Tests
             var nPairs = new NativeList<int2>(1024, Allocator.TempJob);
             try
             {
-                // Act: one build that grows the lists, then five query jobs that read the tree at the same time
+                // Act: one build that grows the lists, then six query jobs that read the tree at the same time
                 JobHandle build = new FlatBvhBuildJob<T, ProbedOps<T, TOps>> { Tree = tree, Input = nInput }.Schedule();
-                var handles = new NativeArray<JobHandle>(5, Allocator.Temp);
+                var handles = new NativeArray<JobHandle>(6, Allocator.Temp);
                 handles[0] = new FlatBvhQuerySpheresJob<T, ProbedOps<T, TOps>> { Tree = tree, Queries = results.Spheres, Hits = results.SphereHits.AsWriter() }.Schedule(QueryCount, 16, build);
                 handles[1] = new FlatBvhQueryPointsJob<T, ProbedOps<T, TOps>> { Tree = tree, Points = results.Points, Hits = results.PointHits.AsWriter() }.Schedule(QueryCount, 16, build);
                 handles[2] = new FlatBvhRayCastJob<T, ProbedOps<T, TOps>> { Tree = tree, Rays = results.Rays, Results = results.RayHits }.Schedule(QueryCount, 16, build);
                 handles[3] = new FlatBvhNearestJob<T, ProbedOps<T, TOps>> { Tree = tree, Points = results.Points, Results = nearest }.Schedule(QueryCount, 16, build);
                 handles[4] = new FlatBvhPairsJob<T, ProbedOps<T, TOps>> { Tree = tree, Pairs = nPairs }.Schedule(build);
+                handles[5] = new FlatBvhRayCastAnyJob<T, ProbedOps<T, TOps>> { Tree = tree, Rays = results.Rays, Results = results.RayAnyHits }.Schedule(QueryCount, 16, build);
                 JobHandle.CombineDependencies(handles).Complete();
                 handles.Dispose();
                 AssertNoManagedCalls();
@@ -362,6 +372,7 @@ namespace BurstSmokeTest.Tests
                     int hit = managed.RayCastClosest(r.ToRayQuery(), r.MaxDistance, out double t);
                     Assert.That(results.RayHits[q].Index, Is.EqualTo(hit), $"ray {q}");
                     Assert.That(results.RayHits[q].Distance.Equals(t), $"ray {q} distance {results.RayHits[q].Distance} != {t}");
+                    Assert.That(results.RayAnyHits[q], Is.EqualTo(hit >= 0), $"any-hit ray {q}");
                     if (hit >= 0) rayTotal++;
 
                     hit = managed.Nearest(p.x, p.y, p.z, out double d);
@@ -389,7 +400,7 @@ namespace BurstSmokeTest.Tests
         /// <summary>
         /// Creates the first N primitives, moves all of them (odd ones by <paramref name="move"/>), destroys the first
         /// fifth and creates the rest, which reuses freed nodes, in Burst jobs and in a managed tree; then compares ids,
-        /// structure and the results of three query jobs that run at the same time.
+        /// structure and the results of four query jobs that run at the same time.
         /// </summary>
         private static void RunDynamic<T, TOps>(T[] prims, int querySeed, Func<T, double3, T> move, bool containsPoints)
             where T : unmanaged where TOps : struct, IPrimitiveOps<T>
@@ -425,10 +436,12 @@ namespace BurstSmokeTest.Tests
                 h = new DynamicTreeMoveJob<T, ProbedOps<T, TOps>> { Tree = tree, Ids = ids.GetSubArray(0, N), Primitives = nMoves }.Schedule(h);
                 h = new DynamicTreeDestroyJob<T, ProbedOps<T, TOps>> { Tree = tree, Ids = ids.GetSubArray(0, N / 5) }.Schedule(h);
                 h = new DynamicTreeCreateJob<T, ProbedOps<T, TOps>> { Tree = tree, Primitives = second, UserData = userData.GetSubArray(N, extra), Ids = ids.GetSubArray(N, extra) }.Schedule(h);
+                JobHandle any = new DynamicTreeRayCastAnyJob<T, ProbedOps<T, TOps>> { Tree = tree, Rays = results.Rays, Results = results.RayAnyHits }.Schedule(QueryCount, 16, h);
                 JobHandle.CombineDependencies(
                     new DynamicTreeQuerySpheresJob<T, ProbedOps<T, TOps>> { Tree = tree, Queries = results.Spheres, Hits = results.SphereHits.AsWriter() }.Schedule(QueryCount, 16, h),
                     new DynamicTreeQueryPointsJob<T, ProbedOps<T, TOps>> { Tree = tree, Points = results.Points, Hits = results.PointHits.AsWriter() }.Schedule(QueryCount, 16, h),
                     new DynamicTreeRayCastJob<T, ProbedOps<T, TOps>> { Tree = tree, Rays = results.Rays, Results = results.RayHits }.Schedule(QueryCount, 16, h)).Complete();
+                any.Complete();
                 AssertNoManagedCalls();
 
                 // Assert
@@ -467,6 +480,7 @@ namespace BurstSmokeTest.Tests
                 int hit = managed.RayCast(queries.Rays[q], out double t);
                 Assert.That(results.RayHits[q].Index, Is.EqualTo(hit), $"ray {q}");
                 Assert.That(results.RayHits[q].Distance.Equals(t), $"ray {q} distance {results.RayHits[q].Distance} != {t}");
+                Assert.That(results.RayAnyHits[q], Is.EqualTo(hit >= 0), $"any-hit ray {q}");
                 if (hit >= 0) rayTotal++;
             }
             Assert.That(sphereTotal, Is.GreaterThan(0), "no sphere query hit; the comparison proves nothing");
@@ -598,6 +612,7 @@ namespace BurstSmokeTest.Tests
             public NativeArray<BvhRay> Rays;
             public NativeStream SphereHits, PointHits;
             public NativeArray<BvhHit> RayHits;
+            public NativeArray<bool> RayAnyHits;
 
             public QueryOutputs(Queries queries)
             {
@@ -607,11 +622,12 @@ namespace BurstSmokeTest.Tests
                 SphereHits = new NativeStream(QueryCount, Allocator.TempJob);
                 PointHits = new NativeStream(QueryCount, Allocator.TempJob);
                 RayHits = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+                RayAnyHits = new NativeArray<bool>(QueryCount, Allocator.TempJob);
             }
 
             public void Dispose()
             {
-                Spheres.Dispose(); Points.Dispose(); Rays.Dispose(); SphereHits.Dispose(); PointHits.Dispose(); RayHits.Dispose();
+                Spheres.Dispose(); Points.Dispose(); Rays.Dispose(); SphereHits.Dispose(); PointHits.Dispose(); RayHits.Dispose(); RayAnyHits.Dispose();
             }
         }
 

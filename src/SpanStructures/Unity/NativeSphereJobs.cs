@@ -110,6 +110,27 @@ namespace SpanStructures
         }
     }
 
+    /// <summary>
+    /// Any-hit ray casts in parallel, for example line-of-sight tests: whether each ray hits a sphere within its MaxDistance.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct FlatSphereBvhRayCastAnyJob : IJobParallelFor
+    {
+        /// <summary>The tree to query.</summary>
+        [ReadOnly] public NativeFlatSphereBvh Tree;
+        /// <summary>The rays, one per job index.</summary>
+        [ReadOnly] public NativeArray<BvhRay> Rays;
+        /// <summary>True for each ray that hits; needs Rays.Length elements.</summary>
+        [WriteOnly] public NativeArray<bool> Results;
+
+        /// <summary>Casts ray <paramref name="index"/>.</summary>
+        public void Execute(int index)
+        {
+            BvhRay r = Rays[index];
+            Results[index] = Tree.RayCastAny(r.ToRayQuery(), r.MaxDistance);
+        }
+    }
+
     /// <summary>Nearest-neighbor queries in parallel; <see cref="Results"/> needs Points.Length elements.</summary>
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatSphereBvhNearestJob : IJobParallelFor
@@ -209,6 +230,27 @@ namespace SpanStructures
             BvhRay r = Rays[index];
             int hit = Tree.RayCastClosest(r.Origin.x, r.Origin.y, r.Origin.z, r.Direction.x, r.Direction.y, r.Direction.z, r.MaxDistance, out double t);
             Results[index] = new BvhHit { Index = hit, Distance = t };
+        }
+    }
+
+    /// <summary>
+    /// Any-hit ray casts in parallel, for example line-of-sight tests: whether each ray hits a sphere within its MaxDistance.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct DynamicSphereTreeRayCastAnyJob : IJobParallelFor
+    {
+        /// <summary>The tree to query.</summary>
+        [ReadOnly] public NativeDynamicSphereTree Tree;
+        /// <summary>The rays, one per job index.</summary>
+        [ReadOnly] public NativeArray<BvhRay> Rays;
+        /// <summary>True for each ray that hits; needs Rays.Length elements.</summary>
+        [WriteOnly] public NativeArray<bool> Results;
+
+        /// <summary>Casts ray <paramref name="index"/>.</summary>
+        public void Execute(int index)
+        {
+            BvhRay r = Rays[index];
+            Results[index] = Tree.RayCastAny(r.ToRayQuery(), r.MaxDistance);
         }
     }
 

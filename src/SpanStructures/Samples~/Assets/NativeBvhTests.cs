@@ -262,6 +262,65 @@ namespace BurstSmokeTest.Tests
             }
         }
 
+        [Test]
+        public void SphereRayCasts_AnyHitAndFiltered_MatchManaged()
+        {
+            // Arrange: finite spheres, because an infinite one is hit by every ray
+            var rng = new Random(Seed + 3);
+            var spheres = new Sphere4[N];
+            for (int i = 0; i < N; i++) spheres[i] = RandomSphere(rng, 1e5, 10, 3_000);
+            var rays = new BvhRay[QueryCount];
+            for (int q = 0; q < QueryCount; q++) rays[q] = new BvhRay(RandomPoint(rng, 1e5), math.normalize(RandomPoint(rng, 1)), 5e4);
+            var managed = new FlatSphereBvh();
+            managed.Build(spheres);
+            var managedDynamic = new DynamicSphereTree(marginAbsolute: 10);
+            for (int i = 0; i < N; i++) managedDynamic.CreateProxy(spheres[i], i);
+
+            var flat = new NativeFlatSphereBvh(N, Allocator.TempJob);
+            flat.Build(spheres);
+            var dynamicTree = new NativeDynamicSphereTree(4, Allocator.TempJob, marginAbsolute: 10);
+            for (int i = 0; i < N; i++) dynamicTree.CreateProxy(spheres[i], i);
+            var nRays = new NativeArray<BvhRay>(rays, Allocator.TempJob);
+            var any = new NativeArray<bool>(QueryCount, Allocator.TempJob);
+            var flatHits = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+            var dynamicHits = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+            var filteredAny = new NativeArray<bool2>(QueryCount, Allocator.TempJob);
+            try
+            {
+                // Act
+                JobHandle.CombineDependencies(
+                    new FlatSphereBvhRayCastAnyJob { Tree = flat, Rays = nRays, Results = any }.Schedule(QueryCount, 16),
+                    new FilteredRayCastJob { Flat = flat, Dynamic = dynamicTree, Rays = nRays, FlatHits = flatHits, DynamicHits = dynamicHits, Any = filteredAny }.Schedule(QueryCount, 16)).Complete();
+
+                // Assert
+                int hits = 0, misses = 0, changed = 0;
+                for (int q = 0; q < QueryCount; q++)
+                {
+                    RayQuery ray = rays[q].ToRayQuery();
+                    double maxT = rays[q].MaxDistance;
+                    var filter = new SkipEveryThird();
+                    int unfiltered = managed.RayCastClosest(ray, maxT, out _);
+                    int hit = managed.RayCastClosest(ray, maxT, ref filter, out double t);
+                    Assert.That(any[q], Is.EqualTo(unfiltered >= 0), $"any-hit ray {q}");
+                    Assert.That(flatHits[q].Index, Is.EqualTo(hit), $"flat ray {q}");
+                    Assert.That(flatHits[q].Distance.Equals(t), $"flat ray {q} distance {flatHits[q].Distance} != {t}");
+                    Assert.That(dynamicHits[q].Index, Is.EqualTo(managedDynamic.RayCastClosest(ray, maxT, ref filter, out t)), $"dynamic ray {q}");
+                    Assert.That(dynamicHits[q].Distance.Equals(t), $"dynamic ray {q} distance {dynamicHits[q].Distance} != {t}");
+                    Assert.That(filteredAny[q].x && filteredAny[q].y, Is.EqualTo(hit >= 0), $"filtered any-hit ray {q}");
+                    Assert.That(filteredAny[q].x, Is.EqualTo(filteredAny[q].y), $"filtered any-hit ray {q}");
+                    if (unfiltered >= 0) hits++; else misses++;
+                    if (unfiltered != hit) changed++;
+                }
+                Assert.That(hits, Is.GreaterThan(0), "no ray hit; the comparison proves nothing");
+                Assert.That(misses, Is.GreaterThan(0), "every ray hit; the comparison proves nothing");
+                Assert.That(changed, Is.GreaterThan(0), "the filter changed no result; the comparison proves nothing");
+            }
+            finally
+            {
+                flat.Dispose(); dynamicTree.Dispose(); nRays.Dispose(); any.Dispose(); flatHits.Dispose(); dynamicHits.Dispose(); filteredAny.Dispose();
+            }
+        }
+
         private static void AssertSameTree(in NativeFlatSphereBvh tree, FlatSphereBvh managed)
         {
             Assert.That(tree.Count, Is.EqualTo(managed.Count));
@@ -360,6 +419,36 @@ namespace BurstSmokeTest.Tests
                 if (i % 2 == 1) Tree.MoveProxy(Ids[i], Moves[i]);
             }
             for (int i = 0; i < Spheres.Length; i++) if (i % 5 == 0) Tree.DestroyProxy(Ids[i]);
+        }
+    }
+
+    /// <summary>Ignores every sphere whose index is a multiple of three.</summary>
+    public struct SkipEveryThird : IRayFilter
+    {
+        public bool Accept(int index, double t) => index % 3 != 0;
+    }
+
+    /// <summary>Closest and any-hit casts through <see cref="SkipEveryThird"/> over both sphere trees.</summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct FilteredRayCastJob : IJobParallelFor
+    {
+        [ReadOnly] public NativeFlatSphereBvh Flat;
+        [ReadOnly] public NativeDynamicSphereTree Dynamic;
+        [ReadOnly] public NativeArray<BvhRay> Rays;
+        [WriteOnly] public NativeArray<BvhHit> FlatHits, DynamicHits;
+        /// <summary>x: flat tree, y: dynamic tree.</summary>
+        [WriteOnly] public NativeArray<bool2> Any;
+
+        public void Execute(int index)
+        {
+            BvhRay r = Rays[index];
+            RayQuery ray = r.ToRayQuery();
+            var filter = new SkipEveryThird();
+            int hit = Flat.RayCastClosest(ray, r.MaxDistance, ref filter, out double t);
+            FlatHits[index] = new BvhHit { Index = hit, Distance = t };
+            hit = Dynamic.RayCastClosest(ray, r.MaxDistance, ref filter, out t);
+            DynamicHits[index] = new BvhHit { Index = hit, Distance = t };
+            Any[index] = new bool2(Flat.RayCastAny(ray, r.MaxDistance, ref filter), Dynamic.RayCastAny(ray, r.MaxDistance, ref filter));
         }
     }
 
