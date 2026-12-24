@@ -29,7 +29,7 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
-  <!-- This folder is also the Unity package, so Unity and NuGet consumers compile the same files. Unity/ is the optional Unity-only assembly and stays out. -->
+  <!-- This folder is also the Unity package, so Unity and NuGet consumers compile the same files. Unity/ is the Unity-only assembly and stays out. -->
   <ItemGroup>
     <Compile Include="*.cs" />
     <None Include="LICENSE.md" Pack="true" PackagePath="" Visible="false" />

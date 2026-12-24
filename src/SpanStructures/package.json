@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "displayName": "Span Structures",
   "description": "Allocation-free bounding volume hierarchies over spheres and other primitives (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.",
-  "unity": "6000.3",
+  "unity": "6000.7",
   "author": {
     "name": "Mehmet Akbulut"
   },
@@ -11,7 +11,7 @@
   "samples": [
     {
       "displayName": "Burst Job Tests",
-      "description": "EditMode tests that run the SpanStructures.Unity Burst jobs and compare every result with the managed trees. Needs the Burst and Collections packages.",
+      "description": "EditMode tests that run the SpanStructures.Unity Burst jobs and compare every result with the managed trees. Needs the Test Framework package.",
       "path": "Samples~/Assets"
     }
   ]

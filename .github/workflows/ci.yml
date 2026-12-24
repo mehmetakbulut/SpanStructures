@@ -92,7 +92,7 @@ jobs:
           key: unity-library-${{ hashFiles('src/SpanStructures/**', '!src/SpanStructures/Samples~/Library/**') }}
           restore-keys: unity-library-
 
-      # Imports the package into the Samples~ project, compiles it with Burst and Collections, and runs the EditMode tests.
+      # Imports the package into the Samples~ project, compiles it, and runs the EditMode tests.
       - uses: game-ci/unity-test-runner@v4
         id: tests
         env:
@@ -105,6 +105,8 @@ jobs:
           projectPath: src/SpanStructures/Samples~
           testMode: editmode
           checkName: Unity EditMode test results
+          # The CLI defaults to image generation 3, which has no Unity 6000.7 editor images.
+          containerRegistryImageVersion: 4
           # Pinned: "latest" asks the GitHub API anonymously, which shared runners often find rate-limited (403).
           cliVersion: v0.1.77
 
