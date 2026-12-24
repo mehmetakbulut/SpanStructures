@@ -45,8 +45,27 @@ jobs:
       # The library sets GeneratePackageOnBuild, so this also writes the .nupkg and .snupkg to artifacts/package/release.
       - run: dotnet build SpanStructures.slnx -c Release --no-restore -p:ContinuousIntegrationBuild=true
 
-      - name: Test the net10.0 build
-        run: dotnet test SpanStructures.slnx -c Release --no-build --logger trx --results-directory TestResults
+      - name: Install the coverage tools
+        run: |
+          dotnet tool install --global dotnet-coverage --version 18.12.0
+          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.6.4
+
+      # Coverage comes from this run only: the net10.0 build compiles every line of the netstandard2.1 build, plus its own #if blocks.
+      - name: Test the net10.0 build with coverage
+        run: >
+          dotnet-coverage collect --output artifacts/coverage/coverage.cobertura.xml --output-format cobertura
+          dotnet test SpanStructures.slnx -c Release --no-build --logger trx --results-directory TestResults
+
+      - name: Report the coverage of the SpanStructures assembly
+        run: |
+          reportgenerator -reports:artifacts/coverage/coverage.cobertura.xml -targetdir:artifacts/coverage/report "-reporttypes:Html;MarkdownSummaryGithub" -assemblyfilters:+SpanStructures
+          cat artifacts/coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dotnet-coverage-report
+          path: artifacts/coverage/report
+          if-no-files-found: error
 
       - name: Test the netstandard2.1 build
         run: dotnet test tests/SpanStructures.Tests -c Release --no-restore -p:LibraryTargetFramework=netstandard2.1 -p:ContinuousIntegrationBuild=true --logger trx --results-directory TestResults
