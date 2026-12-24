@@ -89,6 +89,73 @@ namespace SpanStructures.Tests
             movedLeaves.Should().Be(spheres.Length);
         }
 
+        [Theory]
+        [InlineData(double.NaN, 0, 0, 100)]
+        [InlineData(0, double.NaN, 0, 100)]
+        [InlineData(0, 0, double.NaN, 100)]
+        [InlineData(0, 0, 0, double.NaN)]
+        [InlineData(double.PositiveInfinity, 0, 0, double.PositiveInfinity)]
+        public void SphereOps_Bounds_BoxWithNaN_IsEmpty(double x, double y, double z, double r)
+        {
+            // Arrange
+            var ops = new SphereOps();
+
+            // Act
+            var bounds = ops.Bounds(new Sphere4(x, y, z, r));
+
+            // Assert
+            bounds.Should().Be(Box3.Empty);
+        }
+
+        [Fact]
+        public void SphereOps_Bounds_InfiniteRadius_IsUnbounded()
+        {
+            // Arrange
+            var ops = new SphereOps();
+
+            // Act
+            var bounds = ops.Bounds(new Sphere4(1, 2, 3, double.PositiveInfinity));
+
+            // Assert
+            bounds.Should().Be(new Box3
+            {
+                MinX = double.NegativeInfinity, MinY = double.NegativeInfinity, MinZ = double.NegativeInfinity,
+                MaxX = double.PositiveInfinity, MaxY = double.PositiveInfinity, MaxZ = double.PositiveInfinity,
+            });
+        }
+
+        [Fact]
+        public void DynamicSphereTree_MoveProxyToNaNSphere_ReinsertsOnlyWhenFiniteAgain()
+        {
+            // Arrange
+            var tree = new DynamicSphereTree(4, marginAbsolute: 1);
+            var nan = new Sphere4(double.NaN, 0, 0, 100);
+            var everything = new[] { new TestQuery(0, 0, 0, 1e6, 0, 0, 0, 1, 0, 0) };
+            int finite = tree.CreateProxy(new Sphere4(0, 0, 0, 100), 0);
+            int created = tree.CreateProxy(nan, 1);
+            tree.CreateProxy(new Sphere4(1000, 0, 0, 100), 2);
+
+            // Act
+            bool finiteToNaN = tree.MoveProxy(finite, nan);
+            bool nanToNaN = tree.MoveProxy(created, new Sphere4(0, double.NaN, 0, 100));
+            int leavesWhileNaN = tree.Validate();
+            int[] hitsWhileNaN = BvhTestData.Run(tree, everything).SphereHits[0];
+            bool nanToFinite = tree.MoveProxy(created, new Sphere4(5000, 0, 0, 100));
+            bool backInsideOldBox = tree.MoveProxy(finite, new Sphere4(0, 0, 0, 100));
+            int leavesAfter = tree.Validate();
+            int[] hitsAfter = BvhTestData.Run(tree, everything).SphereHits[0];
+
+            // Assert
+            finiteToNaN.Should().BeFalse("empty bounds lie inside every box");
+            nanToNaN.Should().BeFalse();
+            nanToFinite.Should().BeTrue("an empty fat box contains no finite sphere");
+            backInsideOldBox.Should().BeFalse("the proxy kept its fat box while it was NaN");
+            leavesWhileNaN.Should().Be(3);
+            leavesAfter.Should().Be(3);
+            hitsWhileNaN.Should().Equal(2);
+            hitsAfter.Should().Equal(0, 1, 2);
+        }
+
         [Fact]
         public void NegativeAndZeroRadii_UseSumOfRadiiPredicate()
         {
