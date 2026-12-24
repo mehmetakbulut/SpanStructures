@@ -51,8 +51,7 @@ namespace SpanStructures
     /// DestroyProxy and MoveProxy ignore ids that are not live proxies (<see cref="IsProxy"/>); GetUserData does not check.
     /// If <c>nodes</c> is shorter than <see cref="DynamicTreeState.Capacity"/>, no proxy can be created, moved or
     /// destroyed, and queries find nothing.
-    /// Spheres must be finite: a NaN coordinate, or an infinite radius with
-    /// <see cref="DynamicTreeState.MarginRelative"/> 0, gives a NaN box that hides other proxies from queries.
+    /// Spheres need not be finite: one with a NaN field matches nothing, and one with an infinite radius covers everything.
     /// </summary>
     public static class DynamicTree
     {

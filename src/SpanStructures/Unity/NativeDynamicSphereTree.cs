@@ -5,7 +5,7 @@ namespace SpanStructures
 {
     /// <summary>
     /// <see cref="NativeDynamicPrimitiveTree{T, TOps}"/> over spheres: the Unity counterpart of <see cref="DynamicSphereTree"/>,
-    /// with the same methods and rules. Spheres must be finite, as for <see cref="DynamicTree"/>. The sphere jobs,
+    /// with the same methods and rules. Spheres need not be finite, as for <see cref="DynamicTree"/>. The sphere jobs,
     /// such as <see cref="DynamicSphereTreeQuerySpheresJob"/>, take this type.
     /// </summary>
     public struct NativeDynamicSphereTree : INativeDisposable

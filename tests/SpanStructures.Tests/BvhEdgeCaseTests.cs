@@ -57,6 +57,38 @@ namespace SpanStructures.Tests
             rebuiltWithoutChange.Should().BeFalse("non-finite boxes must not make the degradation metric NaN");
         }
 
+        [Theory]
+        [InlineData(double.NaN, 100)]
+        [InlineData(0, double.NaN)]
+        [InlineData(0, double.PositiveInfinity)]
+        public void DynamicSphereTree_NonFiniteSpheres_MatchBruteForce(double x, double r)
+        {
+            // Arrange: one kind per case, because an infinite sphere is the closest hit of every ray; relative margin 0, the default
+            var spheres = BvhTestData.RandomSpheres(500, 8);
+            var poison = new Sphere4(x, 0, 0, r);
+            for (int i = 0; i < spheres.Length; i += 50) spheres[i] = poison;
+            var moved = (Sphere4[])spheres.Clone();
+            for (int i = 0; i < moved.Length; i += 50) moved[i] = new Sphere4(1000 * i, 0, 0, 5_000);
+            for (int i = 25; i < moved.Length; i += 50) moved[i] = poison;
+            var queries = BvhTestData.RandomQueries(BvhTestData.RandomSpheres(500, 8), 200, 9);
+            var tree = new DynamicSphereTree(4, marginAbsolute: 1);
+            var proxies = new int[spheres.Length];
+
+            // Act: query after creating the proxies, then after swapping which of them are finite
+            for (int i = 0; i < spheres.Length; i++) proxies[i] = tree.CreateProxy(spheres[i], i);
+            int createdLeaves = tree.Validate();
+            var created = BvhTestData.Run(tree, queries);
+            for (int i = 0; i < moved.Length; i++) tree.MoveProxy(proxies[i], moved[i]);
+            int movedLeaves = tree.Validate();
+            var afterMove = BvhTestData.Run(tree, queries);
+
+            // Assert
+            created.Should().BeEquivalentTo(BvhTestData.BruteForce(spheres, queries, pairs: false, nearest: false), o => o.WithStrictOrdering());
+            afterMove.Should().BeEquivalentTo(BvhTestData.BruteForce(moved, queries, pairs: false, nearest: false), o => o.WithStrictOrdering());
+            createdLeaves.Should().Be(spheres.Length);
+            movedLeaves.Should().Be(spheres.Length);
+        }
+
         [Fact]
         public void NegativeAndZeroRadii_UseSumOfRadiiPredicate()
         {

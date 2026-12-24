@@ -30,6 +30,12 @@ namespace SpanStructures
             return b;
         }
 
+        /// <summary><paramref name="b"/>, or <see cref="Empty"/> if any of its bounds is NaN.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Box3 NaNToEmpty(in Box3 b) =>
+            double.IsNaN(b.MinX) || double.IsNaN(b.MinY) || double.IsNaN(b.MinZ) ||
+            double.IsNaN(b.MaxX) || double.IsNaN(b.MaxY) || double.IsNaN(b.MaxZ) ? Empty : b;
+
         /// <summary>
         /// Smallest box containing both. Not symmetric for NaN: a NaN bound of <paramref name="b"/> is kept, one of
         /// <paramref name="a"/> is ignored.
