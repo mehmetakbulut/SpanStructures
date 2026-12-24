@@ -175,12 +175,6 @@ namespace BurstSmokeTest.Tests
             // Arrange
             var rng = new Random(Seed + 2);
             Sphere4[] spheres = RandomInput(rng);
-            for (int i = 0; i < N; i++)
-            {
-                // DynamicTree needs finite spheres: NaN boxes can hide other proxies
-                if (double.IsNaN(spheres[i].X)) spheres[i].X = 0;
-                if (double.IsInfinity(spheres[i].R)) spheres[i].R = 1;
-            }
             var moves = new Sphere4[N];
             for (int i = 0; i < N; i++)
             {

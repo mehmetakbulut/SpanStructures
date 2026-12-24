@@ -170,18 +170,13 @@ namespace SpanStructures
             return b;
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static Box3 NaNToEmpty(in Box3 b) =>
-            double.IsNaN(b.MinX) || double.IsNaN(b.MinY) || double.IsNaN(b.MinZ) ||
-            double.IsNaN(b.MaxX) || double.IsNaN(b.MaxY) || double.IsNaN(b.MaxZ) ? Box3.Empty : b;
-
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Grow(in Capsule p, ref Box3 box) => box.Encapsulate(Box(p, p.R));
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Box3 Bounds(in Capsule p) => NaNToEmpty(Box(p, p.R));
+        public Box3 Bounds(in Capsule p) => Box3.NaNToEmpty(Box(p, p.R));
 
         /// <summary>The midpoint of the segment AB.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -203,7 +198,7 @@ namespace SpanStructures
         {
             double r = p.R + marginAbsolute;
             if (marginRelative != 0) r += marginRelative * p.R; // skipped at 0, so an infinite R stays infinite instead of NaN
-            return NaNToEmpty(Box(p, r));
+            return Box3.NaNToEmpty(Box(p, r));
         }
 
         /// <inheritdoc/>

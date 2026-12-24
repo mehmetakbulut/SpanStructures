@@ -229,7 +229,7 @@ namespace BurstSmokeTest.Tests
         [Test]
         public void DynamicSphereTreeEditJobs_MatchDynamicSphereTree()
         {
-            // Arrange: finite spheres, as DynamicTree needs
+            // Arrange: finite spheres, because an infinite one is the closest hit of every ray
             var rng = new Random(Seed + 8);
             int extra = N / 3;
             var spheres = new Sphere4[N + extra];

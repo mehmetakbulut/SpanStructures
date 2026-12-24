@@ -51,7 +51,7 @@ namespace SpanStructures
         void Grow(in T p, ref Box3 box);
         /// <summary>
         /// The bounds, as one box (DynamicTree). <see cref="Box3.Empty"/> for a primitive that matches nothing;
-        /// <see cref="SphereOps"/> keeps the legacy behaviour and returns a NaN box for a NaN sphere.
+        /// <see cref="SphereOps"/> returns a NaN box for a NaN sphere instead, which only makes MoveProxy reinsert it.
         /// </summary>
         Box3 Bounds(in T p);
         /// <summary>Binning key of the SAH build; must lie inside the bounds.</summary>
@@ -62,8 +62,7 @@ namespace SpanStructures
         /// DynamicTree leaf box: the bounds grown by a margin. For margins &gt;= 0 it must contain every point where the
         /// primitive can match a query, normally all of <see cref="Bounds"/>; MoveProxy reinserts while it does not contain the bounds.
         /// Must not contain NaN, which gives a NaN node box that hides other proxies from queries; return
-        /// <see cref="Box3.Empty"/> for a primitive that matches nothing. <see cref="SphereOps"/> keeps the legacy
-        /// sphere boxes instead, so callers keep spheres finite.
+        /// <see cref="Box3.Empty"/> for a primitive that matches nothing.
         /// </summary>
         Box3 FatBounds(in T p, double marginAbsolute, double marginRelative);
         /// <summary>Exact test of sphere queries: <see cref="Distance"/> &lt; r.</summary>
@@ -87,7 +86,7 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Grow(in Sphere4 p, ref Box3 box) => box.Encapsulate(p);
 
-        /// <summary>Box of the sphere with radius |R|. A NaN sphere gives a NaN box, not <see cref="Box3.Empty"/>.</summary>
+        /// <summary>Box of the sphere with radius |R|. A NaN sphere gives a NaN box, unlike in <see cref="FatBounds"/>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Box3 Bounds(in Sphere4 p) => Box3.FromSphere(p.X, p.Y, p.Z, p.R);
 
@@ -103,10 +102,15 @@ namespace SpanStructures
         /// A sphere of radius |R + marginAbsolute + marginRelative * R|, the formula of the sphere-only tree, kept so
         /// sphere trees stay bit-identical. For R &lt; 0 the box can be smaller than <see cref="Bounds"/>; queries stay
         /// correct, because such a sphere only matches within r - |R| of its center, but MoveProxy reinserts it on every move.
+        /// A box with a NaN, from a NaN field, becomes <see cref="Box3.Empty"/>, so it cannot hide other proxies in a DynamicTree.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public Box3 FatBounds(in Sphere4 p, double marginAbsolute, double marginRelative) =>
-            Box3.FromSphere(p.X, p.Y, p.Z, p.R + marginAbsolute + marginRelative * p.R);
+        public Box3 FatBounds(in Sphere4 p, double marginAbsolute, double marginRelative)
+        {
+            double r = p.R + marginAbsolute;
+            if (marginRelative != 0) r += marginRelative * p.R; // skipped at 0, so an infinite R stays infinite instead of NaN
+            return Box3.NaNToEmpty(Box3.FromSphere(p.X, p.Y, p.Z, r));
+        }
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

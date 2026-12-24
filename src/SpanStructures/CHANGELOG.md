@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.0] - 2026-12-24
+
+- Fixed: a `Sphere4` with a NaN field, or with an infinite radius at relative margin 0, no longer hides other proxies from `DynamicTree` queries, and the infinite sphere is found. `SphereOps.FatBounds` returns `Box3.Empty` instead of a box with a NaN; finite spheres are bit-identical.
+
 ## [0.1.0] - 2026-12-24
 
 - `FlatBvh<T, TOps>` and `DynamicTree<T, TOps>` over any primitive whose geometry implements `IPrimitiveOps<T>`, and their array-backed owners `FlatPrimitiveBvh<T, TOps>` and `DynamicPrimitiveTree<T, TOps>`.

@@ -81,13 +81,13 @@ The owners are thin: they hold the arrays and call the static methods of `FlatBv
 Add the package with Window > Package Manager > + > Install package from git URL:
 
 ```
-https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#v0.1.0
+https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#v0.2.0
 ```
 
 or in `Packages/manifest.json`:
 
 ```json
-"io.akbulut.span-structures": "https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#v0.1.0"
+"io.akbulut.span-structures": "https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#v0.2.0"
 ```
 
 The package needs Unity 6000.7 or later.

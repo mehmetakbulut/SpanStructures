@@ -1,6 +1,6 @@
 {
   "name": "io.akbulut.span-structures",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Span Structures",
   "description": "Allocation-free bounding volume hierarchies over spheres and other primitives (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.",
   "unity": "6000.7",
