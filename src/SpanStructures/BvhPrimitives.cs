@@ -83,8 +83,7 @@ namespace SpanStructures
         public void Encapsulate(in Box3 b)
         {
 #if NET7_0_OR_GREATER
-            // b first: its NaN bounds are skipped
-            if (Avx2.IsSupported) { Box3Avx.Union(b, this, out this); return; }
+            if (Avx2.IsSupported) { Box3Avx.Encapsulate(ref this, b); return; }
 #endif
             if (b.MinX < MinX) MinX = b.MinX;
             if (b.MinY < MinY) MinY = b.MinY;

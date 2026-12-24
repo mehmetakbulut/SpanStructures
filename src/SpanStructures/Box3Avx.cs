@@ -16,7 +16,6 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void Union(in Box3 a, in Box3 b, out Box3 result)
         {
-            // read both boxes before the write, because result may be one of them
             var a4 = MinXyzMaxX(a);
             var b4 = MinXyzMaxX(b);
             var maxYz = Sse2.Max(MaxYz(a), MaxYz(b));
@@ -37,6 +36,19 @@ namespace SpanStructures
             var box4 = MinXyzMaxX(box);
             var maxYz = Sse2.Max(Avx2.Permute4x64(max, 0b11_11_10_01).GetLower(), MaxYz(box));
             Avx.Blend(Avx.Min(min, box4), Avx.Max(Avx2.Permute4x64(max, 0b00_00_00_00), box4), 0b1000).StoreUnsafe(ref First(box));
+            maxYz.StoreUnsafe(ref First(box), 4);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void Encapsulate(ref Box3 box, in Box3 b)
+        {
+            // Create instead of a load: Grow passes a box whose fields were just written one by one, and a vector load
+            // of those stalls on store forwarding
+            var b4 = Vector256.Create(b.MinX, b.MinY, b.MinZ, b.MaxX);
+            var box4 = MinXyzMaxX(box);
+            // b first: its NaN bounds are skipped
+            var maxYz = Sse2.Max(Vector128.Create(b.MaxY, b.MaxZ), MaxYz(box));
+            Avx.Blend(Avx.Min(b4, box4), Avx.Max(b4, box4), 0b1000).StoreUnsafe(ref First(box));
             maxYz.StoreUnsafe(ref First(box), 4);
         }
 
