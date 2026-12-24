@@ -5,7 +5,9 @@
     <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
     <!-- The Mono benchmarks build every project with UseMonoRuntime; net10.0 has no linux-x64 Mono runtime pack. -->
     <TargetFrameworks Condition="'$(UseMonoRuntime)' == 'true'">netstandard2.1</TargetFrameworks>
+    <!-- Unity compiles these files as C# 9, which the netstandard2.1 build enforces. Unsafe.AsRef on an in argument needs C# 12 on net10.0. -->
     <LangVersion>9</LangVersion>
+    <LangVersion Condition="'$(TargetFramework)' == 'net10.0'">12</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <EnableDefaultItems>false</EnableDefaultItems>

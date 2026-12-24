@@ -214,22 +214,22 @@ dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --
 
 BenchmarkDotNet 0.15.8, 5 warm-up and 15 measured iterations, on a 4-vCPU Intel Xeon cloud VM at 2.10 GHz (Ubuntu 24.04).
 
-.NET 10.0.11, CoreCLR:
+.NET 10.0.11, CoreCLR with AVX2:
 
 | Primitive | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sphere4 | 1,000 | 640 µs | 8.50 µs | 5.85 µs | 1.04 µs | 0.11 µs | 0.38 µs | 0.29 µs | 146 µs |
-| Sphere4 | 10,000 | 7.29 ms | 193 µs | 72.0 µs | 1.51 µs | 0.21 µs | 0.50 µs | 0.49 µs | 2.16 ms |
-| Sphere4 | 100,000 | 81.5 ms | 2.83 ms | 831 µs | 2.03 µs | 0.36 µs | 0.79 µs | 0.72 µs | 26.0 ms |
-| Aabb | 1,000 | 634 µs | 10.5 µs | 7.18 µs | 1.45 µs | 0.13 µs | 0.39 µs | 0.41 µs | 105 µs |
-| Aabb | 10,000 | 8.33 ms | 341 µs | 100 µs | 1.88 µs | 0.25 µs | 0.53 µs | 0.59 µs | 2.04 ms |
-| Aabb | 100,000 | 98.9 ms | 4.64 ms | 964 µs | 2.69 µs | 0.42 µs | 0.81 µs | 0.84 µs | 25.9 ms |
-| Capsule | 1,000 | 931 µs | 14.8 µs | 10.1 µs | 1.47 µs | 0.16 µs | 0.51 µs | 0.36 µs | 252 µs |
-| Capsule | 10,000 | 12.5 ms | 522 µs | 219 µs | 1.97 µs | 0.26 µs | 0.59 µs | 0.50 µs | 3.27 ms |
-| Capsule | 100,000 | 173 ms | 7.10 ms | 2.65 ms | 2.66 µs | 0.40 µs | 0.83 µs | 0.84 µs | 40.2 ms |
-| Triangle | 1,000 | 944 µs | 18.8 µs | 22.9 µs | 2.07 µs | 0.11 µs | 0.73 µs | 0.44 µs | 0.37 µs |
-| Triangle | 10,000 | 11.5 ms | 427 µs | 229 µs | 2.65 µs | 0.20 µs | 1.27 µs | 0.59 µs | 3.58 µs |
-| Triangle | 100,000 | 140 ms | 5.73 ms | 2.27 ms | 3.30 µs | 0.29 µs | 2.66 µs | 0.88 µs | 38.0 µs |
+| Sphere4 | 1,000 | 305 µs | 6.98 µs | 6.01 µs | 0.69 µs | 0.11 µs | 0.29 µs | 0.19 µs | 74.1 µs |
+| Sphere4 | 10,000 | 4.44 ms | 94.6 µs | 80.6 µs | 1.05 µs | 0.18 µs | 0.39 µs | 0.28 µs | 1.33 ms |
+| Sphere4 | 100,000 | 54.2 ms | 1.66 ms | 920 µs | 1.72 µs | 0.34 µs | 0.71 µs | 0.59 µs | 15.6 ms |
+| Aabb | 1,000 | 494 µs | 9.09 µs | 6.26 µs | 1.02 µs | 0.11 µs | 0.31 µs | 0.26 µs | 83.8 µs |
+| Aabb | 10,000 | 6.37 ms | 209 µs | 88.9 µs | 1.40 µs | 0.18 µs | 0.41 µs | 0.36 µs | 1.57 ms |
+| Aabb | 100,000 | 78.4 ms | 3.56 ms | 1.10 ms | 2.34 µs | 0.40 µs | 0.71 µs | 0.67 µs | 18.4 ms |
+| Capsule | 1,000 | 692 µs | 10.0 µs | 9.31 µs | 0.90 µs | 0.11 µs | 0.31 µs | 0.20 µs | 207 µs |
+| Capsule | 10,000 | 9.47 ms | 305 µs | 220 µs | 1.29 µs | 0.18 µs | 0.43 µs | 0.30 µs | 2.91 ms |
+| Capsule | 100,000 | 138 ms | 5.93 ms | 3.00 ms | 2.16 µs | 0.47 µs | 0.81 µs | 0.67 µs | 34.3 ms |
+| Triangle | 1,000 | 589 µs | 14.1 µs | 21.1 µs | 1.51 µs | 0.09 µs | 0.62 µs | 0.27 µs | 0.35 µs |
+| Triangle | 10,000 | 7.90 ms | 174 µs | 226 µs | 2.00 µs | 0.18 µs | 1.13 µs | 0.42 µs | 3.30 µs |
+| Triangle | 100,000 | 124 ms | 3.14 ms | 2.43 ms | 3.07 µs | 0.29 µs | 2.91 µs | 0.71 µs | 31.7 µs |
 
 .NET 8.0.30, Mono:
 

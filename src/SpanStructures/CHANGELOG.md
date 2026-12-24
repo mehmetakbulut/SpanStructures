@@ -3,6 +3,7 @@
 ## [0.2.0] - 2026-12-24
 
 - Fixed: a `Sphere4` with a NaN field, or with an infinite radius at relative margin 0, no longer hides other proxies from `DynamicTree` queries, and the infinite sphere is found. `SphereOps.FatBounds` returns `Box3.Empty` instead of a box with a NaN; finite spheres are bit-identical.
+- On .NET 10 with AVX2, `Box3.Union`, `Encapsulate`, `ContainsPoint`, `DistanceSq` and `RayEnter` use vector instructions. Results are bit-identical; builds, refits, reinsertions and queries are faster.
 
 ## [0.1.0] - 2026-12-24
 
