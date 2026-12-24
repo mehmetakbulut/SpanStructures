@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 using System.Runtime.CompilerServices;
 using FluentAssertions;
 using SpanStructures;
@@ -386,27 +385,5 @@ namespace SpanStructures.Tests
         private static Q[] Mul(Q[] u, Q s) => new[] { u[0] * s, u[1] * s, u[2] * s };
         private static Q Dot(Q[] u, Q[] v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
         private static double Dist(Q[] p, Q[] q) { var d = Sub(p, q); return Dot(d, d).ToDouble(); }
-
-        /// <summary>Exact rational number for the oracle; integer inputs only.</summary>
-        private readonly struct Q
-        {
-            private readonly BigInteger _n, _d;
-            private Q(BigInteger n, BigInteger d)
-            {
-                if (d.Sign < 0) { n = -n; d = -d; }
-                var g = BigInteger.GreatestCommonDivisor(n, d);
-                if (!g.IsZero && !g.IsOne) { n /= g; d /= g; }
-                _n = n; _d = d;
-            }
-            public static Q Zero => new Q(0, 1);
-            public static Q Of(double v) => new Q(new BigInteger(v), 1);
-            public static Q operator +(Q a, Q b) => new Q(a._n * b._d + b._n * a._d, a._d * b._d);
-            public static Q operator -(Q a, Q b) => new Q(a._n * b._d - b._n * a._d, a._d * b._d);
-            public static Q operator *(Q a, Q b) => new Q(a._n * b._n, a._d * b._d);
-            public static Q operator /(Q a, Q b) => new Q(a._n * b._d, a._d * b._n);
-            public static bool operator <=(Q a, Q b) => a._n * b._d <= b._n * a._d;
-            public static bool operator >=(Q a, Q b) => a._n * b._d >= b._n * a._d;
-            public double ToDouble() => (double)_n / (double)_d;
-        }
     }
 }

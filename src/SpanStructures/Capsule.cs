@@ -100,6 +100,103 @@ namespace SpanStructures
             return d < rr * rr;
         }
 
+        /// <summary>
+        /// Overlap with a box: the least signed distance from the segment AB to the box is below R. For R &gt; 0 the
+        /// segment comes within R of the box, and one that touches or enters it always overlaps. For R &lt;= 0 the
+        /// segment must go deeper than |R| into the box on every axis, so nothing overlaps a flat box. A capsule with
+        /// A == B gives <c>box.OverlapsSphere(A, R)</c>, and a capsule overlaps whenever the sphere at either end
+        /// does. False if the bounds of the two do not meet, so pair queries cannot lose a pair to rounding.
+        /// </summary>
+        public readonly bool Overlaps(in Aabb box)
+        {
+            if (!box.IsValid) return false;
+            double dx = BX - AX, dy = BY - AY, dz = BZ - AZ;
+            // an end with a NaN or an infinity matches nothing; the comparisons below would pick the other end instead
+            double q = dx + dy + dz;
+            if (!(q - q == 0)) return false;
+            double r = R < 0 ? -R : R;
+            if (!((AX < BX ? AX : BX) - r <= box.MaxX && box.MinX <= (AX > BX ? AX : BX) + r &&
+                  (AY < BY ? AY : BY) - r <= box.MaxY && box.MinY <= (AY > BY ? AY : BY) + r &&
+                  (AZ < BZ ? AZ : BZ) - r <= box.MaxZ && box.MinZ <= (AZ > BZ ? AZ : BZ) + r)) return false;
+            if (box.OverlapsSphere(AX, AY, AZ, R) || box.OverlapsSphere(BX, BY, BZ, R)) return true;
+            if (dx == 0 && dy == 0 && dz == 0) return false;
+            return R > 0 ? BodyWithinR(box, dx, dy, dz) : BodyDeeperThanR(box, dx, dy, dz);
+        }
+
+        /// <summary>
+        /// R &gt; 0, neither end sphere overlaps: is the box within R of an inner point of the segment? The squared
+        /// distance f(t) from A + t * d to the box is convex and f' is piecewise linear, with kinks where the segment
+        /// crosses a face plane. The kinks narrow [lo, hi] around the root of f'; f is then measured at lo, hi and the
+        /// root of the linear piece between them.
+        /// </summary>
+        private readonly bool BodyWithinR(in Aabb box, double dx, double dy, double dz)
+        {
+            // f' >= 0 at A or <= 0 at B puts the minimum at an end, which the end spheres have tested
+            if (!(Slope(box, dx, dy, dz, 0) < 0 && Slope(box, dx, dy, dz, 1) > 0)) return false;
+            double lo = 0, hi = 1;
+            if (dx != 0) { Narrow(box, dx, dy, dz, (box.MinX - AX) / dx, ref lo, ref hi); Narrow(box, dx, dy, dz, (box.MaxX - AX) / dx, ref lo, ref hi); }
+            if (dy != 0) { Narrow(box, dx, dy, dz, (box.MinY - AY) / dy, ref lo, ref hi); Narrow(box, dx, dy, dz, (box.MaxY - AY) / dy, ref lo, ref hi); }
+            if (dz != 0) { Narrow(box, dx, dy, dz, (box.MinZ - AZ) / dz, ref lo, ref hi); Narrow(box, dx, dy, dz, (box.MaxZ - AZ) / dz, ref lo, ref hi); }
+            double best = BoxDistanceSq(box, dx, dy, dz, lo), f = BoxDistanceSq(box, dx, dy, dz, hi);
+            if (f < best) best = f;
+            double sl = Slope(box, dx, dy, dz, lo), sh = Slope(box, dx, dy, dz, hi);
+            if (sh - sl > 0)
+            {
+                f = BoxDistanceSq(box, dx, dy, dz, lo + (hi - lo) * (-sl / (sh - sl)));
+                if (f < best) best = f;
+            }
+            // 0 is a point in or on the box; R * R can underflow to 0
+            return best == 0 || best < R * R;
+        }
+
+        /// <summary>Half of f'(t): the vector from the box to A + t * d, dotted with d.</summary>
+        private readonly double Slope(in Aabb box, double dx, double dy, double dz, double t) =>
+            Excess(AX + t * dx, box.MinX, box.MaxX) * dx + Excess(AY + t * dy, box.MinY, box.MaxY) * dy +
+            Excess(AZ + t * dz, box.MinZ, box.MaxZ) * dz;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static double Excess(double p, double min, double max) => p > max ? p - max : (p < min ? p - min : 0);
+
+        private readonly void Narrow(in Aabb box, double dx, double dy, double dz, double t, ref double lo, ref double hi)
+        {
+            if (!(t > lo && t < hi)) return;
+            if (Slope(box, dx, dy, dz, t) >= 0) hi = t; else lo = t;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private readonly double BoxDistanceSq(in Aabb box, double dx, double dy, double dz, double t) =>
+            box.OutsideDistanceSq(AX + t * dx, AY + t * dy, AZ + t * dz);
+
+        /// <summary>
+        /// R &lt;= 0, neither end sphere overlaps: does the segment pass through the open box shrunk by |R| on every
+        /// side? Clips the parameter t against the three shrunk slabs.
+        /// </summary>
+        private readonly bool BodyDeeperThanR(in Aabb box, double dx, double dy, double dz)
+        {
+            double lo = double.NegativeInfinity, hi = double.PositiveInfinity;
+            ShrunkSlab(box.MinX, box.MaxX, AX, dx, R, ref lo, ref hi);
+            ShrunkSlab(box.MinY, box.MaxY, AY, dy, R, ref lo, ref hi);
+            ShrunkSlab(box.MinZ, box.MaxZ, AZ, dz, R, ref lo, ref hi);
+            return lo < hi && lo < 1 && hi > 0;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void ShrunkSlab(double min, double max, double a, double d, double r, ref double lo, ref double hi)
+        {
+            if (d == 0)
+            {
+                // the gaps of Aabb.OverlapsSphere
+                if (!(min - a < r && a - max < r)) lo = double.PositiveInfinity;
+                return;
+            }
+            double t1 = (min - r - a) / d, t2 = (max + r - a) / d;
+            // entry and exit by the sign of d, not sorted: a slab thinner than 2 |R| has no shrunk interior
+            double enter = d > 0 ? t1 : t2, exit = d > 0 ? t2 : t1;
+            if (!(enter < exit)) { lo = double.PositiveInfinity; return; }
+            if (enter > lo) lo = enter;
+            if (exit < hi) hi = exit;
+        }
+
         /// <summary>Lexicographic order on the fields; used to make pair tests independent of argument order.</summary>
         private static bool Precedes(in Capsule a, in Capsule b)
         {
@@ -117,7 +214,7 @@ namespace SpanStructures
         /// result is measured between two points on the segments, so rounding can only overestimate it. Degenerate
         /// segments are handled exactly; both degenerate gives |p.A - q.A|^2 like two spheres.
         /// </summary>
-        private static double SegmentSegmentDistanceSq(in Capsule p, in Capsule q)
+        internal static double SegmentSegmentDistanceSq(in Capsule p, in Capsule q)
         {
             double d1x = p.BX - p.AX, d1y = p.BY - p.AY, d1z = p.BZ - p.AZ;
             double d2x = q.BX - q.AX, d2y = q.BY - q.AY, d2z = q.BZ - q.AZ;

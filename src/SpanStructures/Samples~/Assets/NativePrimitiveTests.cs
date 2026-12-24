@@ -6,6 +6,7 @@ using SpanStructures;
 using NUnit.Framework;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using Random = System.Random;
@@ -55,6 +56,20 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeMoveJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeDestroyJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeQuerySpheresJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
@@ -66,7 +81,7 @@ using Random = System.Random;
 namespace BurstSmokeTest.Tests
 {
     /// <summary>
-    /// Runs the generic SpanStructures.Unity jobs over Aabb, Capsule, Triangle and an ops type with a vertex buffer as
+    /// Runs the generic SpanStructures.Unity jobs over Aabb, Capsule, Triangle, Shape and an ops type with a vertex buffer as
     /// Burst code, and compares every result with the managed FlatPrimitiveBvh and DynamicPrimitiveTree on the same
     /// input. The native trees use <see cref="ProbedOps{T, TOps}"/>, so each test also proves that no geometry call ran
     /// as managed code. The sphere edit jobs are compared with DynamicSphereTree; for them, as for the sphere jobs in
@@ -114,6 +129,52 @@ namespace BurstSmokeTest.Tests
         {
             Triangle[] input = RandomTriangles(new Random(Seed + 2));
             RunFlat<Triangle, TriangleOps, Triangle, TriangleOps>(input, default, input, Seed + 12, containsPoints: false, pairs: false);
+        }
+
+        [Test]
+        public void FlatBvhJobs_OverShapes_MatchFlatPrimitiveBvh()
+        {
+            Shape[] input = RandomShapes(new Random(Seed + 20), withInfinite: true);
+            RunFlat<Shape, ShapeOps, Shape, ShapeOps>(input, default, input, Seed + 21, containsPoints: true, pairs: true);
+        }
+
+        [Test]
+        public void ShapeLayoutJob_ReadsAndBuildsShapesAsManagedCodeDoes()
+        {
+            // Arrange: Burst lays out the overlapping fields of Shape itself
+            Shape[] input = RandomShapes(new Random(Seed + 22), withInfinite: true);
+            var shapes = new NativeArray<Shape>(input, Allocator.TempJob);
+            var tags = new NativeArray<int>(input.Length, Allocator.TempJob);
+            var last = new NativeArray<double>(input.Length, Allocator.TempJob);
+            var rebuilt = new NativeArray<Shape>(input.Length, Allocator.TempJob);
+            var size = new NativeReference<int>(Allocator.TempJob);
+            try
+            {
+                // Act
+                new ShapeLayoutJob { Shapes = shapes, Tags = tags, Last = last, Rebuilt = rebuilt, Size = size }.Schedule().Complete();
+
+                // Assert
+                Assert.That(size.Value, Is.EqualTo(80));
+                var seen = new HashSet<ShapeType>();
+                for (int i = 0; i < input.Length; i++)
+                {
+                    Shape s = input[i];
+                    seen.Add(s.Type);
+                    Assert.That(tags[i], Is.EqualTo((int)s.Type), $"tag of shape {i}");
+                    Assert.That(last[i].Equals(ShapeLayoutJob.LastField(s)), $"last field of shape {i}, a {s.Type}");
+                    Assert.That(rebuilt[i].Type, Is.EqualTo(s.Type), $"tag of rebuilt shape {i}");
+                    bool same = s.Type == ShapeType.Sphere ? rebuilt[i].Sphere.Equals(s.Sphere)
+                        : s.Type == ShapeType.Aabb ? rebuilt[i].Aabb.Equals(s.Aabb)
+                        : s.Type == ShapeType.Capsule ? rebuilt[i].Capsule.Equals(s.Capsule)
+                        : s.Type != ShapeType.Triangle || rebuilt[i].Triangle.Equals(s.Triangle);
+                    Assert.That(same, $"rebuilt shape {i}, a {s.Type}, differs");
+                }
+                Assert.That(seen.Count, Is.EqualTo(5), "the input lacks a type or a shape without one");
+            }
+            finally
+            {
+                shapes.Dispose(); tags.Dispose(); last.Dispose(); rebuilt.Dispose(); size.Dispose();
+            }
         }
 
         [Test]
@@ -232,6 +293,28 @@ namespace BurstSmokeTest.Tests
                 p.AX += d.x; p.BX += d.x; p.CX += d.x; p.AY += d.y; p.BY += d.y; p.CY += d.y; p.AZ += d.z; p.BZ += d.z; p.CZ += d.z;
                 return p;
             }, containsPoints: false);
+
+        [Test]
+        public void DynamicTreeJobs_OverShapes_MatchDynamicPrimitiveTree() =>
+            RunDynamic<Shape, ShapeOps>(RandomShapes(new Random(Seed + 23), withInfinite: false), Seed + 24, (p, d) =>
+            {
+                switch (p.Type)
+                {
+                    case ShapeType.Sphere: p.Sphere.X += d.x; p.Sphere.Y += d.y; p.Sphere.Z += d.z; break;
+                    case ShapeType.Aabb:
+                        p.Aabb.MinX += d.x; p.Aabb.MaxX += d.x; p.Aabb.MinY += d.y; p.Aabb.MaxY += d.y; p.Aabb.MinZ += d.z; p.Aabb.MaxZ += d.z;
+                        break;
+                    case ShapeType.Capsule:
+                        p.Capsule.AX += d.x; p.Capsule.BX += d.x; p.Capsule.AY += d.y; p.Capsule.BY += d.y; p.Capsule.AZ += d.z; p.Capsule.BZ += d.z;
+                        break;
+                    case ShapeType.Triangle:
+                        p.Triangle.AX += d.x; p.Triangle.BX += d.x; p.Triangle.CX += d.x;
+                        p.Triangle.AY += d.y; p.Triangle.BY += d.y; p.Triangle.CY += d.y;
+                        p.Triangle.AZ += d.z; p.Triangle.BZ += d.z; p.Triangle.CZ += d.z;
+                        break;
+                }
+                return p;
+            }, containsPoints: true);
 
         [Test]
         public void DynamicSphereTreeEditJobs_MatchDynamicSphereTree()
@@ -564,6 +647,29 @@ namespace BurstSmokeTest.Tests
             return result;
         }
 
+        /// <summary>The four primitives in random order, with the special cases of their generators, and some shapes without a type.</summary>
+        private static Shape[] RandomShapes(Random rng, bool withInfinite)
+        {
+            Aabb[] boxes = RandomAabbs(rng);
+            Capsule[] capsules = RandomCapsules(rng, withInfinite);
+            Triangle[] triangles = RandomTriangles(rng);
+            var result = new Shape[N + N / 3];
+            for (int i = 0; i < result.Length; i++)
+            {
+                double3 c = RandomPoint(rng, Extent);
+                double r = 10 + rng.NextDouble() * 4_000;
+                switch (rng.Next(4))
+                {
+                    case 0: result[i] = new Sphere4(i % 101 == 0 ? double.NaN : c.x, c.y, c.z, i % 97 == 0 ? -r : r); break;
+                    case 1: result[i] = boxes[i]; break;
+                    case 2: result[i] = capsules[i]; break;
+                    default: result[i] = triangles[i]; break;
+                }
+                if (i % 113 == 0) result[i] = default;
+            }
+            return result;
+        }
+
         private static List<int> ReadInts(ref NativeStream.Reader reader, int index)
         {
             var list = new List<int>();
@@ -748,5 +854,51 @@ namespace BurstSmokeTest.Tests
         public double Distance(in int3 p, double x, double y, double z) => new TriangleOps().Distance(Get(p), x, y, z);
         public bool MayOverlap(in int3 p, in Box3 box) => false;
         public bool Overlaps(in int3 a, in int3 b) => false;
+    }
+
+    /// <summary>
+    /// Reads the tag and the last field of each shape's primitive, and builds the shape again from that primitive, all
+    /// in Burst code. The primitives of <see cref="Shape"/> overlap, and Burst computes the layout of such a struct itself.
+    /// </summary>
+    [BurstCompile]
+    public struct ShapeLayoutJob : IJob
+    {
+        [ReadOnly] public NativeArray<Shape> Shapes;
+        public NativeArray<int> Tags;
+        public NativeArray<double> Last;
+        public NativeArray<Shape> Rebuilt;
+        public NativeReference<int> Size;
+
+        public void Execute()
+        {
+            Size.Value = UnsafeUtility.SizeOf<Shape>();
+            for (int i = 0; i < Shapes.Length; i++)
+            {
+                Shape s = Shapes[i];
+                Tags[i] = (int)s.Type;
+                Last[i] = LastField(s);
+                switch (s.Type)
+                {
+                    case ShapeType.Sphere: Rebuilt[i] = new Shape(s.Sphere); break;
+                    case ShapeType.Aabb: Rebuilt[i] = new Shape(s.Aabb); break;
+                    case ShapeType.Capsule: Rebuilt[i] = new Shape(s.Capsule); break;
+                    case ShapeType.Triangle: Rebuilt[i] = new Shape(s.Triangle); break;
+                    default: Rebuilt[i] = default; break;
+                }
+            }
+        }
+
+        /// <summary>The field at the highest offset of the primitive the shape holds; NaN without a type.</summary>
+        public static double LastField(in Shape s)
+        {
+            switch (s.Type)
+            {
+                case ShapeType.Sphere: return s.Sphere.R;
+                case ShapeType.Aabb: return s.Aabb.MaxZ;
+                case ShapeType.Capsule: return s.Capsule.BZ;
+                case ShapeType.Triangle: return s.Triangle.CZ;
+                default: return double.NaN;
+            }
+        }
     }
 }
