@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.0] - 2026-12-04
+## [0.1.0] - 2026-12-24
 
 - `FlatBvh<T, TOps>` and `DynamicTree<T, TOps>` over any primitive whose geometry implements `IPrimitiveOps<T>`, and their array-backed owners `FlatPrimitiveBvh<T, TOps>` and `DynamicPrimitiveTree<T, TOps>`.
 - `Sphere4` primitive with `SphereOps`, and its array-backed owners `FlatSphereBvh` and `DynamicSphereTree`.

@@ -15,18 +15,20 @@
     <Version>0.1.0</Version>
     <Authors>Mehmet Akbulut</Authors>
     <Company>Mehmet Akbulut</Company>
-    <Copyright>Mehmet Akbulut</Copyright>
+    <Copyright>Copyright (c) 2026 Mehmet Akbulut</Copyright>
     <Title>Span Structures</Title>
     <Description>Allocation-free bounding volume hierarchies over spheres and other primitives (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.</Description>
-    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>bvh;bounding-volume-hierarchy;aabb-tree;spatial;collision;raycast;span;burst;unity</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/mehmetakbulut/SpanStructures/blob/v$(Version)/src/SpanStructures/CHANGELOG.md</PackageReleaseNotes>
     <PackageProjectUrl>https://github.com/mehmetakbulut/SpanStructures</PackageProjectUrl>
     <RepositoryUrl>https://github.com/mehmetakbulut/SpanStructures.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 
   <!-- This folder is also the Unity package, so Unity and NuGet consumers compile the same files. Unity/ is the Unity-only assembly and stays out. -->
