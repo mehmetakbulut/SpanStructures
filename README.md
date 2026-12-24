@@ -2,11 +2,19 @@
 
 Allocation-free bounding volume hierarchies over spheres and other primitives, in double precision, for .NET and Unity.
 
-- `FlatBvh<T, TOps>`: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, closest-ray, nearest-neighbor and pair queries.
-- `DynamicTree<T, TOps>`: AVL-balanced AABB tree with fattened proxies for incremental updates.
-- `FlatPrimitiveBvh<T, TOps>`, `DynamicPrimitiveTree<T, TOps>`: array-backed owners of the two trees for managed code.
-- `FlatBvh`, `DynamicTree`, `FlatSphereBvh` and `DynamicSphereTree` keep their sphere-only API.
-- Unity only: `NativeFlatPrimitiveBvh<T, TOps>`, `NativeDynamicPrimitiveTree<T, TOps>`, the sphere owners `NativeFlatSphereBvh` and `NativeDynamicSphereTree`, and Burst jobs, in the assembly `SpanStructures.Unity`.
+- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, closest-ray, nearest-neighbor and pair queries.
+- Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates.
+
+Each tree comes as static methods over spans you allocate, and as an owner class that holds its arrays for you. Both exist for any primitive and as a shorthand for spheres:
+
+| | Any primitive | Spheres |
+|---|---|---|
+| Flat BVH, static | `FlatBvh<T, TOps>` | `FlatBvh` |
+| Flat BVH, owner | `FlatPrimitiveBvh<T, TOps>` | `FlatSphereBvh` |
+| Dynamic tree, static | `DynamicTree<T, TOps>` | `DynamicTree` |
+| Dynamic tree, owner | `DynamicPrimitiveTree<T, TOps>` | `DynamicSphereTree` |
+
+Unity only: `NativeFlatPrimitiveBvh<T, TOps>`, `NativeDynamicPrimitiveTree<T, TOps>`, the sphere owners `NativeFlatSphereBvh` and `NativeDynamicSphereTree`, and Burst jobs, in the assembly `SpanStructures.Unity`.
 
 ## Layout
 
@@ -42,6 +50,9 @@ bvh.Build(spheres);
 
 int hit = bvh.RayCastClosest(-10, 0, 0, 1, 0, 0, maxT: 100, out double t); // 0, at t = 9
 int nearest = bvh.Nearest(4, 3, 0, out double distance);                   // 1
+
+// Sphere and point queries call Hit(index) on a struct visitor for each match,
+// where index is the position in the array passed to Build.
 var count = new CountVisitor();
 bvh.QuerySphere(5, 0, 0, 0.25, ref count);                                 // count.Count == 2
 var pairs = new PrintPairs();
@@ -56,7 +67,7 @@ int id = tree.CreateProxy(spheres[0], userData: 42);
 tree.MoveProxy(id, new Sphere4(0.05, 0, 0, 1)); // false: still inside its fattened box
 tree.DestroyProxy(id);
 
-// Queries report input indices to a struct visitor; return false from Hit to stop early.
+// A pair visitor receives the input indices of each overlapping pair once.
 struct PrintPairs : IPairVisitor
 {
     public void Pair(int a, int b) => System.Console.WriteLine($"{a} {b}");
