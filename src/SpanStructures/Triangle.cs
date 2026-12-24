@@ -101,13 +101,12 @@ namespace SpanStructures
         /// </summary>
         public readonly double Ray(in RayQuery q)
         {
-            if (!IsValid) return double.PositiveInfinity;
             double adx = q.DX < 0 ? -q.DX : q.DX, ady = q.DY < 0 ? -q.DY : q.DY, adz = q.DZ < 0 ? -q.DZ : q.DZ;
             int kz = adx > ady ? (adx > adz ? 0 : 2) : (ady > adz ? 1 : 2);
             int kx = kz == 2 ? 0 : kz + 1, ky = kx == 2 ? 0 : kx + 1;
             double dz = Pick(q.DX, q.DY, q.DZ, kz);
             if (dz < 0) { int k = kx; kx = ky; ky = k; }
-            double sx = Pick(q.DX, q.DY, q.DZ, kx) / dz, sy = Pick(q.DX, q.DY, q.DZ, ky) / dz, sz = 1 / dz;
+            double sx = Pick(q.DX, q.DY, q.DZ, kx) / dz, sy = Pick(q.DX, q.DY, q.DZ, ky) / dz;
 
             double ax = AX - q.OX, ay = AY - q.OY, az = AZ - q.OZ;
             double bx = BX - q.OX, by = BY - q.OY, bz = BZ - q.OZ;
@@ -123,10 +122,12 @@ namespace SpanStructures
             if ((u < 0 || v < 0 || w < 0) && (u > 0 || v > 0 || w > 0)) return double.PositiveInfinity;
             double det = u + v + w;
             if (det == 0) return double.PositiveInfinity;
+            double sz = 1 / dz;
             double tt = u * (sz * akz) + v * (sz * bkz) + w * (sz * ckz);
             if (det > 0 ? tt < 0 : tt > 0) return double.PositiveInfinity;
             double t = tt / det;
-            return t >= 0 ? t : double.PositiveInfinity;
+            // validity last: a miss returns +inf either way, and most tests miss
+            return t >= 0 && IsValid ? t : double.PositiveInfinity;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -141,7 +142,27 @@ namespace SpanStructures
     public struct TriangleOps : IPrimitiveOps<Triangle>
     {
         /// <summary>An invalid triangle's bounds are <see cref="Box3.Empty"/>, which <see cref="Box3.Encapsulate(in Box3)"/> leaves unchanged.</summary>
+#if NET7_0_OR_GREATER
         public void Grow(in Triangle p, ref Box3 box) => box.Encapsulate(Bounds(p));
+#else
+        // Math.Min and Math.Max are slow on Mono, so they run only where a vertex lies outside the box. The .NET 10 JIT
+        // compiles them branch-free, which beats these branches.
+        public void Grow(in Triangle p, ref Box3 box)
+        {
+            if (!p.IsValid) return;
+            GrowAxis(p.AX, p.BX, p.CX, ref box.MinX, ref box.MaxX);
+            GrowAxis(p.AY, p.BY, p.CY, ref box.MinY, ref box.MaxY);
+            GrowAxis(p.AZ, p.BZ, p.CZ, ref box.MinZ, ref box.MaxZ);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void GrowAxis(double a, double b, double c, ref double min, ref double max)
+        {
+            // | instead of ||: vertex order is random, so short-circuit branches mispredict
+            if ((a < min) | (b < min) | (c < min)) min = System.Math.Min(System.Math.Min(a, b), c);
+            if ((a > max) | (b > max) | (c > max)) max = System.Math.Max(System.Math.Max(a, b), c);
+        }
+#endif
 
         /// <summary>
         /// <see cref="Box3.Empty"/> for an invalid triangle, so it cannot hide other proxies in a DynamicTree. A valid one
@@ -161,21 +182,27 @@ namespace SpanStructures
         /// <summary>The vertex mean, clamped to the bounds so rounding cannot move it outside.</summary>
         public void Centroid(in Triangle p, out double x, out double y, out double z)
         {
-            x = Center(p, 0);
-            y = Center(p, 1);
-            z = Center(p, 2);
+            x = Mean(p.AX, p.BX, p.CX);
+            y = Mean(p.AY, p.BY, p.CY);
+            z = Mean(p.AZ, p.BZ, p.CZ);
         }
 
         /// <inheritdoc/>
-        public double Center(in Triangle p, int axis)
+        public double Center(in Triangle p, int axis) =>
+            axis == 0 ? Mean(p.AX, p.BX, p.CX) : axis == 1 ? Mean(p.AY, p.BY, p.CY) : Mean(p.AZ, p.BZ, p.CZ);
+
+        /// <summary>
+        /// Mean clamped to [min, max] of its inputs. Rounding rarely moves it outside, so the bounds are computed only then;
+        /// &amp; instead of &amp;&amp; keeps the test free of mispredicted branches.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static double Mean(double a, double b, double c)
         {
-            double a = axis == 0 ? p.AX : axis == 1 ? p.AY : p.AZ;
-            double b = axis == 0 ? p.BX : axis == 1 ? p.BY : p.BZ;
-            double c = axis == 0 ? p.CX : axis == 1 ? p.CY : p.CZ;
             const double third = 1.0 / 3;
             double m = a * third + b * third + c * third;
-            double lo = System.Math.Min(System.Math.Min(a, b), c), hi = System.Math.Max(System.Math.Max(a, b), c);
-            return m < lo ? lo : (m > hi ? hi : m);
+            if ((m < a) & (m < b) & (m < c)) return System.Math.Min(System.Math.Min(a, b), c);
+            if ((m > a) & (m > b) & (m > c)) return System.Math.Max(System.Math.Max(a, b), c);
+            return m;
         }
 
         /// <inheritdoc/>
