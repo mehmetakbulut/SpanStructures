@@ -6,13 +6,13 @@ Allocation-free bounding volume hierarchies over spheres and other primitives, i
 - `DynamicTree<T, TOps>`: AVL-balanced AABB tree with fattened proxies for incremental updates.
 - `FlatPrimitiveBvh<T, TOps>`, `DynamicPrimitiveTree<T, TOps>`: array-backed owners of the two trees for managed code.
 - `FlatBvh`, `DynamicTree`, `FlatSphereBvh` and `DynamicSphereTree` keep their sphere-only API.
-- Unity only: `NativeFlatPrimitiveBvh<T, TOps>`, `NativeDynamicPrimitiveTree<T, TOps>`, the sphere owners `NativeFlatSphereBvh` and `NativeDynamicSphereTree`, and Burst jobs, in the optional assembly `SpanStructures.Unity`.
+- Unity only: `NativeFlatPrimitiveBvh<T, TOps>`, `NativeDynamicPrimitiveTree<T, TOps>`, the sphere owners `NativeFlatSphereBvh` and `NativeDynamicSphereTree`, and Burst jobs, in the assembly `SpanStructures.Unity`.
 
 ## Layout
 
 ```
 src/SpanStructures/               Unity package and NuGet project in one folder (package.json, .meta files)
-  Unity/                          optional Unity assembly SpanStructures.Unity: native containers and Burst jobs (not in the NuGet package)
+  Unity/                          Unity assembly SpanStructures.Unity: native containers and Burst jobs (not in the NuGet package)
   Samples~/                       Unity project that loads the package; its Assets/ is the package sample: EditMode tests of the Burst jobs
 tests/SpanStructures.Tests/       xunit tests (net10.0)
 tests/SpanStructures.Benchmarks/  BenchmarkDotNet suite, on CoreCLR and Mono
@@ -32,14 +32,14 @@ or in `Packages/manifest.json`:
 "io.akbulut.span-structures": "https://github.com/mehmetakbulut/SpanStructures.git?path=src/SpanStructures#main"
 ```
 
-The package needs Unity 6000.3 or later. The rest is optional:
+The package needs Unity 6000.7 or later.
 
-- `src/SpanStructures/Unity` provides ready-made types for Burst and the Jobs system. Unity compiles it once the project has the Burst and Collections packages.
-- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Capsule`, `Triangle` and ops with a vertex buffer, compare every result with the managed trees, and compile only once the project has the Burst and Collections packages.
+- `src/SpanStructures/Unity` provides ready-made types for Burst and the Jobs system.
+- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Capsule`, `Triangle` and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
 
 ### Sample project
 
-`src/SpanStructures/Samples~` is a Unity 6000.3 project. It loads the package from `../..` by a `file:` path and adds Burst and Collections. Its `Assets` folder is the sample above. Unity ignores folders whose names end in `~` when it imports the package. Open the project in the Editor and run Window > General > Test Runner > EditMode, or run the tests headless:
+`src/SpanStructures/Samples~` is a Unity 6000.7 project. It loads the package from `../..` by a `file:` path and adds the Test Framework. Its `Assets` folder is the sample above. Unity ignores folders whose names end in `~` when it imports the package. Open the project in the Editor and run Window > General > Test Runner > EditMode, or run the tests headless:
 
 ```
 unity test src/SpanStructures/Samples~ --mode EditMode --output test-results.xml

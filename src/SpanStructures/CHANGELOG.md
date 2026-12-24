@@ -8,6 +8,6 @@
 - `Capsule` primitive with `CapsuleOps`: sphere conventions, bit-identical to `Sphere4` when A == B, bitwise symmetric pair test.
 - `Triangle` primitive with `TriangleOps`: watertight two-sided rays, unsigned distance, no containment and no pairs.
 - `RayQuery` carries a ray with its inverse direction. `FlatBvh.Slack` widens sphere-query, ray and nearest-neighbor pruning so rounding cannot drop a tie.
-- Optional Unity assembly `SpanStructures.Unity`: `NativeFlatPrimitiveBvh<T, TOps>` and `NativeDynamicPrimitiveTree<T, TOps>` for any primitive and for ops with context, the sphere owners `NativeFlatSphereBvh` and `NativeDynamicSphereTree`, and Burst jobs for building, updating, editing and querying them.
+- Unity assembly `SpanStructures.Unity`: `NativeFlatPrimitiveBvh<T, TOps>` and `NativeDynamicPrimitiveTree<T, TOps>` for any primitive and for ops with context, the sphere owners `NativeFlatSphereBvh` and `NativeDynamicSphereTree`, and Burst jobs for building, updating, editing and querying them.
 - Package sample "Burst Job Tests": EditMode tests that compare the Burst jobs with the managed trees.
-- Requires Unity 6000.3.
+- Requires Unity 6000.7.
