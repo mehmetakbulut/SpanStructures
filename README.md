@@ -170,7 +170,7 @@ The sphere jobs are not generic and need no registration.
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
 - Each predicate follows from the signed distance `Distance` (negative inside): sphere overlap is `Distance < r`, point containment is `Distance < 0`, and a pair overlaps when one penetrates the other.
-- Overlaps are open (touching does not count). Rays are closed: a tangent ray hits, and an origin on or inside the shape hits at 0.
+- Touching is not an overlap, but it is a ray hit: a tangent ray hits, a ray that starts on or inside a shape hits at 0, and a hit at exactly `maxT` counts.
 - NaN or invalid primitives never match. Pair tests give bitwise the same answer in either order.
 - `QuerySphere`, `RayCastClosest` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. Primitives are compared exactly.
 

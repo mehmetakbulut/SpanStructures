@@ -49,7 +49,10 @@ namespace SpanStructures
     {
         /// <summary>Box3.Encapsulate of the bounds. NaN bounds must be skipped, as Box3.Encapsulate does.</summary>
         void Grow(in T p, ref Box3 box);
-        /// <summary>The bounds, as one box (DynamicTree). <see cref="Box3.Empty"/> for a primitive that matches nothing.</summary>
+        /// <summary>
+        /// The bounds, as one box (DynamicTree). <see cref="Box3.Empty"/> for a primitive that matches nothing;
+        /// <see cref="SphereOps"/> keeps the legacy behaviour and returns a NaN box for a NaN sphere.
+        /// </summary>
         Box3 Bounds(in T p);
         /// <summary>Binning key of the SAH build; must lie inside the bounds.</summary>
         void Centroid(in T p, out double x, out double y, out double z);

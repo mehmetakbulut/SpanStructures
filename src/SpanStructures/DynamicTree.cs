@@ -429,7 +429,9 @@ namespace SpanStructures
         }
 
         /// <summary>
-        /// Closest hit along a normalized ray, front to back. Ties go to the lowest user data. Returns the user data or -1.
+        /// Closest hit along a normalized ray with t &lt;= maxT, front to back. Ties go to the lowest user data. Returns the
+        /// user data or -1, so a proxy whose user data is -1 cannot be told from a miss: keep user data non-negative.
+        /// <paramref name="hitT"/> is the hit distance, or maxT on a miss.
         /// Boxes are tested against hitT widened by <see cref="FlatBvh.Slack"/>; primitives are compared exactly.
         /// </summary>
         public static int RayCastClosest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
@@ -437,6 +439,7 @@ namespace SpanStructures
         {
             hitT = maxT;
             int best = -1;
+            bool found = false;
             if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return best;
             double ox = ray.OX, oy = ray.OY, oz = ray.OZ, ix = ray.IX, iy = ray.IY, iz = ray.IZ;
             Span<int> stack = stackalloc int[StackSize];
@@ -449,7 +452,8 @@ namespace SpanStructures
                 if (n.Child1 == Null)
                 {
                     double t = ops.Ray(prims[id], ray);
-                    if (t < hitT || (t == hitT && best >= 0 && n.Child2 < best)) { hitT = t; best = n.Child2; }
+                    // closed at maxT: a hit exactly at hitT counts while nothing is found yet; a miss is +inf and never counts
+                    if (t < hitT || (t == hitT && t < double.PositiveInfinity && (!found || n.Child2 < best))) { hitT = t; best = n.Child2; found = true; }
                     continue;
                 }
                 double tMax = hitT * FlatBvh.Slack;
