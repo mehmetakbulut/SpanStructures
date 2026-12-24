@@ -113,6 +113,27 @@ namespace SpanStructures
         }
     }
 
+    /// <summary>
+    /// Any-hit ray casts in parallel, for example line-of-sight tests: whether each ray hits a primitive within its MaxDistance.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct FlatBvhRayCastAnyJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
+    {
+        /// <summary>The tree to query.</summary>
+        [ReadOnly] public NativeFlatPrimitiveBvh<T, TOps> Tree;
+        /// <summary>The rays, one per job index.</summary>
+        [ReadOnly] public NativeArray<BvhRay> Rays;
+        /// <summary>True for each ray that hits; needs Rays.Length elements.</summary>
+        [WriteOnly] public NativeArray<bool> Results;
+
+        /// <summary>Casts ray <paramref name="index"/>.</summary>
+        public void Execute(int index)
+        {
+            BvhRay r = Rays[index];
+            Results[index] = Tree.RayCastAny(r.ToRayQuery(), r.MaxDistance);
+        }
+    }
+
     /// <summary>Nearest-neighbor queries in parallel; <see cref="Results"/> needs Points.Length elements.</summary>
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct FlatBvhNearestJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
@@ -273,6 +294,27 @@ namespace SpanStructures
             BvhRay r = Rays[index];
             int hit = Tree.RayCastClosest(r.ToRayQuery(), r.MaxDistance, out double t);
             Results[index] = new BvhHit { Index = hit, Distance = t };
+        }
+    }
+
+    /// <summary>
+    /// Any-hit ray casts in parallel, for example line-of-sight tests: whether each ray hits a primitive within its MaxDistance.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct DynamicTreeRayCastAnyJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
+    {
+        /// <summary>The tree to query.</summary>
+        [ReadOnly] public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>The rays, one per job index.</summary>
+        [ReadOnly] public NativeArray<BvhRay> Rays;
+        /// <summary>True for each ray that hits; needs Rays.Length elements.</summary>
+        [WriteOnly] public NativeArray<bool> Results;
+
+        /// <summary>Casts ray <paramref name="index"/>.</summary>
+        public void Execute(int index)
+        {
+            BvhRay r = Rays[index];
+            Results[index] = Tree.RayCastAny(r.ToRayQuery(), r.MaxDistance);
         }
     }
 }

@@ -16,6 +16,11 @@ namespace SpanStructures.Tests
             public void Pair(int a, int b) => Pairs.Add(a < b ? (a, b) : (b, a));
         }
 
+        private struct RejectOdd : IRayFilter
+        {
+            public bool Accept(int index, double t) => (index & 1) == 0;
+        }
+
         public static int[] Sphere(FlatPrimitiveBvh<T, TOps> bvh, double x, double y, double z, double r)
         {
             var v = new Collect { Hits = new List<int>() };
@@ -207,6 +212,7 @@ namespace SpanStructures.Tests
                 FlatBvh<T, TOps>.Refit(span, prims, ref ops);
                 FlatBvh.Degradation(span);
                 var c = new CountVisitor();
+                var f = new RejectOdd();
                 for (int i = 0; i < 100 && i < n; i++)
                 {
                     ops.Centroid(s[i], out double x, out double y, out double z);
@@ -214,6 +220,8 @@ namespace SpanStructures.Tests
                     FlatBvh<T, TOps>.QuerySphere(span, prims, l2i, x, y, z, 5e4, ref ops, ref c);
                     FlatBvh<T, TOps>.QueryPoint(span, prims, l2i, x, y, z, ref ops, ref c);
                     FlatBvh<T, TOps>.RayCastClosest(span, prims, l2i, ray, double.PositiveInfinity, ref ops, out _);
+                    FlatBvh<T, TOps>.RayCastAny(span, prims, l2i, ray, double.PositiveInfinity, ref ops);
+                    FlatBvh<T, TOps>.RayCastClosest(span, prims, l2i, ray, double.PositiveInfinity, ref ops, ref f, out _);
                     FlatBvh<T, TOps>.Nearest(span, prims, l2i, x, y, z, ref ops, out _);
                 }
                 FlatBvh<T, TOps>.ForEachOverlappingPair(span, prims, l2i, ref ops, ref c);
@@ -226,6 +234,8 @@ namespace SpanStructures.Tests
                     DynamicTree<T, TOps>.QuerySphere(state, dnodes, dprims, x, y, z, 5e4, ref ops, ref c);
                     DynamicTree<T, TOps>.QueryPoint(state, dnodes, dprims, x, y, z, ref ops, ref c);
                     DynamicTree<T, TOps>.RayCastClosest(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops, out _);
+                    DynamicTree<T, TOps>.RayCastAny(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops);
+                    DynamicTree<T, TOps>.RayCastClosest(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops, ref f, out _);
                 }
                 for (int i = 0; i < n; i++) DynamicTree.DestroyProxy(ref state, dnodes, proxies[i]);
             }

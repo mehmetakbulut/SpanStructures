@@ -39,7 +39,7 @@ namespace SpanStructures
     /// <see cref="Distance"/> never below the box's distance, within that error.</item>
     /// <item><see cref="MayOverlap"/> is monotone (true for a box implies true for every box containing it) and
     /// true whenever the primitive overlaps any primitive inside the box.</item>
-    /// <item><see cref="Overlaps"/> is symmetric bit for bit: <c>Overlaps(a, b) == Overlaps(b, a)</c> for all
+    /// <item><see cref="Overlaps"/> is symmetric: <c>Overlaps(a, b) == Overlaps(b, a)</c> for all
     /// inputs, so pair sets do not depend on input order or tree shape.</item>
     /// <item>No exceptions, allocation or managed references; use explicit comparisons instead of Math.Min, Max or
     /// Clamp, whose NaN handling differs between CoreCLR, Mono and Burst.</item>
@@ -75,7 +75,7 @@ namespace SpanStructures
         double Distance(in T p, double x, double y, double z);
         /// <summary>Pair-query node test: false only if no primitive inside <paramref name="box"/> can overlap <paramref name="p"/>.</summary>
         bool MayOverlap(in T p, in Box3 box);
-        /// <summary>Exact, bitwise symmetric pair predicate.</summary>
+        /// <summary>Exact, symmetric pair predicate.</summary>
         bool Overlaps(in T a, in T b);
     }
 
@@ -99,8 +99,8 @@ namespace SpanStructures
         public double Center(in Sphere4 p, int axis) => axis == 0 ? p.X : axis == 1 ? p.Y : p.Z;
 
         /// <summary>
-        /// A sphere of radius |R + marginAbsolute + marginRelative * R|, the formula of the sphere-only tree, kept so
-        /// sphere trees stay bit-identical. For R &lt; 0 the box can be smaller than <see cref="Bounds"/>; queries stay
+        /// A sphere of radius |R + marginAbsolute + marginRelative * R|.
+        /// For R &lt; 0 the box can be smaller than <see cref="Bounds"/>; queries stay
         /// correct, because such a sphere only matches within r - |R| of its center, but MoveProxy reinserts it on every move.
         /// A box with a NaN, from a NaN field, becomes <see cref="Box3.Empty"/>, so it cannot hide other proxies in a DynamicTree.
         /// </summary>

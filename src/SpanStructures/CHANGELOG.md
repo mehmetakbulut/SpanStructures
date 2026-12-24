@@ -6,6 +6,9 @@
 - On .NET 10 with AVX2, `Box3.Union`, `Encapsulate`, `ContainsPoint`, `DistanceSq` and `RayEnter`, and `Grow` and `MayOverlap` of `AabbOps` and `CapsuleOps`, use vector instructions. Builds, refits, reinsertions, queries and pairs are faster.
 - `TriangleOps` builds flat trees faster on Mono: the centroid calls `Math.Min` and `Math.Max` only when rounding moves it outside the vertices, and `Grow` only where a box grows (netstandard2.1 and Unity builds).
 - `Triangle.Ray` checks validity only for hits.
+- `RayCastAny` on every tree and owner: whether a ray hits anything within `maxT`, for example for line of sight. It stops at the first hit it meets.
+- `IRayFilter`: overloads of `RayCastClosest` and `RayCastAny` that ask a struct which hits count, by index and distance.
+- Burst jobs `FlatBvhRayCastAnyJob<T, TOps>`, `DynamicTreeRayCastAnyJob<T, TOps>`, `FlatSphereBvhRayCastAnyJob` and `DynamicSphereTreeRayCastAnyJob`.
 
 ## [0.1.0] - 2026-12-24
 

@@ -9,8 +9,7 @@ namespace SpanStructures
     /// <summary>
     /// Capsule: the points within R of the segment AB. Padded to 64 bytes so its layout is two Unity.Mathematics
     /// double4s, (A, R) and (B, unused). Same conventions as <see cref="Sphere4"/>: R &lt;= 0 contains no point and a
-    /// negative R shrinks every match by |R|. A capsule with A == B gives bit-identical results to the sphere (A, R)
-    /// in every predicate, ray and distance.
+    /// negative R shrinks every match by |R|. A capsule with A == B is the sphere (A, R).
     /// </summary>
     [StructLayout(LayoutKind.Sequential, Size = 64)]
     public struct Capsule
@@ -91,7 +90,7 @@ namespace SpanStructures
             return s >= 0 && s <= dd ? t : best;
         }
 
-        /// <summary>Segment-to-segment distance &lt; R + o.R. Bitwise symmetric: the operands are put in a canonical order first.</summary>
+        /// <summary>Segment-to-segment distance &lt; R + o.R. Symmetric: the operands are put in a canonical order first.</summary>
         public readonly bool Overlaps(in Capsule o)
         {
             double rr = R + o.R;

@@ -2,7 +2,7 @@
 
 Allocation-free bounding volume hierarchies over spheres and other primitives, in double precision, for .NET and Unity.
 
-- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, closest-ray, nearest-neighbor and pair queries.
+- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, closest-ray, any-hit ray, nearest-neighbor and pair queries.
 - Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates.
 
 Each tree comes as static methods over spans you allocate, and as an owner class that holds its arrays for you. Both exist for any primitive and as a shorthand for spheres:
@@ -111,12 +111,12 @@ The types are in the `SpanStructures` namespace.
 - `NativeDynamicPrimitiveTree<T, TOps>`: a `DynamicTree<T, TOps>` stored in `NativeList`s that grows on demand, with proxy edits, a `Reinserts` count and queries. The Unity counterpart of `DynamicPrimitiveTree<T, TOps>`.
 - `NativeFlatSphereBvh` and `NativeDynamicSphereTree`: the same over `Sphere4`, like `FlatSphereBvh` and `DynamicSphereTree`.
 - Both trees keep their `TOps` value and pass it to every call, so ops with context work: a vertex buffer in a `NativeArray` field is checked by the job system like the trees' own lists. Ray queries take a `RayQuery` or origin and direction; `BvhRay.ToRayQuery()` converts.
-- Jobs over `NativeFlatPrimitiveBvh<T, TOps>`: `FlatBvhBuildJob<T, TOps>`, `FlatBvhUpdateJob<T, TOps>` and `FlatBvhPairsJob<T, TOps>`, and the parallel queries `FlatBvhQuerySpheresJob<T, TOps>`, `FlatBvhQueryPointsJob<T, TOps>`, `FlatBvhRayCastJob<T, TOps>` and `FlatBvhNearestJob<T, TOps>`.
-- Jobs over `NativeDynamicPrimitiveTree<T, TOps>`: `DynamicTreeCreateJob<T, TOps>`, `DynamicTreeMoveJob<T, TOps>` and `DynamicTreeDestroyJob<T, TOps>`, and the parallel queries `DynamicTreeQuerySpheresJob<T, TOps>`, `DynamicTreeQueryPointsJob<T, TOps>` and `DynamicTreeRayCastJob<T, TOps>`.
-- The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhNearestJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob` and `DynamicSphereTreeRayCastJob`.
-- Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Ray and nearest queries write one `BvhHit` per query. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
+- Jobs over `NativeFlatPrimitiveBvh<T, TOps>`: `FlatBvhBuildJob<T, TOps>`, `FlatBvhUpdateJob<T, TOps>` and `FlatBvhPairsJob<T, TOps>`, and the parallel queries `FlatBvhQuerySpheresJob<T, TOps>`, `FlatBvhQueryPointsJob<T, TOps>`, `FlatBvhRayCastJob<T, TOps>`, `FlatBvhRayCastAnyJob<T, TOps>` and `FlatBvhNearestJob<T, TOps>`.
+- Jobs over `NativeDynamicPrimitiveTree<T, TOps>`: `DynamicTreeCreateJob<T, TOps>`, `DynamicTreeMoveJob<T, TOps>` and `DynamicTreeDestroyJob<T, TOps>`, and the parallel queries `DynamicTreeQuerySpheresJob<T, TOps>`, `DynamicTreeQueryPointsJob<T, TOps>`, `DynamicTreeRayCastJob<T, TOps>` and `DynamicTreeRayCastAnyJob<T, TOps>`.
+- The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhRayCastAnyJob`, `FlatSphereBvhNearestJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob`, `DynamicSphereTreeRayCastJob` and `DynamicSphereTreeRayCastAnyJob`.
+- Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Closest-ray and nearest queries write one `BvhHit` per query, any-hit rays one `bool`. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
 
-The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
+The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor` or `IRayFilter`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
 
 ```csharp
 var tree = new NativeFlatSphereBvh(spheres.Length, Allocator.Persistent);
@@ -175,15 +175,15 @@ The sphere jobs are not generic and need no registration.
 |---|---|---|---|
 | `Sphere4` | `SphereOps` | 32 B | `R <= 0` contains no point; a negative R shrinks every match by \|R\|. A point set is a set of spheres with `R = 0` |
 | `Aabb` | `AabbOps` | 48 B | open predicates, unlike the node box `Box3`; Min > Max on any axis is invalid; a flat box contains no point but is hit by rays and overlaps what it penetrates |
-| `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B gives bit-identical results to `Sphere4`; DynamicTree margins are relative to R |
+| `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B is a sphere; DynamicTree margins are relative to R |
 | `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never in a pair; watertight closed rays; a zero normal is invalid |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
 - Each predicate follows from the signed distance `Distance` (negative inside): sphere overlap is `Distance < r`, point containment is `Distance < 0`, and a pair overlaps when one penetrates the other.
 - Touching is not an overlap, but it is a ray hit: a tangent ray hits, a ray that starts on or inside a shape hits at 0, and a hit at exactly `maxT` counts.
-- NaN or invalid primitives never match. Pair tests give bitwise the same answer in either order.
-- `QuerySphere`, `RayCastClosest` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. Primitives are compared exactly.
+- NaN or invalid primitives never match. Pair tests are symmetric.
+- `QuerySphere`, `RayCastClosest`, `RayCastAny` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. Primitives are compared exactly.
 
 ## Core design
 
@@ -194,15 +194,15 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 - No allocations, exceptions, recursion or LINQ.
   - Build and traversal use fixed `stackalloc` stacks of 128 entries.
   - The builder stops using SAH below depth 48 and `DynamicTree` is AVL-balanced, so the stacks cannot overflow.
-- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload.
+- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload. Ray casts take an optional `IRayFilter`, also a generic struct.
 - Primitive geometry lives in an ops struct passed by `ref`, whose methods take the primitive `in`. Methods on the primitive itself would copy it at every call on Mono and IL2CPP, which keep the defensive copy C# makes for `ReadOnlySpan<T>` elements. The ops can carry unmanaged context, such as a vertex buffer.
 - The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
 - With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
-- The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results bit-for-bit.
+- The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results.
 
 ## Benchmarks
 
-`tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray and nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items.
+`tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray, any-hit ray and nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items.
 
 ```bash
 dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*'

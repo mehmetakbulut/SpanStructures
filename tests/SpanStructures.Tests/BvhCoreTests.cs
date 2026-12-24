@@ -86,7 +86,7 @@ namespace SpanStructures.Tests
         }
 
         [Fact]
-        public void FlatBvh_Refit_LeafBoxesAreBitIdenticalToScalarEncapsulation()
+        public void FlatBvh_Refit_LeafBoxesEqualScalarEncapsulation()
         {
             // Arrange: negative, signed-zero, NaN and infinite radii, and signed-zero and NaN centers
             var spheres = BvhTestData.RandomSpheres(2000, 11);
