@@ -4,8 +4,27 @@
   "displayName": "Span Structures",
   "description": "Allocation-free bounding volume hierarchies over spheres and other primitives (flat SAH tree and dynamic AABB tree) on caller-owned spans, written for Burst's subset of C#.",
   "unity": "6000.7",
+  "license": "MIT",
+  "keywords": [
+    "bvh",
+    "bounding volume hierarchy",
+    "aabb tree",
+    "spatial",
+    "collision",
+    "raycast",
+    "burst",
+    "jobs"
+  ],
+  "documentationUrl": "https://github.com/mehmetakbulut/SpanStructures#readme",
+  "changelogUrl": "https://github.com/mehmetakbulut/SpanStructures/blob/main/src/SpanStructures/CHANGELOG.md",
+  "licensesUrl": "https://github.com/mehmetakbulut/SpanStructures/blob/main/src/SpanStructures/LICENSE.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mehmetakbulut/SpanStructures.git"
+  },
   "author": {
-    "name": "Mehmet Akbulut"
+    "name": "Mehmet Akbulut",
+    "url": "https://github.com/mehmetakbulut"
   },
   "dependencies": {},
   "samples": [
