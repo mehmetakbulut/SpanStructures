@@ -12,6 +12,7 @@ namespace SpanStructures.Benchmarks
     [GenericTypeArguments(typeof(Aabb), typeof(AabbOps), typeof(AabbGenerator))]
     [GenericTypeArguments(typeof(Capsule), typeof(CapsuleOps), typeof(CapsuleGenerator))]
     [GenericTypeArguments(typeof(Triangle), typeof(TriangleOps), typeof(TriangleGenerator))]
+    [GenericTypeArguments(typeof(Shape), typeof(ShapeOps), typeof(SphereAsShapeGenerator))]
     public class PrimitiveBenchmarks<T, TOps, TGen>
         where T : unmanaged where TOps : struct, IPrimitiveOps<T> where TGen : struct, IPrimitiveGenerator<T>
     {

@@ -19,6 +19,14 @@ namespace SpanStructures.Benchmarks
         public Sphere4 Shift(in Sphere4 p, double dx, double dy) => new Sphere4(p.X + dx, p.Y + dy, p.Z, p.R);
     }
 
+    /// <summary>The spheres of <see cref="SphereGenerator"/> stored as shapes: what the tag and the 80-byte stride cost.</summary>
+    public struct SphereAsShapeGenerator : IPrimitiveGenerator<Shape>
+    {
+        public Shape Make(Random rng, double x, double y, double z, double size) => new Sphere4(x, y, z, size);
+
+        public Shape Shift(in Shape p, double dx, double dy) => new Sphere4(p.Sphere.X + dx, p.Sphere.Y + dy, p.Sphere.Z, p.Sphere.R);
+    }
+
     public struct AabbGenerator : IPrimitiveGenerator<Aabb>
     {
         public Aabb Make(Random rng, double x, double y, double z, double size)
