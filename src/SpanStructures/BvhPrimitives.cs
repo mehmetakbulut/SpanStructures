@@ -209,7 +209,7 @@ namespace SpanStructures
         void Pair(int a, int b);
     }
 
-    /// <summary>Counts hits; useful for tests and benchmarks.</summary>
+    /// <summary>Counts hits and pairs; useful for tests and benchmarks.</summary>
     public struct CountVisitor : IHitVisitor, IPairVisitor
     {
         /// <summary>Number of hits and pairs received so far.</summary>

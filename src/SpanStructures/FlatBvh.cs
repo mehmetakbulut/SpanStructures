@@ -58,8 +58,9 @@ namespace SpanStructures
         public const double DefaultRebuildThreshold = 1.5;
         internal const int Bins = 16;
         /// <summary>
-        /// Relative widening (1 + 2^-40) of the distance bounds RayCastClosest and Nearest prune nodes with. Covers the
-        /// rounding between a primitive's exact test and its box test, so ties still resolve to the lowest input index.
+        /// Relative widening (1 + 2^-40) of the distance bounds QuerySphere, RayCastClosest and Nearest prune nodes with,
+        /// in <see cref="FlatBvh{T, TOps}"/> and <see cref="DynamicTree{T, TOps}"/>. Covers the rounding between a
+        /// primitive's exact test and its box test, so no match is dropped and ties still resolve to the lowest index.
         /// Query results depend on this value, so it stays fixed across versions.
         /// </summary>
         public const double Slack = 1.0 + 1.0 / (1L << 40);
@@ -122,21 +123,31 @@ namespace SpanStructures
         }
 #endif
 
-        /// <summary>Leaf-weighted SAH cost relative to the root; compare against the value after Build to decide when to rebuild.</summary>
+        /// <summary>
+        /// Leaf-weighted SAH cost relative to the root; compare against the value after Build to decide when to rebuild.
+        /// Empty boxes (nodes that hold only invalid primitives) count as zero area. Not meaningful when the root box
+        /// is unbounded or NaN.
+        /// </summary>
         public static double SahCost(ReadOnlySpan<FlatBvhNode> nodes)
         {
             if (nodes.Length == 0) return 0;
-            double root = nodes[0].Box.HalfArea();
+            double root = AreaOrZero(nodes[0].Box);
             if (root <= 0) return 0;
             double sum = 0;
-            for (int i = 0; i < nodes.Length; i++) sum += nodes[i].Box.HalfArea() * (nodes[i].Count > 0 ? nodes[i].Count : 1);
+            for (int i = 0; i < nodes.Length; i++) sum += AreaOrZero(nodes[i].Box) * (nodes[i].Count > 0 ? nodes[i].Count : 1);
             return sum / root;
         }
+
+        /// <summary>Half area, or 0 for an empty box, whose HalfArea is +inf.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static double AreaOrZero(in Box3 b) =>
+            b.MinX > b.MaxX || b.MinY > b.MaxY || b.MinZ > b.MaxZ ? 0 : b.HalfArea();
 
         /// <summary>
         /// Mean ratio of each node's current half area to its half area at build time (1 right after Build).
         /// Unlike <see cref="SahCost"/> it is not dominated by the root, so it also detects decay inside clusters
-        /// that are small compared to the whole scene. Nodes with a zero or non-finite reference are ignored.
+        /// that are small compared to the whole scene. Nodes with a zero or non-finite reference, or a non-finite current
+        /// area, are ignored, so a primitive that becomes unbounded or invalid does not raise it.
         /// </summary>
         public static double Degradation(ReadOnlySpan<FlatBvhNode> nodes)
         {
@@ -411,7 +422,8 @@ namespace SpanStructures
         }
 
         /// <summary>
-        /// Closest hit along a normalized ray within maxT, front-to-back with early-out. Returns the input index or -1.
+        /// Closest hit along a normalized ray with t &lt;= maxT, front-to-back with early-out. Returns the input index or -1.
+        /// Ties go to the lowest input index. <paramref name="hitT"/> is the hit distance, or maxT on a miss.
         /// Node boxes are tested against hitT widened by <see cref="FlatBvh.Slack"/>, so a primitive whose hit rounds
         /// a few ulps below its box's entry still competes; primitives are compared exactly.
         /// </summary>
@@ -420,6 +432,7 @@ namespace SpanStructures
         {
             hitT = maxT;
             int best = -1;
+            bool found = false;
             if (nodes.Length == 0) return best;
             double ox = ray.OX, oy = ray.OY, oz = ray.OZ, ix = ray.IX, iy = ray.IY, iz = ray.IZ;
             Span<int> stack = stackalloc int[FlatBvh.StackSize];
@@ -435,7 +448,8 @@ namespace SpanStructures
                     {
                         double t = ops.Ray(prims[k], ray);
                         int idx = leafToInput[k];
-                        if (t < hitT || (t == hitT && best >= 0 && idx < best)) { hitT = t; best = idx; }
+                        // closed at maxT: a hit exactly at hitT counts while nothing is found yet; a miss is +inf and never counts
+                        if (t < hitT || (t == hitT && t < double.PositiveInfinity && (!found || idx < best))) { hitT = t; best = idx; found = true; }
                     }
                     continue;
                 }
