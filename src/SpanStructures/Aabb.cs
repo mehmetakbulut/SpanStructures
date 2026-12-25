@@ -73,6 +73,14 @@ namespace SpanStructures
             MinX < o.MaxX && o.MinX < MaxX && MinY < o.MaxY && o.MinY < MaxY && MinZ < o.MaxZ && o.MinZ < MaxZ &&
             IsValid && o.IsValid;
 
+        /// <summary>Squared distance from the point to the box, 0 inside and on the surface; the sum <see cref="OverlapsSphere"/> compares with r * r.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal readonly double OutsideDistanceSq(double x, double y, double z)
+        {
+            Gaps(x, y, z, out double gx, out double gy, out double gz);
+            return OutsideSq(gx, gy, gz);
+        }
+
         /// <summary>Per-axis gap from the box to the point: positive outside that slab, negative inside.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private readonly void Gaps(double x, double y, double z, out double gx, out double gy, out double gz)

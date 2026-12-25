@@ -3,10 +3,11 @@ using System.Runtime.CompilerServices;
 namespace SpanStructures
 {
     /// <summary>
-    /// Triangle ABC (72 bytes), two-sided and without interior. Its distance is unsigned, so it contains no point,
-    /// matches a query sphere only when r &gt; 0, and never penetrates another primitive: pair queries report no
-    /// triangle pairs. A triangle with a zero cross product (B - A) x (C - A), or a NaN field, is degenerate and
-    /// matches nothing, even if rounding would let a ray through it.
+    /// Triangle ABC (72 bytes), two-sided and without interior. Its distance is unsigned, so it contains no point
+    /// and matches a query sphere only when r &gt; 0. Nothing can penetrate it, so two triangles never overlap. A
+    /// triangle does overlap a sphere, box or capsule that it enters; a tree of <see cref="Shape"/> reports those
+    /// pairs. A triangle with a zero cross product (B - A) x (C - A), or a NaN field, is degenerate and matches
+    /// nothing, even if rounding would let a ray through it.
     /// </summary>
     public struct Triangle
     {
@@ -132,6 +133,85 @@ namespace SpanStructures
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static double Pick(double x, double y, double z, int axis) => axis == 0 ? x : axis == 1 ? y : z;
+
+        /// <summary>The bounds meet the box; touching counts. False for an invalid triangle.</summary>
+        internal readonly bool BoundsMeet(in Box3 box) =>
+            !((AX > box.MaxX && BX > box.MaxX && CX > box.MaxX) || (AX < box.MinX && BX < box.MinX && CX < box.MinX) ||
+              (AY > box.MaxY && BY > box.MaxY && CY > box.MaxY) || (AY < box.MinY && BY < box.MinY && CY < box.MinY) ||
+              (AZ > box.MaxZ && BZ > box.MaxZ && CZ > box.MaxZ) || (AZ < box.MinZ && BZ < box.MinZ && CZ < box.MinZ)) && IsValid;
+
+        /// <summary>
+        /// Overlap with a capsule: the squared distance from the triangle to the segment AB is below R * R, and the
+        /// bounds of the two meet. A segment that touches or crosses the triangle is at distance 0. Never true when
+        /// R &lt;= 0. With A == B the distance test is <c>OverlapsSphere(A, R)</c>. The bounds only matter when the
+        /// two touch to within rounding; they keep the pairs of a <see cref="Shape"/> tree independent of its nodes.
+        /// </summary>
+        public readonly bool Overlaps(in Capsule capsule)
+        {
+            double rr = capsule.R * capsule.R;
+            if (!(capsule.R > 0 && rr > 0)) return false;
+            double dx = capsule.BX - capsule.AX, dy = capsule.BY - capsule.AY, dz = capsule.BZ - capsule.AZ;
+            // an end with a NaN or an infinity matches nothing
+            double q = dx + dy + dz;
+            if (!(q - q == 0)) return false;
+            // also false for an invalid triangle
+            if (!BoundsMeet(new CapsuleOps().Bounds(capsule))) return false;
+            // the nearest point of the segment is an end, ...
+            if (DistanceSq(capsule.AX, capsule.AY, capsule.AZ) < rr || DistanceSq(capsule.BX, capsule.BY, capsule.BZ) < rr) return true;
+            if (dx == 0 && dy == 0 && dz == 0) return false;
+            // ... or the point where the segment goes through the triangle, ...
+            var ray = new RayQuery { OX = capsule.AX, OY = capsule.AY, OZ = capsule.AZ, DX = dx, DY = dy, DZ = dz };
+            if (Ray(ray) <= 1) return true;
+            // ... or a point nearest to an edge
+            return Capsule.SegmentSegmentDistanceSq(capsule, new Capsule(AX, AY, AZ, BX, BY, BZ, 0)) < rr ||
+                   Capsule.SegmentSegmentDistanceSq(capsule, new Capsule(BX, BY, BZ, CX, CY, CZ, 0)) < rr ||
+                   Capsule.SegmentSegmentDistanceSq(capsule, new Capsule(CX, CY, CZ, AX, AY, AZ, 0)) < rr;
+        }
+
+        /// <summary>
+        /// Overlap with a box: some point of the triangle is strictly inside the box. A triangle that only touches
+        /// the surface does not overlap, and no triangle overlaps a flat box, which has no inside. Separating-axis
+        /// test over the box axes, the triangle normal and the nine cross products of a box axis with an edge
+        /// (Akenine-Moller, Fast 3D Triangle-Box Overlap Testing), with touching counted as separate.
+        /// </summary>
+        public readonly bool Overlaps(in Aabb box)
+        {
+            // false for an invalid, NaN or flat box
+            if (!(box.MinX < box.MaxX && box.MinY < box.MaxY && box.MinZ < box.MaxZ)) return false;
+            if ((AX >= box.MaxX && BX >= box.MaxX && CX >= box.MaxX) || (AX <= box.MinX && BX <= box.MinX && CX <= box.MinX) ||
+                (AY >= box.MaxY && BY >= box.MaxY && CY >= box.MaxY) || (AY <= box.MinY && BY <= box.MinY && CY <= box.MinY) ||
+                (AZ >= box.MaxZ && BZ >= box.MaxZ && CZ >= box.MaxZ) || (AZ <= box.MinZ && BZ <= box.MinZ && CZ <= box.MinZ)) return false;
+            Normal(out double nx, out double ny, out double nz);
+            if (!(nx * nx + ny * ny + nz * nz > 0)) return false;
+            if (Separates(box, nx, ny, nz)) return false;
+            // a box axis crossed with the edge (ex, ey, ez) is (0, -ez, ey), (ez, 0, -ex) or (-ey, ex, 0)
+            double ex = BX - AX, ey = BY - AY, ez = BZ - AZ;
+            if (Separates(box, 0, -ez, ey) || Separates(box, ez, 0, -ex) || Separates(box, -ey, ex, 0)) return false;
+            ex = CX - BX; ey = CY - BY; ez = CZ - BZ;
+            if (Separates(box, 0, -ez, ey) || Separates(box, ez, 0, -ex) || Separates(box, -ey, ex, 0)) return false;
+            ex = AX - CX; ey = AY - CY; ez = AZ - CZ;
+            return !(Separates(box, 0, -ez, ey) || Separates(box, ez, 0, -ex) || Separates(box, -ey, ex, 0));
+        }
+
+        /// <summary>
+        /// On the axis (x, y, z) the triangle lies at or beyond an end of the box. An axis on which the box has no
+        /// extent separates nothing: a zero axis, from an edge parallel to a box axis, or one that underflows.
+        /// </summary>
+        private readonly bool Separates(in Aabb box, double x, double y, double z)
+        {
+            double a = x * AX + y * AY + z * AZ, b = x * BX + y * BY + z * BZ, c = x * CX + y * CY + z * CZ;
+            double lo = a < b ? a : b, hi = a > b ? a : b;
+            if (c < lo) lo = c;
+            if (c > hi) hi = c;
+            double boxLo = Toward(x, box.MinX, box.MaxX) + Toward(y, box.MinY, box.MaxY) + Toward(z, box.MinZ, box.MaxZ);
+            double boxHi = Toward(x, box.MaxX, box.MinX) + Toward(y, box.MaxY, box.MinY) + Toward(z, box.MaxZ, box.MinZ);
+            return boxLo < boxHi && (hi <= boxLo || lo >= boxHi);
+        }
+
+        /// <summary>n times the bound that n points away from; 0 for n == 0, so an infinite bound cannot make a NaN.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static double Toward(double n, double whenPositive, double whenNegative) =>
+            n > 0 ? n * whenPositive : (n < 0 ? n * whenNegative : 0);
     }
 
     /// <summary>

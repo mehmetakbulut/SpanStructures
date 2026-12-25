@@ -93,7 +93,7 @@ or in `Packages/manifest.json`:
 The package needs Unity 6000.7 or later.
 
 - `src/SpanStructures/Unity` provides ready-made types for Burst and the Jobs system.
-- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Capsule`, `Triangle` and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
+- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Capsule`, `Triangle`, `Shape` and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
 
 ### Sample project
 
@@ -176,7 +176,8 @@ The sphere jobs are not generic and need no registration.
 | `Sphere4` | `SphereOps` | 32 B | `R <= 0` contains no point; a negative R shrinks every match by \|R\|. A point set is a set of spheres with `R = 0` |
 | `Aabb` | `AabbOps` | 48 B | open predicates, unlike the node box `Box3`; Min > Max on any axis is invalid; a flat box contains no point but is hit by rays and overlaps what it penetrates |
 | `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B is a sphere; DynamicTree margins are relative to R |
-| `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never in a pair; watertight closed rays; a zero normal is invalid |
+| `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never overlaps another triangle; watertight closed rays; a zero normal is invalid |
+| `Shape` | `ShapeOps` | 80 B | any one of the four above behind a type tag, for [mixed scenes](#mixed-scenes); `default(Shape)` matches nothing |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
@@ -184,6 +185,36 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 - Touching is not an overlap, but it is a ray hit: a tangent ray hits, a ray that starts on or inside a shape hits at 0, and a hit at exactly `maxT` counts.
 - NaN or invalid primitives never match. Pair tests are symmetric.
 - `QuerySphere`, `RayCastClosest`, `RayCastAny` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. Primitives are compared exactly.
+
+### Mixed scenes
+
+A tree holds one primitive type. To keep spheres, boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
+
+```csharp
+var shapes = new Shape[]
+{
+    new Sphere4(0, 0, 0, 1),                // each primitive converts to a Shape
+    new Aabb(0.5, -1, -1, 3, 1, 1),
+    new Capsule(2, 0, 0, 6, 0, 0, 0.5),
+    new Triangle(5, -1, -1, 5, 1, -1, 5, 0, 1),
+};
+var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
+bvh.Build(shapes);
+
+int hit = bvh.RayCastClosest(9, 0, -0.8, -1, 0, 0, maxT: 100, out double t); // 3, at t = 4
+var pairs = new PrintPairs();
+bvh.ForEachOverlappingPair(ref pairs);                                       // 0 1, 1 2 and 2 3
+if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
+```
+
+- Each shape behaves like its primitive in the table above.
+- Only the primitive specified by the `Type` field is valid: `shape.Sphere` when `Type` is `ShapeType.Sphere`.
+- Creating a shape from a primitive sets `Type`: `new Shape(sphere)` or `Shape s = sphere;`.
+- `default(Shape)` is empty: no query or pair reports it. Use it for an unused slot, so the other shapes keep their indices.
+- Pairs are reported between any two shapes except two triangles. Two shapes overlap when one enters the other; touching is not enough.
+- A triangle is a surface with no inside. It overlaps a sphere, box or capsule that it enters. Two triangles never overlap, even when they cross.
+- A flat box has no inside either: no triangle overlaps it, and no capsule with `R <= 0`.
+- One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.3 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
 
 ## Core design
 
