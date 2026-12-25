@@ -97,8 +97,8 @@ namespace SpanStructures
 #if NET7_0_OR_GREATER
         /// <summary>
         /// As <see cref="Box3.Encapsulate(in Sphere4)"/> over every sphere from <see cref="Box3.Empty"/>, with a sphere's
-        /// X, Y, Z in one vector. The radius is negated where it is below zero and comparisons are the same, so the box is
-        /// bit-identical to the scalar one, NaN and signed zeros included. The fourth lane is ignored.
+        /// X, Y, Z in one vector. The radius is negated only where it is below zero, which keeps the sign of a zero. The
+        /// fourth lane is ignored.
         /// </summary>
         internal static Box3 EncapsulateVector256(ReadOnlySpan<Sphere4> spheres)
         {

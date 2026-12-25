@@ -1,4 +1,7 @@
 using System.Runtime.CompilerServices;
+#if NET7_0_OR_GREATER
+using System.Runtime.Intrinsics.X86;
+#endif
 using System.Runtime.InteropServices;
 
 namespace SpanStructures
@@ -172,7 +175,13 @@ namespace SpanStructures
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Grow(in Capsule p, ref Box3 box) => box.Encapsulate(Box(p, p.R));
+        public void Grow(in Capsule p, ref Box3 box)
+        {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) { Box3Avx.Grow(p, ref box); return; }
+#endif
+            box.Encapsulate(Box(p, p.R));
+        }
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -221,6 +230,9 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool MayOverlap(in Capsule p, in Box3 box)
         {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) return Box3Avx.MayOverlap(p, box);
+#endif
             var b = Box(p, p.R);
             return b.MinX <= box.MaxX && box.MinX <= b.MaxX && b.MinY <= box.MaxY && box.MinY <= b.MaxY &&
                    b.MinZ <= box.MaxZ && box.MinZ <= b.MaxZ;
