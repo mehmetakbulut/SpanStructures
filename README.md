@@ -231,6 +231,30 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 - With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
 - The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results.
 
+## SIMD
+
+| Operation | Tree | Primitives | .NET 10 x86-64 | .NET 10 ARM64 | Burst x86-64 | Burst ARM64 |
+|:--|:--|:--|:--|:--|:--|:--|
+| Build and refit: bounds of primitives | flat | `Sphere4`, `Aabb`, `Capsule` | SIMD | Scalar | SIMD | SIMD |
+| Build and refit: bounds of primitives | flat | `Triangle` | Partial | Scalar | Partial | Partial |
+| Build and refit: merging node boxes | flat | all | SIMD | Scalar | SIMD | SIMD |
+| Insert, remove, reinsert: merging node boxes | dynamic | all | SIMD | Scalar | SIMD | SIMD |
+| Move within the margin | dynamic | all | Scalar | Scalar | Scalar | Scalar |
+| Closest ray: node test | both | all | SIMD | Scalar | SIMD | SIMD |
+| Any-hit ray: node test | both | all | SIMD | Scalar | Partial | Scalar |
+| Sphere query: node test | both | all | SIMD | Scalar | Partial | Partial |
+| Point query: node test | both | all | SIMD | Scalar | Partial | Partial |
+| Nearest: node test | flat | all | SIMD | Scalar | SIMD | SIMD |
+| Pairs: node test | flat | `Aabb`, `Capsule` | SIMD | Scalar | SIMD | SIMD |
+| Pairs: node test | flat | `Sphere4` | SIMD | Scalar | Partial | Partial |
+| Exact tests on primitives, in every query | both | all | Scalar | Scalar | Scalar | Scalar |
+
+- "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
+- `Shape` follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
+- .NET on x86-64 needs AVX2 and is scalar without it. Rays parallel to an axis plane use the scalar node test everywhere.
+- The Burst columns come from the machine code of Burst 1.8.31 for AVX2 and ARMv8-A. Its SSE2 code has narrower vectors and leaves more of the partial rows scalar. Another version can choose differently.
+- Unity code outside Burst (Mono, IL2CPP) as well as the netstandard2.1 library use the scalar code.
+
 ## Benchmarks
 
 `tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray, any-hit ray and nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items.
