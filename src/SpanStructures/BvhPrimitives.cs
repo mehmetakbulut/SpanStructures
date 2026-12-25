@@ -65,6 +65,8 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) { Box3Avx.Encapsulate(ref this, s); return; }
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported) { Box3Burst.Encapsulate(ref this, s); return; }
 #endif
             double r = s.R < 0 ? -s.R : s.R;
             if (s.X - r < MinX) MinX = s.X - r;
@@ -84,6 +86,8 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) { Box3Avx.Encapsulate(ref this, b); return; }
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported) { Box3Burst.Encapsulate(ref this, b); return; }
 #endif
             if (b.MinX < MinX) MinX = b.MinX;
             if (b.MinY < MinY) MinY = b.MinY;
@@ -115,6 +119,8 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) return Box3Avx.ContainsPoint(this, x, y, z);
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported) return Box3Burst.ContainsPoint(this, x, y, z);
 #endif
             return x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
         }
@@ -125,6 +131,8 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) return Box3Avx.DistanceSq(this, x, y, z);
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported) return Box3Burst.DistanceSq(this, x, y, z);
 #endif
             double d = 0, t;
             if (x < MinX) { t = MinX - x; d += t * t; } else if (x > MaxX) { t = x - MaxX; d += t * t; }
@@ -147,6 +155,8 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported && Box3Avx.TryRayEnter(this, ox, oy, oz, ix, iy, iz, tMax, out double t)) return t;
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported && Box3Burst.TryRayEnter(this, ox, oy, oz, ix, iy, iz, tMax, out double t)) return t;
 #endif
             double tmin = 0, tmax = tMax;
             Slab(MinX, MaxX, ox, ix, ref tmin, ref tmax);

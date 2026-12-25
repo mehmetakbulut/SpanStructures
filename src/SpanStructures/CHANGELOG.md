@@ -7,6 +7,7 @@
 - Fixed: a `Sphere4` with a NaN field, or with an infinite radius at relative margin 0, no longer hides other proxies from `DynamicTree` queries, and the infinite sphere is found. `SphereOps.FatBounds` returns `Box3.Empty` instead of a box with a NaN.
 - Changed: `SphereOps.Bounds` returns `Box3.Empty` instead of a box with a NaN, as the other primitives do. `MoveProxy` to a NaN sphere no longer reinserts it and returns false.
 - On .NET 10 with AVX2, `Box3.Union`, `Encapsulate`, `ContainsPoint`, `DistanceSq` and `RayEnter`, and `Grow` and `MayOverlap` of `AabbOps` and `CapsuleOps`, use vector instructions. Builds, refits, reinsertions, queries and pairs are faster.
+- In Burst code on x64 and ARM64, the same methods except `Box3.Union`, which Burst already vectorized, are free of branches, and Burst vectorizes all or part of most of them. Builds, sphere, ray and nearest queries, and pairs are faster. The assembly `SpanStructures` now references the engine modules in Unity.
 - `TriangleOps` builds flat trees faster on Mono: the centroid calls `Math.Min` and `Math.Max` only when rounding moves it outside the vertices, and `Grow` only where a box grows (netstandard2.1 and Unity builds).
 - `Triangle.Ray` checks validity only for hits.
 - `RayCastAny` on every tree and owner: whether a ray hits anything within `maxT`, for example for line of sight. It stops at the first hit it meets.
