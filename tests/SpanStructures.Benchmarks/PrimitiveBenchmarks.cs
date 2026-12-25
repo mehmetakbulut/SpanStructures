@@ -46,7 +46,7 @@ namespace SpanStructures.Benchmarks
                 _b[i] = gen.Shift(_a[i], dx, (rng.NextDouble() - 0.5) * 2_000);
             }
 
-            // Queries are centred on primitives: spheres of radius 0.5 to 2 cells, and rays in random directions.
+            // Sphere and point queries are centred on primitives, spheres with a radius of 0.5 to 2 cells.
             _queries = new Sphere4[Queries];
             _rays = new double[Queries * 6];
             for (int i = 0; i < Queries; i++)
@@ -54,9 +54,12 @@ namespace SpanStructures.Benchmarks
                 ops.Centroid(_a[rng.Next(N)], out double cx, out double cy, out double cz);
                 _queries[i] = new Sphere4(cx, cy, cz, Cell * (0.5 + rng.NextDouble() * 1.5));
                 double dx = rng.NextDouble() - 0.5, dy = rng.NextDouble() - 0.5, dz = rng.NextDouble() - 0.5, l = Math.Sqrt(dx * dx + dy * dy + dz * dz);
-                _rays[i * 6] = cx; _rays[i * 6 + 1] = cy; _rays[i * 6 + 2] = cz;
                 _rays[i * 6 + 3] = dx / l; _rays[i * 6 + 4] = dy / l; _rays[i * 6 + 5] = dz / l;
             }
+
+            // Rays and nearest queries start anywhere in the scene. From inside a primitive, both prune nearly the whole tree.
+            for (int i = 0; i < Queries; i++)
+                for (int k = 0; k < 3; k++) _rays[i * 6 + k] = (rng.NextDouble() - 0.5) * side;
 
             _built = new FlatPrimitiveBvh<T, TOps>();
             _built.Build(_a);
@@ -111,7 +114,7 @@ namespace SpanStructures.Benchmarks
             for (int i = 0; i < Queries; i++)
             {
                 var v = new CountVisitor();
-                _built.QueryPoint(_rays[i * 6], _rays[i * 6 + 1], _rays[i * 6 + 2], ref v);
+                _built.QueryPoint(_queries[i].X, _queries[i].Y, _queries[i].Z, ref v);
                 sink += v.Count;
             }
             return sink;
@@ -130,7 +133,7 @@ namespace SpanStructures.Benchmarks
         public long Nearest()
         {
             long sink = 0;
-            for (int i = 0; i < Queries; i++) sink += _built.Nearest(_queries[i].X, _queries[i].Y, _queries[i].Z, out _);
+            for (int i = 0; i < Queries; i++) sink += _built.Nearest(_rays[i * 6], _rays[i * 6 + 1], _rays[i * 6 + 2], out _);
             return sink;
         }
 
