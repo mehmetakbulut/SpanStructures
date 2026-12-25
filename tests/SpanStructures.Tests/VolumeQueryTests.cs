@@ -57,7 +57,7 @@ namespace SpanStructures.Tests
         /// report exactly the items the volume's exact test accepts, so the result does not depend on the tree.
         /// Returns the number of hits per volume.
         /// </summary>
-        private static int[] AssertMatchesBruteForce<T, TOps, TQ>(T[] items, TQ[] volumes)
+        internal static int[] AssertMatchesBruteForce<T, TOps, TQ>(T[] items, TQ[] volumes)
             where T : unmanaged where TOps : struct, IPrimitiveOps<T> where TQ : struct, IVolumeQuery<T>
         {
             var flats = new[] { 1, 4, 16 }.Select(leafSize =>
@@ -89,7 +89,7 @@ namespace SpanStructures.Tests
             counts.Max().Should().BeLessThan(items, "no random volume should hit everything");
         }
 
-        private static BoxVolume[] RandomBoxVolumes(int count, int seed)
+        internal static BoxVolume[] RandomBoxVolumes(int count, int seed)
         {
             var rng = new Random(seed);
             var v = new BoxVolume[count];

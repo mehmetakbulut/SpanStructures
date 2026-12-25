@@ -54,7 +54,7 @@ namespace SpanStructures.Tests
         private static double U(Random rng, double side) => (rng.NextDouble() - 0.5) * side;
 
         /// <summary>Shapes of the four types in random order, with the special cases of the Make methods.</summary>
-        private static Shape[] RandomShapes(int n, int seed, double side = DenseSide)
+        internal static Shape[] RandomShapes(int n, int seed, double side = DenseSide)
         {
             var rng = new Random(seed);
             var s = new Shape[n];

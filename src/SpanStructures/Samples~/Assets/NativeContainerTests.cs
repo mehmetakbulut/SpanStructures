@@ -14,7 +14,7 @@ namespace BurstSmokeTest.Tests
     /// Covers what <see cref="NativeBvhTests"/> and <see cref="NativePrimitiveTests"/> leave out: the native trees' own
     /// methods called from Burst jobs, empty and one-element trees, input that grows, generic jobs that no
     /// RegisterGenericJobType names, a dynamic tree whose ops hold a vertex buffer, custom visitors, caller-defined
-    /// volumes, the job safety checks on the trees and on the ops' containers, argument checks, Dispose(JobHandle) and
+    /// volumes, PrimitiveVolume, the job safety checks on the trees and on the ops' containers, argument checks, Dispose(JobHandle) and
     /// Reserve. Trees whose ops are <see cref="ProbedOps{T, TOps}"/> also prove that their jobs ran as Burst code.
     /// </summary>
     public class NativeContainerTests
@@ -491,6 +491,74 @@ namespace BurstSmokeTest.Tests
             {
                 flatSpheres.Dispose(); dynamicSpheres.Dispose(); flatBoxes.Dispose(); dynamicBoxes.Dispose();
                 nBoxVolumes.Dispose(); nFrusta.Dispose(); results.Dispose(); firstHitCalls.Dispose();
+            }
+        }
+
+        [Test]
+        public void PrimitiveVolumeJob_WithBoxVolumes_MatchesManagedQueries()
+        {
+            // Arrange: trees of boxes, and a flat tree of boxes and capsules as shapes
+            var rng = new Random(Seed + 7);
+            Aabb[] boxes = RandomAabbs(rng, 1000);
+            Capsule[] capsules = RandomCapsules(rng, 500);
+            var shapes = new Shape[boxes.Length];
+            for (int i = 0; i < shapes.Length; i++) shapes[i] = i % 2 == 0 ? (Shape)boxes[i] : capsules[i / 2];
+            var queries = new Aabb[QueryCount];
+            for (int q = 0; q < QueryCount; q++)
+            {
+                double3 c = RandomPoint(rng, Extent);
+                double3 h = 5_000.0 + (RandomPoint(rng, 1) + 1.0) * 25_000.0;
+                queries[q] = new Aabb(c.x - h.x, c.y - h.y, c.z - h.z, c.x + h.x, c.y + h.y, c.z + h.z);
+            }
+            var flatManaged = new FlatPrimitiveBvh<Aabb, AabbOps>();
+            flatManaged.Build(boxes);
+            var dynamicManaged = new DynamicPrimitiveTree<Aabb, AabbOps>(4, marginAbsolute: 50);
+            var shapesManaged = new FlatPrimitiveBvh<Shape, ShapeOps>();
+            shapesManaged.Build(shapes);
+
+            var flat = new NativeFlatPrimitiveBvh<Aabb, ProbedOps<Aabb, AabbOps>>(boxes.Length, Allocator.TempJob);
+            var dynamic = new NativeDynamicPrimitiveTree<Aabb, ProbedOps<Aabb, AabbOps>>(4, Allocator.TempJob, marginAbsolute: 50);
+            var nShapes = new NativeFlatPrimitiveBvh<Shape, ShapeOps>(shapes.Length, Allocator.TempJob);
+            var nQueries = new NativeArray<Aabb>(queries, Allocator.TempJob);
+            var results = new NativeArray<HitSum>(3 * QueryCount, Allocator.TempJob);
+            try
+            {
+                flat.Build(boxes);
+                nShapes.Build(shapes);
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    dynamicManaged.CreateProxy(boxes[i], i);
+                    dynamic.CreateProxy(boxes[i], i);
+                }
+                ManagedCallCounter.Reset(); // building on the main thread called the probed ops
+
+                // Act
+                new PrimitiveVolumeJob { Flat = flat, Dynamic = dynamic, Shapes = nShapes, Queries = nQueries, Results = results }.Schedule().Complete();
+                AssertNoManagedCalls();
+
+                // Assert
+                var totals = new long[3];
+                for (int q = 0; q < QueryCount; q++)
+                {
+                    var volume = new PrimitiveVolume<Aabb, AabbOps>(queries[q]);
+                    var shapeVolume = new PrimitiveVolume<Shape, ShapeOps>(queries[q]);
+                    var expected = new[] { ManagedFlat(flatManaged, volume), ManagedDynamic(dynamicManaged, volume), ManagedFlat(shapesManaged, shapeVolume) };
+                    for (int k = 0; k < 3; k++)
+                    {
+                        HitSum actual = results[3 * q + k];
+                        Assert.That(actual.Count, Is.EqualTo(expected[k].Count), $"hit count of volume {q}, case {k}");
+                        Assert.That(actual.Sum, Is.EqualTo(expected[k].Sum), $"sum of the hits of volume {q}, case {k}");
+                        totals[k] += actual.Count;
+                    }
+                    Assert.That(results[3 * q + 1].Count, Is.EqualTo(results[3 * q].Count), $"flat and dynamic hit count of volume {q}");
+                    Assert.That(results[3 * q + 1].Sum, Is.EqualTo(results[3 * q].Sum), $"flat and dynamic hits of volume {q}");
+                }
+                for (int k = 0; k < 3; k++)
+                    Assert.That(totals[k], Is.GreaterThan(QueryCount), $"few hits in case {k}; the comparison proves little");
+            }
+            finally
+            {
+                flat.Dispose(); dynamic.Dispose(); nShapes.Dispose(); nQueries.Dispose(); results.Dispose();
             }
         }
 
@@ -1001,6 +1069,39 @@ namespace BurstSmokeTest.Tests
             {
                 Calls++;
                 return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Box volumes through <see cref="PrimitiveVolume{T, TOps}"/>: on a flat and a dynamic tree of boxes, with the ops
+    /// taken from the tree, and on a flat tree of shapes. Writes three results per volume, in that order.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct PrimitiveVolumeJob : IJob
+    {
+        [ReadOnly] public NativeFlatPrimitiveBvh<Aabb, ProbedOps<Aabb, AabbOps>> Flat;
+        [ReadOnly] public NativeDynamicPrimitiveTree<Aabb, ProbedOps<Aabb, AabbOps>> Dynamic;
+        [ReadOnly] public NativeFlatPrimitiveBvh<Shape, ShapeOps> Shapes;
+        [ReadOnly] public NativeArray<Aabb> Queries;
+        public NativeArray<HitSum> Results;
+
+        public void Execute()
+        {
+            for (int q = 0; q < Queries.Length; q++)
+            {
+                var volume = new PrimitiveVolume<Aabb, ProbedOps<Aabb, AabbOps>>(Queries[q], Flat.Ops);
+                var sum = new HitSum();
+                Flat.Query(ref volume, ref sum);
+                Results[3 * q] = sum;
+                sum = new HitSum();
+                Dynamic.Query(ref volume, ref sum);
+                Results[3 * q + 1] = sum;
+
+                var shapeVolume = new PrimitiveVolume<Shape, ShapeOps>(Queries[q]);
+                sum = new HitSum();
+                Shapes.Query(ref shapeVolume, ref sum);
+                Results[3 * q + 2] = sum;
             }
         }
     }
