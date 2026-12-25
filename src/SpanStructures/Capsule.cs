@@ -275,6 +275,8 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) { Box3Avx.Grow(p, ref box); return; }
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported) { Box3Burst.Grow(p, ref box); return; }
 #endif
             box.Encapsulate(Box(p, p.R));
         }
@@ -328,6 +330,8 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) return Box3Avx.MayOverlap(p, box);
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported) return Box3Burst.MayOverlap(p, box);
 #endif
             var b = Box(p, p.R);
             return b.MinX <= box.MaxX && box.MinX <= b.MaxX && b.MinY <= box.MaxY && box.MinY <= b.MaxY &&
