@@ -322,6 +322,11 @@ namespace SpanStructures
             DynamicTree<Sphere4, SphereOps>.QueryPoint(s, nodes, spheres, x, y, z, ref ops, ref visitor);
         }
 
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.Query"/>.</summary>
+        public static void Query<TQ, TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                         ref TQ volume, ref TV visitor) where TQ : struct, IVolumeQuery<Sphere4> where TV : struct, IHitVisitor =>
+            DynamicTree<Sphere4, SphereOps>.Query(s, nodes, spheres, ref volume, ref visitor);
+
         /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.RayCastClosest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps, out double)"/>.</summary>
         public static int RayCastClosest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
                                          double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
@@ -442,6 +447,36 @@ namespace SpanStructures
                 if (n.Child1 == Null)
                 {
                     if (ops.ContainsPoint(prims[id], x, y, z) && !visitor.Hit(n.Child2)) return;
+                }
+                else
+                {
+                    stack[sp++] = n.Child1;
+                    stack[sp++] = n.Child2;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Visits the user data of every proxy that overlaps <paramref name="volume"/>, which the caller defines.
+        /// Enters a node if <see cref="IVolumeQuery{T}.MayOverlap"/> is true for its box and reports a proxy if
+        /// <see cref="IVolumeQuery{T}.Overlaps"/> is true. Unlike <see cref="QuerySphere"/>, no test is widened:
+        /// the volume must follow the rules of <see cref="IVolumeQuery{T}"/>. Hits arrive in no particular order.
+        /// </summary>
+        public static void Query<TQ, TV>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                         ref TQ volume, ref TV visitor) where TQ : struct, IVolumeQuery<T> where TV : struct, IHitVisitor
+        {
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return;
+            Span<int> stack = stackalloc int[StackSize];
+            int sp = 0;
+            stack[sp++] = s.Root;
+            while (sp > 0)
+            {
+                int id = stack[--sp];
+                ref readonly var n = ref nodes[id];
+                if (!volume.MayOverlap(n.Box)) continue;
+                if (n.Child1 == Null)
+                {
+                    if (volume.Overlaps(prims[id]) && !visitor.Hit(n.Child2)) return;
                 }
                 else
                 {

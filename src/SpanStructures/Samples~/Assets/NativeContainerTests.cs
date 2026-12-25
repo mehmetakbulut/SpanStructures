@@ -13,9 +13,9 @@ namespace BurstSmokeTest.Tests
     /// <summary>
     /// Covers what <see cref="NativeBvhTests"/> and <see cref="NativePrimitiveTests"/> leave out: the native trees' own
     /// methods called from Burst jobs, empty and one-element trees, input that grows, generic jobs that no
-    /// RegisterGenericJobType names, a dynamic tree whose ops hold a vertex buffer, custom visitors, the job safety
-    /// checks on the trees and on the ops' containers, argument checks, Dispose(JobHandle) and Reserve. Trees whose ops
-    /// are <see cref="ProbedOps{T, TOps}"/> also prove that their jobs ran as Burst code.
+    /// RegisterGenericJobType names, a dynamic tree whose ops hold a vertex buffer, custom visitors, caller-defined
+    /// volumes, the job safety checks on the trees and on the ops' containers, argument checks, Dispose(JobHandle) and
+    /// Reserve. Trees whose ops are <see cref="ProbedOps{T, TOps}"/> also prove that their jobs ran as Burst code.
     /// </summary>
     public class NativeContainerTests
     {
@@ -400,6 +400,101 @@ namespace BurstSmokeTest.Tests
         }
 
         [Test]
+        public void VolumeQueryJob_WithBoxAndFrustumVolumes_MatchesManagedQueries()
+        {
+            // Arrange
+            var rng = new Random(Seed + 6);
+            Aabb[] boxes = RandomAabbs(rng, 1000);
+            var spheres = new Sphere4[1000];
+            for (int i = 0; i < spheres.Length; i++)
+            {
+                double3 c = RandomPoint(rng, Extent);
+                spheres[i] = new Sphere4(c.x, c.y, c.z, 100 + rng.NextDouble() * 6_000);
+            }
+            spheres[7].X = double.NaN;
+            var boxVolumes = new BoxVolume[QueryCount];
+            var frusta = new FrustumVolume[QueryCount];
+            for (int q = 0; q < QueryCount; q++)
+            {
+                double3 c = RandomPoint(rng, Extent);
+                double3 h = 5_000.0 + (RandomPoint(rng, 1) + 1.0) * 25_000.0;
+                boxVolumes[q] = new BoxVolume { Box = new Aabb(c.x - h.x, c.y - h.y, c.z - h.z, c.x + h.x, c.y + h.y, c.z + h.z) };
+                frusta[q] = RandomFrustum(rng);
+            }
+            var flatSpheresManaged = new FlatSphereBvh();
+            flatSpheresManaged.Build(spheres);
+            var dynamicSpheresManaged = new DynamicSphereTree(4, marginAbsolute: 50);
+            var flatBoxesManaged = new FlatPrimitiveBvh<Aabb, AabbOps>();
+            flatBoxesManaged.Build(boxes);
+            var dynamicBoxesManaged = new DynamicPrimitiveTree<Aabb, AabbOps>(4, marginAbsolute: 50);
+
+            var flatSpheres = new NativeFlatSphereBvh(spheres.Length, Allocator.TempJob);
+            var dynamicSpheres = new NativeDynamicSphereTree(4, Allocator.TempJob, marginAbsolute: 50);
+            var flatBoxes = new NativeFlatPrimitiveBvh<Aabb, AabbOps>(boxes.Length, Allocator.TempJob);
+            var dynamicBoxes = new NativeDynamicPrimitiveTree<Aabb, AabbOps>(4, Allocator.TempJob, marginAbsolute: 50);
+            var nBoxVolumes = new NativeArray<BoxVolume>(boxVolumes, Allocator.TempJob);
+            var nFrusta = new NativeArray<FrustumVolume>(frusta, Allocator.TempJob);
+            var results = new NativeArray<HitSum>(8 * QueryCount, Allocator.TempJob);
+            var firstHitCalls = new NativeArray<int>(QueryCount, Allocator.TempJob);
+            try
+            {
+                flatSpheres.Build(spheres);
+                flatBoxes.Build(boxes);
+                for (int i = 0; i < spheres.Length; i++)
+                {
+                    dynamicSpheresManaged.CreateProxy(spheres[i], i);
+                    dynamicSpheres.CreateProxy(spheres[i], i);
+                }
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    dynamicBoxesManaged.CreateProxy(boxes[i], i);
+                    dynamicBoxes.CreateProxy(boxes[i], i);
+                }
+
+                // Act: every tree type, queried with both volumes inside one Burst job
+                new VolumeQueryJob
+                {
+                    FlatSpheres = flatSpheres, DynamicSpheres = dynamicSpheres, FlatBoxes = flatBoxes, DynamicBoxes = dynamicBoxes,
+                    Boxes = nBoxVolumes, Frusta = nFrusta, Results = results, FirstHitCalls = firstHitCalls,
+                }.Schedule().Complete();
+                AssertNoManagedCalls();
+
+                // Assert: the same hits as the managed trees, and the same from the flat and the dynamic tree
+                var totals = new long[8];
+                for (int q = 0; q < QueryCount; q++)
+                {
+                    var expected = new[]
+                    {
+                        ManagedFlat(flatSpheresManaged, boxVolumes[q]), ManagedDynamic(dynamicSpheresManaged, boxVolumes[q]),
+                        ManagedFlat(flatSpheresManaged, frusta[q]), ManagedDynamic(dynamicSpheresManaged, frusta[q]),
+                        ManagedFlat(flatBoxesManaged, boxVolumes[q]), ManagedDynamic(dynamicBoxesManaged, boxVolumes[q]),
+                        ManagedFlat(flatBoxesManaged, frusta[q]), ManagedDynamic(dynamicBoxesManaged, frusta[q]),
+                    };
+                    for (int k = 0; k < 8; k++)
+                    {
+                        HitSum actual = results[8 * q + k];
+                        Assert.That(actual.Count, Is.EqualTo(expected[k].Count), $"hit count of query {q}, case {k}");
+                        Assert.That(actual.Sum, Is.EqualTo(expected[k].Sum), $"sum of the hits of query {q}, case {k}");
+                        totals[k] += actual.Count;
+                    }
+                    for (int k = 0; k < 8; k += 2)
+                    {
+                        Assert.That(results[8 * q + k + 1].Count, Is.EqualTo(results[8 * q + k].Count), $"flat and dynamic hit count of query {q}, case {k}");
+                        Assert.That(results[8 * q + k + 1].Sum, Is.EqualTo(results[8 * q + k].Sum), $"flat and dynamic hits of query {q}, case {k}");
+                    }
+                    Assert.That(firstHitCalls[q], Is.EqualTo(results[8 * q].Count == 0 ? 0 : 1), $"visitor calls of the stopped query {q}");
+                }
+                for (int k = 0; k < 8; k++)
+                    Assert.That(totals[k], Is.GreaterThan(QueryCount), $"few hits in case {k}; the comparison proves little");
+            }
+            finally
+            {
+                flatSpheres.Dispose(); dynamicSpheres.Dispose(); flatBoxes.Dispose(); dynamicBoxes.Dispose();
+                nBoxVolumes.Dispose(); nFrusta.Dispose(); results.Dispose(); firstHitCalls.Dispose();
+            }
+        }
+
+        [Test]
         public void JobSafety_GuardsTheTreeAndTheContainersInItsOps()
         {
 #if !ENABLE_UNITY_COLLECTIONS_CHECKS
@@ -596,6 +691,46 @@ namespace BurstSmokeTest.Tests
                 result[i] = new Capsule(a.x, a.y, a.z, a.x + d.x, a.y + d.y, a.z + d.z, 500 + rng.NextDouble() * 4_000);
             }
             return result;
+        }
+
+        /// <summary>A perspective frustum with the eye inside the scene and a random view direction.</summary>
+        private static FrustumVolume RandomFrustum(Random rng)
+        {
+            double3 eye = RandomPoint(rng, Extent);
+            double3 forward = math.normalize(RandomPoint(rng, 1));
+            double3 right = math.normalize(math.cross(forward, RandomPoint(rng, 1)));
+            double3 up = math.cross(right, forward);
+            double near = 100 + rng.NextDouble() * 2_000, far = near + 5e4 + rng.NextDouble() * 1e5;
+            double tanH = 0.3 + rng.NextDouble() * 0.6, tanV = 0.2 + rng.NextDouble() * 0.5;
+            return new FrustumVolume
+            {
+                P0 = Plane(forward, eye + forward * near), P1 = Plane(-forward, eye + forward * far),
+                P2 = Plane(forward * tanH + right, eye), P3 = Plane(forward * tanH - right, eye),
+                P4 = Plane(forward * tanV + up, eye), P5 = Plane(forward * tanV - up, eye),
+            };
+        }
+
+        /// <summary>The plane through the point, as (unit normal, d); the normal points to the inside.</summary>
+        private static double4 Plane(double3 normal, double3 point)
+        {
+            double3 n = math.normalize(normal);
+            return new double4(n, -math.dot(n, point));
+        }
+
+        private static HitSum ManagedFlat<T, TOps, TQ>(FlatPrimitiveBvh<T, TOps> tree, TQ volume)
+            where T : unmanaged where TOps : struct, IPrimitiveOps<T> where TQ : struct, IVolumeQuery<T>
+        {
+            var sum = new HitSum();
+            tree.Query(ref volume, ref sum);
+            return sum;
+        }
+
+        private static HitSum ManagedDynamic<T, TOps, TQ>(DynamicPrimitiveTree<T, TOps> tree, TQ volume)
+            where T : unmanaged where TOps : struct, IPrimitiveOps<T> where TQ : struct, IVolumeQuery<T>
+        {
+            var sum = new HitSum();
+            tree.Query(ref volume, ref sum);
+            return sum;
         }
 
         private static Aabb Moved(Aabb box, double3 d) =>
@@ -802,6 +937,143 @@ namespace BurstSmokeTest.Tests
                 Hits.Add(-1);
             }
         }
+    }
+
+    /// <summary>
+    /// Your own job with your own volumes: queries each kind of native tree with a box and a frustum. Writes eight
+    /// results per query: for spheres and then boxes, the box volume and then the frustum, on the flat and then the
+    /// dynamic tree. Also counts the calls of a visitor that stops at its first hit.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct VolumeQueryJob : IJob
+    {
+        [ReadOnly] public NativeFlatSphereBvh FlatSpheres;
+        [ReadOnly] public NativeDynamicSphereTree DynamicSpheres;
+        [ReadOnly] public NativeFlatPrimitiveBvh<Aabb, AabbOps> FlatBoxes;
+        [ReadOnly] public NativeDynamicPrimitiveTree<Aabb, AabbOps> DynamicBoxes;
+        [ReadOnly] public NativeArray<BoxVolume> Boxes;
+        [ReadOnly] public NativeArray<FrustumVolume> Frusta;
+        public NativeArray<HitSum> Results;
+        public NativeArray<int> FirstHitCalls;
+
+        public void Execute()
+        {
+            for (int q = 0; q < Boxes.Length; q++)
+            {
+                BoxVolume box = Boxes[q];
+                FrustumVolume frustum = Frusta[q];
+                var sum = new HitSum();
+                FlatSpheres.Query(ref box, ref sum);
+                Results[8 * q] = sum;
+                sum = new HitSum();
+                DynamicSpheres.Query(ref box, ref sum);
+                Results[8 * q + 1] = sum;
+                sum = new HitSum();
+                FlatSpheres.Query(ref frustum, ref sum);
+                Results[8 * q + 2] = sum;
+                sum = new HitSum();
+                DynamicSpheres.Query(ref frustum, ref sum);
+                Results[8 * q + 3] = sum;
+                sum = new HitSum();
+                FlatBoxes.Query(ref box, ref sum);
+                Results[8 * q + 4] = sum;
+                sum = new HitSum();
+                DynamicBoxes.Query(ref box, ref sum);
+                Results[8 * q + 5] = sum;
+                sum = new HitSum();
+                FlatBoxes.Query(ref frustum, ref sum);
+                Results[8 * q + 6] = sum;
+                sum = new HitSum();
+                DynamicBoxes.Query(ref frustum, ref sum);
+                Results[8 * q + 7] = sum;
+
+                var first = new StopAtFirstHit();
+                FlatSpheres.Query(ref box, ref first);
+                FirstHitCalls[q] = first.Calls;
+            }
+        }
+
+        private struct StopAtFirstHit : IHitVisitor
+        {
+            public int Calls;
+
+            public bool Hit(int index)
+            {
+                Calls++;
+                return false;
+            }
+        }
+    }
+
+    /// <summary>The number of hits and the sum of their indices: equal for equal sets of hits, whatever their order.</summary>
+    public struct HitSum : IHitVisitor
+    {
+        public int Count;
+        public long Sum;
+
+        public bool Hit(int index)
+        {
+            Count++;
+            Sum += index;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// A caller-defined volume: a box over spheres and boxes, with the library's exact tests. Calls that run as
+    /// managed code are reported to <see cref="ManagedCallCounter"/>.
+    /// </summary>
+    public struct BoxVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>
+    {
+        public Aabb Box;
+
+        public bool MayOverlap(in Box3 nodeBox)
+        {
+            ManagedCallCounter.Increment();
+            return new AabbOps().MayOverlap(Box, nodeBox);
+        }
+
+        public bool Overlaps(in Sphere4 item) => Box.OverlapsSphere(item.X, item.Y, item.Z, item.R);
+        public bool Overlaps(in Aabb item) => item.Overlaps(Box);
+    }
+
+    /// <summary>
+    /// A caller-defined volume: the space inside six planes, each (unit normal, d) with the inside where
+    /// normal . p + d > 0. An item is reported unless it lies outside one of the planes. Follows the rules of
+    /// <see cref="IVolumeQuery{T}"/>, and reports calls that run as managed code to <see cref="ManagedCallCounter"/>.
+    /// </summary>
+    public struct FrustumVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>
+    {
+        public double4 P0, P1, P2, P3, P4, P5;
+
+        // Rejects only a box that is outside a plane. A NaN, from 0 * infinity for an unbounded box, keeps the node.
+        public bool MayOverlap(in Box3 nodeBox)
+        {
+            ManagedCallCounter.Increment();
+            return !(Deepest(P0, nodeBox) < 0 || Deepest(P1, nodeBox) < 0 || Deepest(P2, nodeBox) < 0 ||
+                     Deepest(P3, nodeBox) < 0 || Deepest(P4, nodeBox) < 0 || Deepest(P5, nodeBox) < 0);
+        }
+
+        // Accepts only what it proves, so a NaN sphere fails. The sum can round differently from the node test, so
+        // the node test of the sphere's bounds is required too.
+        public bool Overlaps(in Sphere4 item) =>
+            Within(P0, item) && Within(P1, item) && Within(P2, item) && Within(P3, item) && Within(P4, item) && Within(P5, item) &&
+            MayOverlap(new SphereOps().Bounds(item));
+
+        public bool Overlaps(in Aabb item)
+        {
+            if (!item.IsValid) return false;
+            Box3 b = item.ToBox3();
+            return Deepest(P0, b) > 0 && Deepest(P1, b) > 0 && Deepest(P2, b) > 0 && Deepest(P3, b) > 0 && Deepest(P4, b) > 0 && Deepest(P5, b) > 0;
+        }
+
+        private static double At(in double4 plane, double x, double y, double z) => plane.x * x + plane.y * y + plane.z * z + plane.w;
+
+        /// <summary>The signed distance from the plane of the corner of the box that lies deepest inside.</summary>
+        private static double Deepest(in double4 plane, in Box3 b) =>
+            At(plane, plane.x >= 0 ? b.MaxX : b.MinX, plane.y >= 0 ? b.MaxY : b.MinY, plane.z >= 0 ? b.MaxZ : b.MinZ);
+
+        private static bool Within(in double4 plane, in Sphere4 s) => At(plane, s.X, s.Y, s.Z) > -s.R;
     }
 
     /// <summary>Writes every vertex, to conflict with jobs that read the buffer.</summary>

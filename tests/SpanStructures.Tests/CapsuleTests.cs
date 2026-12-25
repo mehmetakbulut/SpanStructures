@@ -11,7 +11,7 @@ namespace SpanStructures.Tests
     public class CapsuleTests
     {
         /// <summary>Random capsules; every 9th is degenerate (A == B), every 5th axis-aligned, every 11th has a negative and every 13th a zero radius.</summary>
-        private static Capsule[] RandomCapsules(int n, int seed, double side = BvhTestData.Side)
+        internal static Capsule[] RandomCapsules(int n, int seed, double side = BvhTestData.Side)
         {
             var rng = new Random(seed);
             var c = new Capsule[n];

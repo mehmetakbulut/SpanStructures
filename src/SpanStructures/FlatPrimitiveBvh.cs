@@ -143,6 +143,10 @@ namespace SpanStructures
         public void QueryPoint<TV>(double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor =>
             FlatBvh<T, TOps>.QueryPoint(Nodes, Primitives, LeafToInput, x, y, z, ref _ops, ref visitor);
 
+        /// <inheritdoc cref="FlatBvh{T, TOps}.Query"/>
+        public void Query<TQ, TV>(ref TQ volume, ref TV visitor) where TQ : struct, IVolumeQuery<T> where TV : struct, IHitVisitor =>
+            FlatBvh<T, TOps>.Query(Nodes, Primitives, LeafToInput, ref volume, ref visitor);
+
         /// <inheritdoc cref="FlatBvh{T, TOps}.RayCastClosest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, out double)"/>
         public int RayCastClosest(in RayQuery ray, double maxT, out double hitT) =>
             FlatBvh<T, TOps>.RayCastClosest(Nodes, Primitives, LeafToInput, ray, maxT, ref _ops, out hitT);

@@ -68,6 +68,10 @@ namespace SpanStructures
         public void QueryPoint<TV>(double x, double y, double z, ref TV visitor) where TV : struct, IHitVisitor =>
             m_Tree.QueryPoint(x, y, z, ref visitor);
 
+        /// <inheritdoc cref="DynamicTree{T, TOps}.Query"/>
+        public void Query<TQ, TV>(ref TQ volume, ref TV visitor) where TQ : struct, IVolumeQuery<Sphere4> where TV : struct, IHitVisitor =>
+            m_Tree.Query(ref volume, ref visitor);
+
         /// <inheritdoc cref="DynamicTree{T, TOps}.RayCastClosest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps, out double)"/>
         public int RayCastClosest(in RayQuery ray, double maxT, out double hitT) => m_Tree.RayCastClosest(ray, maxT, out hitT);
 

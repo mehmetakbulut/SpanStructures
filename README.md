@@ -2,8 +2,8 @@
 
 Allocation-free bounding volume hierarchies over spheres and other primitives, in double precision, for .NET and Unity.
 
-- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, closest-ray, any-hit ray, nearest-neighbor and pair queries.
-- Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates.
+- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, volume, closest-ray, any-hit ray, nearest-neighbor and pair queries.
+- Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates. Sphere, point, volume and ray queries.
 
 Each tree comes as static methods over spans you allocate, and as an owner class that holds its arrays for you. Both exist for any primitive and as a shorthand for spheres:
 
@@ -58,6 +58,11 @@ bvh.QuerySphere(5, 0, 0, 0.25, ref count);                                 // co
 var pairs = new PrintPairs();
 bvh.ForEachOverlappingPair(ref pairs);                                     // 1 2
 
+// A volume query visits what overlaps a volume you define; see "Volume queries".
+var volume = new BoxVolume { Box = new Aabb(4, -1, -1, 7, 1, 1) };
+count = new CountVisitor();
+bvh.Query(ref volume, ref count);                                          // count.Count == 2
+
 bvh.Set(0, new Sphere4(4, 0, 0, 1));
 bvh.RefitOrRebuild(); // rebuilds only when the refitted tree has degraded
 
@@ -71,6 +76,14 @@ tree.DestroyProxy(id);
 struct PrintPairs : IPairVisitor
 {
     public void Pair(int a, int b) => System.Console.WriteLine($"{a} {b}");
+}
+
+// A volume is a node test and an exact test. This one is a box over spheres.
+struct BoxVolume : IVolumeQuery<Sphere4>
+{
+    public Aabb Box;
+    public bool MayOverlap(in Box3 nodeBox) => new AabbOps().MayOverlap(Box, nodeBox);
+    public bool Overlaps(in Sphere4 s) => Box.OverlapsSphere(s.X, s.Y, s.Z, s.R);
 }
 ```
 
@@ -116,7 +129,7 @@ The types are in the `SpanStructures` namespace.
 - The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhRayCastAnyJob`, `FlatSphereBvhNearestJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob`, `DynamicSphereTreeRayCastJob` and `DynamicSphereTreeRayCastAnyJob`.
 - Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Closest-ray and nearest queries write one `BvhHit` per query, any-hit rays one `bool`. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
 
-The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor` or `IRayFilter`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
+The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`, `IRayFilter` or `IVolumeQuery<T>`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
 
 ```csharp
 var tree = new NativeFlatSphereBvh(spheres.Length, Allocator.Persistent);
@@ -216,6 +229,23 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 - A flat box has no inside either: no triangle overlaps it, and no capsule with `R <= 0`.
 - One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.3 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
 
+## Volume queries
+
+`Query` finds the primitives in a volume you define, such as a box, a frustum or a cylinder. The volume is a struct that implements `IVolumeQuery<T>` for the primitive type `T` of the tree:
+
+- `MayOverlap(in Box3 nodeBox)` is the node test. False skips everything in that box.
+- `Overlaps(in T item)` is the exact test of one primitive.
+
+`Query` is on both trees, their owners and the native containers. It reports hits to an `IHitVisitor`, as `QuerySphere` does, and the visitor can stop it. The volume is passed by `ref`, so it can hold context.
+
+The trees trust the two tests. If a volume breaks one of these rules, a query can miss primitives:
+
+- `MayOverlap` is true for the box of every primitive that `Overlaps` accepts: its `Bounds` in a flat tree and its `FatBounds` in a dynamic tree.
+- If `MayOverlap` is true for a box, it is true for every box that contains it.
+- Both hold for the computed values. `Query` adds no slack, unlike `QuerySphere`. If the two tests can round differently, let `Overlaps` also require `MayOverlap` of the primitive's bounds.
+- `Overlaps` is false for a primitive that is invalid or has a NaN field. A test that only rejects, such as `if (d < -r) return false;`, accepts NaN.
+- `MayOverlap` does not return false because of a NaN. A node box can be unbounded, and 0 * infinity is NaN.
+
 ## Core design
 
 - Data is unmanaged structs only.
@@ -225,7 +255,7 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 - No allocations, exceptions, recursion or LINQ.
   - Build and traversal use fixed `stackalloc` stacks of 128 entries.
   - The builder stops using SAH below depth 48 and `DynamicTree` is AVL-balanced, so the stacks cannot overflow.
-- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload. Ray casts take an optional `IRayFilter`, also a generic struct.
+- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload. Ray casts take an optional `IRayFilter` and volume queries an `IVolumeQuery<T>`, also generic structs.
 - Primitive geometry lives in an ops struct passed by `ref`, whose methods take the primitive `in`. Methods on the primitive itself would copy it at every call on Mono and IL2CPP, which keep the defensive copy C# makes for `ReadOnlySpan<T>` elements. The ops can carry unmanaged context, such as a vertex buffer.
 - The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
 - With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
@@ -251,6 +281,7 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 
 - "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
 - `Shape` follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
+- `Query` runs the node test of the caller's volume, so it is as vectorized as that code.
 - .NET on x86-64 needs AVX2 and is scalar without it. Rays parallel to an axis plane use the scalar node test everywhere.
 - The Burst columns come from the machine code of Burst 1.8.31 for AVX2 and ARMv8-A. Its SSE2 code has narrower vectors and leaves more of the partial rows scalar. Another version can choose differently.
 - Unity code outside Burst (Mono, IL2CPP) as well as the netstandard2.1 library use the scalar code.

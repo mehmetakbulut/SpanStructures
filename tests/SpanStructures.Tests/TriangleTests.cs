@@ -11,7 +11,7 @@ namespace SpanStructures.Tests
     public class TriangleTests
     {
         /// <summary>Random triangles; every 6th lies in a z plane (on a face of its bounds) and every 17th is degenerate (collinear).</summary>
-        private static Triangle[] RandomTriangles(int n, int seed, double side = BvhTestData.Side)
+        internal static Triangle[] RandomTriangles(int n, int seed, double side = BvhTestData.Side)
         {
             var rng = new Random(seed);
             var t = new Triangle[n];
