@@ -4,6 +4,9 @@
 
 - Added: `Shape`, a type tag plus a `Sphere4`, `Aabb`, `Capsule` or `Triangle` in the same storage (80 bytes), and `ShapeOps`, so one tree holds a mixed scene. Pairs are tested between any two types; a triangle overlaps a sphere, box or capsule that it enters, and never another triangle.
 - Added: `Capsule.Overlaps(in Aabb)`, `Triangle.Overlaps(in Aabb)` and `Triangle.Overlaps(in Capsule)`, the pair tests of two types.
+- Fixed: the pairs of `ForEachOverlappingPair` depended on input order and leaf size for spheres or capsules that touch to within rounding of their coordinates. It now reports a pair only if `Overlaps` is true and each primitive passes `MayOverlap` on the other's bounds, so every tree gives the same pairs. Some such touching pairs that were reported before no longer are. `Overlaps` of the ops is unchanged.
+- Changed: pair queries call `IPrimitiveOps<T>.Bounds`, which flat trees did not use before. Ops written for flat trees only must return the bounds that `Grow` adds.
+- Added: `FlatBvh<T, TOps>.IsPair` and the sphere overload `FlatBvh.IsPair`, the pair predicate of `ForEachOverlappingPair`, for reproducing its pair set by brute force.
 - Fixed: a `Sphere4` with a NaN field, or with an infinite radius at relative margin 0, no longer hides other proxies from `DynamicTree` queries, and the infinite sphere is found. `SphereOps.FatBounds` returns `Box3.Empty` instead of a box with a NaN.
 - Changed: `SphereOps.Bounds` returns `Box3.Empty` instead of a box with a NaN, as the other primitives do. `MoveProxy` to a NaN sphere no longer reinserts it and returns false.
 - On .NET 10 with AVX2, `Box3.Union`, `Encapsulate`, `ContainsPoint`, `DistanceSq` and `RayEnter`, and `Grow` and `MayOverlap` of `AabbOps` and `CapsuleOps`, use vector instructions. Builds, refits, reinsertions, queries and pairs are faster.

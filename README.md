@@ -185,6 +185,7 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 - Touching is not an overlap, but it is a ray hit: a tangent ray hits, a ray that starts on or inside a shape hits at 0, and a hit at exactly `maxT` counts.
 - NaN or invalid primitives never match. Pair tests are symmetric.
 - `QuerySphere`, `RayCastClosest`, `RayCastAny` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. Primitives are compared exactly.
+- `ForEachOverlappingPair` instead reports a pair only if each primitive also reaches the other's bounds, so shapes that touch to within rounding of their coordinates give the same pairs in every tree. `FlatBvh<T, TOps>.IsPair` is that test.
 
 ### Mixed scenes
 

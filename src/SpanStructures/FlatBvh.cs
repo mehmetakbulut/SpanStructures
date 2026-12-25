@@ -39,7 +39,8 @@ namespace SpanStructures
     /// count Build returned. Passing the whole MaxNodes buffer reads uninitialized nodes.
     /// </para>
     /// <para>
-    /// Results: sphere, point and pair queries return the same sets regardless of input order. Closest-ray and
+    /// Results: sphere, point and pair queries return the same sets regardless of input order; pairs are those of
+    /// <see cref="FlatBvh{T, TOps}.IsPair"/>. Closest-ray and
     /// nearest queries break ties by the lowest input index, so callers that need identical answers on several
     /// hosts must order their input by a stable key. Sphere queries match when |center distance| &lt; R + r, so a
     /// sphere never matches when R + r &lt;= 0; point and ray queries never match spheres with R &lt;= 0. An infinite
@@ -227,6 +228,13 @@ namespace SpanStructures
         {
             var ops = new SphereOps();
             FlatBvh<Sphere4, SphereOps>.ForEachOverlappingPair(nodes, prims, leafToInput, ref ops, ref pairs);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.IsPair"/>.</summary>
+        public static bool IsPair(in Sphere4 a, in Sphere4 b)
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.IsPair(a, b, ref ops);
         }
     }
 
@@ -593,7 +601,22 @@ namespace SpanStructures
             return best;
         }
 
-        /// <summary>Every overlapping pair of primitives, each reported once (broad phase).</summary>
+        /// <summary>
+        /// The pair predicate of <see cref="ForEachOverlappingPair"/>: <see cref="IPrimitiveOps{T}.Overlaps"/>, and each
+        /// primitive passes <see cref="IPrimitiveOps{T}.MayOverlap"/> on the other's bounds. Symmetric. Use it, not
+        /// Overlaps alone, to reproduce the pair set by brute force.
+        /// </summary>
+        /// <remarks>
+        /// The bounds are rounded separately from the exact test, at the scale of the coordinates. Where two
+        /// primitives touch to within that rounding, Overlaps alone can accept a pair that a node box rejects, and
+        /// the pair would be reported or not depending on the tree. With the bounds tests no node box can reject a
+        /// pair, so the pair set is the same for every tree. Such a pair may then go unreported although Overlaps is true.
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool IsPair(in T a, in T b, ref TOps ops) =>
+            ops.Overlaps(a, b) && ops.MayOverlap(a, ops.Bounds(b)) && ops.MayOverlap(b, ops.Bounds(a));
+
+        /// <summary>Every pair of primitives for which <see cref="IsPair"/> is true, each reported once (broad phase).</summary>
         public static void ForEachOverlappingPair<TP>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
                                                       ref TOps ops, ref TP pairs) where TP : struct, IPairVisitor
         {
@@ -602,6 +625,7 @@ namespace SpanStructures
             for (int a = 0; a < prims.Length; a++)
             {
                 ref readonly var pa = ref prims[a];
+                Box3 boundsA = ops.Bounds(pa);
                 int sp = 0, i = 0;
                 while (true)
                 {
@@ -611,7 +635,12 @@ namespace SpanStructures
                         if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
                         int k = n.Start > a + 1 ? n.Start : a + 1;
                         for (int e = n.Start + n.Count; k < e; k++)
-                            if (ops.Overlaps(prims[k], pa)) pairs.Pair(leafToInput[a], leafToInput[k]);
+                        {
+                            // IsPair(pk, pa), with the bounds of pa computed once
+                            ref readonly var pk = ref prims[k];
+                            if (ops.Overlaps(pk, pa) && ops.MayOverlap(pk, boundsA) && ops.MayOverlap(pa, ops.Bounds(pk)))
+                                pairs.Pair(leafToInput[a], leafToInput[k]);
+                        }
                     }
                     if (sp == 0) break;
                     i = stack[--sp];
