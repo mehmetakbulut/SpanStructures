@@ -85,6 +85,26 @@ jobs:
             artifacts/package/release/*.snupkg
           if-no-files-found: error
 
+  # The net10.0 build picks its vector code by CPU; the job above runs only the x86-64 code.
+  dotnet-arm64:
+    name: .NET test on ARM64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - run: dotnet test tests/SpanStructures.Tests -c Release -p:ContinuousIntegrationBuild=true --logger trx --results-directory TestResults
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dotnet-arm64-test-results
+          path: TestResults
+          if-no-files-found: ignore
+
   unity:
     name: Unity build and test
     runs-on: ubuntu-latest
@@ -140,7 +160,7 @@ jobs:
   publish:
     name: Stage on NuGet
     if: github.ref_type == 'tag'
-    needs: [dotnet, unity]
+    needs: [dotnet, dotnet-arm64, unity]
     runs-on: ubuntu-latest
     permissions:
       contents: read

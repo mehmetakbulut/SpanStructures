@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 #if NET7_0_OR_GREATER
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 #endif
 using System.Runtime.InteropServices;
@@ -275,6 +276,7 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) { Box3Avx.Grow(p, ref box); return; }
+            if (AdvSimd.Arm64.IsSupported) { Box3Neon.Grow(p, ref box); return; }
 #elif UNITY_6000_7_OR_NEWER
             if (Box3Burst.IsSupported) { Box3Burst.Grow(p, ref box); return; }
 #endif
@@ -330,6 +332,7 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) return Box3Avx.MayOverlap(p, box);
+            if (AdvSimd.Arm64.IsSupported) return Box3Neon.MayOverlap(p, box);
 #elif UNITY_6000_7_OR_NEWER
             if (Box3Burst.IsSupported) return Box3Burst.MayOverlap(p, box);
 #endif
