@@ -261,6 +261,16 @@ The trees trust the two tests. If a volume breaks one of these rules, a query ca
 - `Overlaps` is false for a primitive that is invalid or has a NaN field. A test that only rejects, such as `if (d < -r) return false;`, accepts NaN.
 - `MayOverlap` does not return false because of a NaN. A node box can be unbounded, and 0 * infinity is NaN.
 
+### Primitive as the volume
+
+`PrimitiveVolume<T, TOps>` is a ready-made volume of primitive types. Using `Shape`, it can work on any primitive:
+
+```csharp
+var volume = new PrimitiveVolume<Shape, ShapeOps>(new Aabb(4, -2, -2, 8, 2, 2));
+var count = new CountVisitor();
+bvh.Query(ref volume, ref count);                                            // count.Count == 2
+```
+
 ## SIMD
 
 | Operation | Tree | Primitives | .NET 10 x86-64 | .NET 10 ARM64 | Burst x86-64 | Burst ARM64 |
