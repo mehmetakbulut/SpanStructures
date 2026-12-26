@@ -275,18 +275,18 @@ bvh.Query(ref volume, ref count);                                            // 
 
 | Operation | Tree | Primitives | .NET 10 x86-64 | .NET 10 ARM64 | Burst x86-64 | Burst ARM64 |
 |:--|:--|:--|:--|:--|:--|:--|
-| Build and refit: bounds of primitives | flat | `Sphere4`, `Aabb`, `Capsule` | SIMD | Scalar | SIMD | SIMD |
-| Build and refit: bounds of primitives | flat | `Triangle` | Partial | Scalar | Partial | Partial |
-| Build and refit: merging node boxes | flat | all | SIMD | Scalar | SIMD | SIMD |
-| Insert, remove, reinsert: merging node boxes | dynamic | all | SIMD | Scalar | SIMD | SIMD |
+| Build and refit: bounds of primitives | flat | `Sphere4`, `Aabb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
+| Build and refit: bounds of primitives | flat | `Triangle` | Partial | Partial | Partial | Partial |
+| Build and refit: merging node boxes | flat | all | SIMD | SIMD | SIMD | SIMD |
+| Insert, remove, reinsert: merging node boxes | dynamic | all | SIMD | SIMD | SIMD | SIMD |
 | Move within the margin | dynamic | all | Scalar | Scalar | Scalar | Scalar |
-| Closest ray: node test | both | all | SIMD | Scalar | SIMD | SIMD |
-| Any-hit ray: node test | both | all | SIMD | Scalar | Partial | Scalar |
-| Sphere query: node test | both | all | SIMD | Scalar | Partial | Partial |
-| Point query: node test | both | all | SIMD | Scalar | Partial | Partial |
-| Nearest: node test | flat | all | SIMD | Scalar | SIMD | SIMD |
-| Pairs: node test | flat | `Aabb`, `Capsule` | SIMD | Scalar | SIMD | SIMD |
-| Pairs: node test | flat | `Sphere4` | SIMD | Scalar | Partial | Partial |
+| Closest ray: node test | both | all | SIMD | SIMD | SIMD | SIMD |
+| Any-hit ray: node test | both | all | SIMD | SIMD | Partial | Scalar |
+| Sphere query: node test | both | all | SIMD | SIMD | Partial | Partial |
+| Point query: node test | both | all | SIMD | SIMD | Partial | Partial |
+| Nearest: node test | flat | all | SIMD | SIMD | SIMD | SIMD |
+| Pairs: node test | flat | `Aabb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
+| Pairs: node test | flat | `Sphere4` | SIMD | SIMD | Partial | Partial |
 | Exact tests on primitives, in every query | both | all | Scalar | Scalar | Scalar | Scalar |
 
 - "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
@@ -346,7 +346,7 @@ BenchmarkDotNet 0.15.8, 5 warm-up and 15 measured iterations, on a 4-vCPU Intel 
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs two jobs on every pull request: `.NET build and test` builds the solution, runs the xunit tests and packs the NuGet package, and `Unity build and test` checks the `.meta` files and runs the EditMode tests of the sample project through GameCI.
+`.github/workflows/ci.yml` runs three jobs on every pull request: `.NET build and test` builds the solution, runs the xunit tests and packs the NuGet package, `.NET test on ARM64` runs the xunit tests on an ARM64 machine, and `Unity build and test` checks the `.meta` files and runs the EditMode tests of the sample project through GameCI.
 
 ## Footnote
 

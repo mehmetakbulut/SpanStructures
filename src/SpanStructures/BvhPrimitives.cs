@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 #if NET7_0_OR_GREATER
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 #endif
 
@@ -48,6 +49,7 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) { Box3Avx.Union(a, b, out var v); return v; }
+            if (AdvSimd.Arm64.IsSupported) { Box3Neon.Union(a, b, out var w); return w; }
 #endif
             Box3 r;
             r.MinX = a.MinX < b.MinX ? a.MinX : b.MinX;
@@ -65,6 +67,7 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) { Box3Avx.Encapsulate(ref this, s); return; }
+            if (AdvSimd.Arm64.IsSupported) { Box3Neon.Encapsulate(ref this, s); return; }
 #elif UNITY_6000_7_OR_NEWER
             if (Box3Burst.IsSupported) { Box3Burst.Encapsulate(ref this, s); return; }
 #endif
@@ -86,6 +89,7 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) { Box3Avx.Encapsulate(ref this, b); return; }
+            if (AdvSimd.Arm64.IsSupported) { Box3Neon.Encapsulate(ref this, b); return; }
 #elif UNITY_6000_7_OR_NEWER
             if (Box3Burst.IsSupported) { Box3Burst.Encapsulate(ref this, b); return; }
 #endif
@@ -119,6 +123,7 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) return Box3Avx.ContainsPoint(this, x, y, z);
+            if (AdvSimd.Arm64.IsSupported) return Box3Neon.ContainsPoint(this, x, y, z);
 #elif UNITY_6000_7_OR_NEWER
             if (Box3Burst.IsSupported) return Box3Burst.ContainsPoint(this, x, y, z);
 #endif
@@ -131,6 +136,7 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported) return Box3Avx.DistanceSq(this, x, y, z);
+            if (AdvSimd.Arm64.IsSupported) return Box3Neon.DistanceSq(this, x, y, z);
 #elif UNITY_6000_7_OR_NEWER
             if (Box3Burst.IsSupported) return Box3Burst.DistanceSq(this, x, y, z);
 #endif
@@ -155,6 +161,7 @@ namespace SpanStructures
         {
 #if NET7_0_OR_GREATER
             if (Avx2.IsSupported && Box3Avx.TryRayEnter(this, ox, oy, oz, ix, iy, iz, tMax, out double t)) return t;
+            if (AdvSimd.Arm64.IsSupported && Box3Neon.TryRayEnter(this, ox, oy, oz, ix, iy, iz, tMax, out double u)) return u;
 #elif UNITY_6000_7_OR_NEWER
             if (Box3Burst.IsSupported && Box3Burst.TryRayEnter(this, ox, oy, oz, ix, iy, iz, tMax, out double t)) return t;
 #endif
