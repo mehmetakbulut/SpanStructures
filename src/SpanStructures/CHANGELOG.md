@@ -13,6 +13,7 @@
 - `RayCastAny` on every tree and owner: whether a ray hits anything within `maxT`, for example for line of sight. It stops at the first hit it meets.
 - `IRayFilter`: overloads of `RayCastClosest` and `RayCastAny` that ask a struct which hits count, by index and distance.
 - Burst jobs `FlatBvhRayCastAnyJob<T, TOps>`, `DynamicTreeRayCastAnyJob<T, TOps>`, `FlatSphereBvhRayCastAnyJob` and `DynamicSphereTreeRayCastAnyJob`.
+- `Query` on every tree, owner and native container: visits the primitives in a volume the caller defines with `IVolumeQuery<T>`, a node test and an exact test. It reports to an `IHitVisitor` and works inside Burst jobs.
 
 ## [0.1.0] - 2026-12-24
 

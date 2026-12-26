@@ -277,6 +277,8 @@ namespace SpanStructures.Tests
                 {
                     FlatBvh.QuerySphere(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, 5e4, ref c);
                     FlatBvh.QueryPoint(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, ref c);
+                    var volume = new SphereVolume<Sphere4, SphereOps>(s[i].X, s[i].Y, s[i].Z, 5e4);
+                    FlatBvh.Query(span, prims, l2i, ref volume, ref c);
                     FlatBvh.RayCastClosest(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, 1, 0, 0, double.PositiveInfinity, out _);
                     FlatBvh.Nearest(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, out _);
                 }
@@ -293,6 +295,8 @@ namespace SpanStructures.Tests
                 {
                     DynamicTree.QuerySphere(state, dnodes, dspheres, s[i].X, s[i].Y, s[i].Z, 5e4, ref c);
                     DynamicTree.QueryPoint(state, dnodes, dspheres, s[i].X, s[i].Y, s[i].Z, ref c);
+                    var volume = new SphereVolume<Sphere4, SphereOps>(s[i].X, s[i].Y, s[i].Z, 5e4);
+                    DynamicTree.Query(state, dnodes, dspheres, ref volume, ref c);
                     DynamicTree.RayCastClosest(state, dnodes, dspheres, s[i].X, s[i].Y, s[i].Z, 0, 1, 0, double.PositiveInfinity, out _);
                 }
                 for (int i = 0; i < n; i++) DynamicTree.DestroyProxy(ref state, dnodes, proxies[i]);

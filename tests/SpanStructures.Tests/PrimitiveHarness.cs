@@ -219,6 +219,8 @@ namespace SpanStructures.Tests
                     var ray = new RayQuery(x, y, z, 1, 0, 0);
                     FlatBvh<T, TOps>.QuerySphere(span, prims, l2i, x, y, z, 5e4, ref ops, ref c);
                     FlatBvh<T, TOps>.QueryPoint(span, prims, l2i, x, y, z, ref ops, ref c);
+                    var volume = new SphereVolume<T, TOps>(x, y, z, 5e4);
+                    FlatBvh<T, TOps>.Query(span, prims, l2i, ref volume, ref c);
                     FlatBvh<T, TOps>.RayCastClosest(span, prims, l2i, ray, double.PositiveInfinity, ref ops, out _);
                     FlatBvh<T, TOps>.RayCastAny(span, prims, l2i, ray, double.PositiveInfinity, ref ops);
                     FlatBvh<T, TOps>.RayCastClosest(span, prims, l2i, ray, double.PositiveInfinity, ref ops, ref f, out _);
@@ -233,6 +235,8 @@ namespace SpanStructures.Tests
                     ops.Centroid(s[i], out double x, out double y, out double z);
                     DynamicTree<T, TOps>.QuerySphere(state, dnodes, dprims, x, y, z, 5e4, ref ops, ref c);
                     DynamicTree<T, TOps>.QueryPoint(state, dnodes, dprims, x, y, z, ref ops, ref c);
+                    var volume = new SphereVolume<T, TOps>(x, y, z, 5e4);
+                    DynamicTree<T, TOps>.Query(state, dnodes, dprims, ref volume, ref c);
                     DynamicTree<T, TOps>.RayCastClosest(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops, out _);
                     DynamicTree<T, TOps>.RayCastAny(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops);
                     DynamicTree<T, TOps>.RayCastClosest(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops, ref f, out _);

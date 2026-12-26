@@ -181,6 +181,11 @@ namespace SpanStructures
             FlatBvh<Sphere4, SphereOps>.QueryPoint(nodes, prims, leafToInput, x, y, z, ref ops, ref visitor);
         }
 
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Query"/>.</summary>
+        public static void Query<TQ, TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                         ref TQ volume, ref TV visitor) where TQ : struct, IVolumeQuery<Sphere4> where TV : struct, IHitVisitor =>
+            FlatBvh<Sphere4, SphereOps>.Query(nodes, prims, leafToInput, ref volume, ref visitor);
+
         /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.RayCastClosest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, out double)"/>.</summary>
         public static int RayCastClosest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
                                          double ox, double oy, double oz, double dx, double dy, double dz, double maxT, out double hitT)
@@ -439,6 +444,32 @@ namespace SpanStructures
                     if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
                         if (ops.ContainsPoint(prims[k], x, y, z) && !visitor.Hit(leafToInput[k])) return;
+                }
+                if (sp == 0) return;
+                i = stack[--sp];
+            }
+        }
+
+        /// <summary>
+        /// Visits every primitive that overlaps <paramref name="volume"/>, which the caller defines. Enters a node
+        /// if <see cref="IVolumeQuery{T}.MayOverlap"/> is true for its box and reports a primitive if
+        /// <see cref="IVolumeQuery{T}.Overlaps"/> is true. Unlike <see cref="QuerySphere"/>, no test is widened:
+        /// the volume must follow the rules of <see cref="IVolumeQuery{T}"/>. Hits arrive in no particular order.
+        /// </summary>
+        public static void Query<TQ, TV>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                         ref TQ volume, ref TV visitor) where TQ : struct, IVolumeQuery<T> where TV : struct, IHitVisitor
+        {
+            if (nodes.Length == 0) return;
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
+            int sp = 0, i = 0;
+            while (true)
+            {
+                ref readonly var n = ref nodes[i];
+                if (volume.MayOverlap(n.Box))
+                {
+                    if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
+                    for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
+                        if (volume.Overlaps(prims[k]) && !visitor.Hit(leafToInput[k])) return;
                 }
                 if (sp == 0) return;
                 i = stack[--sp];

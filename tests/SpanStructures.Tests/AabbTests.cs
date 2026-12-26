@@ -10,7 +10,7 @@ namespace SpanStructures.Tests
 {
     public class AabbTests
     {
-        private static Aabb[] RandomBoxes(int n, int seed, double side = BvhTestData.Side, bool flats = true)
+        internal static Aabb[] RandomBoxes(int n, int seed, double side = BvhTestData.Side, bool flats = true)
         {
             var rng = new Random(seed);
             var b = new Aabb[n];

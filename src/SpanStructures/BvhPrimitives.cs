@@ -243,6 +243,36 @@ namespace SpanStructures
         bool Hit(int index);
     }
 
+    /// <summary>
+    /// A volume for the <c>Query</c> methods of the trees: a box, a frustum, a cylinder or any other shape. Implement it
+    /// as a struct so the JIT (or Burst) specializes and inlines it; it is passed by <c>ref</c> and may hold context.
+    /// <para>
+    /// Rules every implementation must follow. If one is broken, a query can miss items, and which ones depends on the
+    /// shape of the tree:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><see cref="MayOverlap"/> is conservative: true for the box of every item that <see cref="Overlaps"/>
+    /// accepts. That box is the item's <see cref="IPrimitiveOps{T}.Bounds"/> in a FlatBvh and its
+    /// <see cref="IPrimitiveOps{T}.FatBounds"/> in a DynamicTree.</item>
+    /// <item><see cref="MayOverlap"/> is monotone: true for a box means true for every box that contains it.</item>
+    /// <item>Both rules hold for the computed values, not only in exact arithmetic. The trees add no slack. If the two
+    /// tests can round differently, let <see cref="Overlaps"/> also require <see cref="MayOverlap"/> of the item's bounds.</item>
+    /// <item><see cref="Overlaps"/> is false for an item with a NaN field, or one its type calls invalid. A test that
+    /// only rejects, such as <c>if (d &lt; -r) return false;</c>, accepts NaN.</item>
+    /// <item><see cref="MayOverlap"/> never returns false because of a NaN. A node box can be unbounded, where a
+    /// product such as 0 * infinity is NaN. For a box with Min &gt; Max, such as <see cref="Box3.Empty"/>, either
+    /// answer is correct: no item below it can match.</item>
+    /// <item>No exceptions, allocation or managed references.</item>
+    /// </list>
+    /// </summary>
+    public interface IVolumeQuery<T> where T : unmanaged
+    {
+        /// <summary>Node test: false only if the volume overlaps no item inside <paramref name="nodeBox"/>. False skips the branch.</summary>
+        bool MayOverlap(in Box3 nodeBox);
+        /// <summary>Exact test of one item.</summary>
+        bool Overlaps(in T item);
+    }
+
     /// <summary>Receives each overlapping pair once, a &lt; b not guaranteed.</summary>
     public interface IPairVisitor
     {
