@@ -180,6 +180,21 @@ Burst compiles a generic job for the type arguments it sees where a non-generic 
 
 The sphere jobs are not generic and need no registration.
 
+## Core design
+
+- Data is unmanaged structs only.
+  - `FlatBvhNode` and `DynamicTreeNode` are 64 bytes.
+  - `Sphere4` is 32 bytes, laid out like `double4`.
+- Algorithms are static methods over `Span<T>`/`ReadOnlySpan<T>`. Storage lifecycle, including its growth, belongs to the caller.
+- No allocations, exceptions, recursion or LINQ.
+  - Build and traversal use fixed `stackalloc` stacks of 128 entries.
+  - The builder stops using SAH below depth 48 and `DynamicTree` is AVL-balanced, so the stacks cannot overflow.
+- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload. Ray casts take an optional `IRayFilter` and volume queries an `IVolumeQuery<T>`, also generic structs.
+- Primitive geometry lives in an ops struct passed by `ref`, whose methods take the primitive `in`. Methods on the primitive itself would copy it at every call on Mono and IL2CPP, which keep the defensive copy C# makes for `ReadOnlySpan<T>` elements. The ops can carry unmanaged context, such as a vertex buffer.
+- The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
+- With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
+- The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results.
+
 ## Primitives
 
 `T` is the primitive struct and `TOps` the struct implementing `IPrimitiveOps<T>`, its geometry.
@@ -245,21 +260,6 @@ The trees trust the two tests. If a volume breaks one of these rules, a query ca
 - Both hold for the computed values. `Query` adds no slack, unlike `QuerySphere`. If the two tests can round differently, let `Overlaps` also require `MayOverlap` of the primitive's bounds.
 - `Overlaps` is false for a primitive that is invalid or has a NaN field. A test that only rejects, such as `if (d < -r) return false;`, accepts NaN.
 - `MayOverlap` does not return false because of a NaN. A node box can be unbounded, and 0 * infinity is NaN.
-
-## Core design
-
-- Data is unmanaged structs only.
-  - `FlatBvhNode` and `DynamicTreeNode` are 64 bytes.
-  - `Sphere4` is 32 bytes, laid out like `double4`.
-- Algorithms are static methods over `Span<T>`/`ReadOnlySpan<T>`. Storage lifecycle, including its growth, belongs to the caller.
-- No allocations, exceptions, recursion or LINQ.
-  - Build and traversal use fixed `stackalloc` stacks of 128 entries.
-  - The builder stops using SAH below depth 48 and `DynamicTree` is AVL-balanced, so the stacks cannot overflow.
-- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload. Ray casts take an optional `IRayFilter` and volume queries an `IVolumeQuery<T>`, also generic structs.
-- Primitive geometry lives in an ops struct passed by `ref`, whose methods take the primitive `in`. Methods on the primitive itself would copy it at every call on Mono and IL2CPP, which keep the defensive copy C# makes for `ReadOnlySpan<T>` elements. The ops can carry unmanaged context, such as a vertex buffer.
-- The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
-- With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
-- The tests enforce the struct sizes, the absence of references and zero managed allocation. Golden hashes pin sphere trees and results.
 
 ## SIMD
 
