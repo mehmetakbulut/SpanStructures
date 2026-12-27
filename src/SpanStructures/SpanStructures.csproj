@@ -13,7 +13,7 @@
     <EnableDefaultItems>false</EnableDefaultItems>
     <IsPackable>true</IsPackable>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <Version>0.2.0</Version>
+    <Version>0.2.0-preview.1</Version>
     <Authors>Mehmet Akbulut</Authors>
     <Company>Mehmet Akbulut</Company>
     <Copyright>Copyright (c) 2026 Mehmet Akbulut</Copyright>
