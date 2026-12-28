@@ -175,6 +175,7 @@ namespace SpanStructures.Tests
                     ref readonly var o = ref prims[j];
                     bool ab = ops.Overlaps(p, o);
                     if (ab != ops.Overlaps(o, p)) Fail(i, $"Overlaps not symmetric with #{j}");
+                    // holds away from tangency only: scenes passed here must not touch to within rounding (see FlatBvh.IsPair)
                     if (ab && !ops.MayOverlap(p, ops.Bounds(o))) Fail(i, $"overlaps #{j} but MayOverlap rejects its bounds");
                     if (ab != ops.Overlaps(scale(p, 1024), scale(o, 1024))) Fail(i, $"Overlaps with #{j} not scale invariant");
                     var ob = ops.Bounds(o);

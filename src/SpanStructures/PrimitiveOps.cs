@@ -37,10 +37,13 @@ namespace SpanStructures
     /// <item>Conservative bounds: whatever matches must also match the box <see cref="Grow"/> adds, up to a relative
     /// error of about 2^-40 (the slack the trees allow). <see cref="Ray"/> is never below the box's entry distance and
     /// <see cref="Distance"/> never below the box's distance, within that error.</item>
-    /// <item><see cref="MayOverlap"/> is monotone (true for a box implies true for every box containing it) and
-    /// true whenever the primitive overlaps any primitive inside the box.</item>
-    /// <item><see cref="Overlaps"/> is symmetric: <c>Overlaps(a, b) == Overlaps(b, a)</c> for all
-    /// inputs, so pair sets do not depend on input order or tree shape.</item>
+    /// <item><see cref="MayOverlap"/> is monotone (true for a box implies true for every box containing it) and, up
+    /// to rounding where two primitives touch, true whenever the primitive overlaps any primitive inside the box.
+    /// <see cref="Grow"/> adds at least <see cref="Bounds"/> for every primitive that can match. Because of that
+    /// rounding, a pair query reports a pair only if <see cref="Overlaps"/> is true and each primitive passes
+    /// MayOverlap on the other's Bounds (<see cref="FlatBvh{T, TOps}.IsPair"/>); no node box can reject such a pair.</item>
+    /// <item><see cref="Overlaps"/> is symmetric: <c>Overlaps(a, b) == Overlaps(b, a)</c> for all inputs. With the
+    /// previous rule, pair sets then do not depend on input order or tree shape.</item>
     /// <item>No exceptions, allocation or managed references; use explicit comparisons instead of Math.Min, Max or
     /// Clamp, whose NaN handling differs between CoreCLR, Mono and Burst.</item>
     /// </list>
@@ -50,8 +53,9 @@ namespace SpanStructures
         /// <summary>Box3.Encapsulate of the bounds. NaN bounds must be skipped, as Box3.Encapsulate does.</summary>
         void Grow(in T p, ref Box3 box);
         /// <summary>
-        /// The bounds, as one box (DynamicTree). <see cref="Box3.Empty"/> for a primitive that matches nothing, which
-        /// every box contains, so MoveProxy leaves such a proxy where it is.
+        /// The bounds, as one box (DynamicTree, and pair queries through <see cref="FlatBvh{T, TOps}.IsPair"/>).
+        /// <see cref="Box3.Empty"/> for a primitive that matches nothing, which every box contains, so MoveProxy
+        /// leaves such a proxy where it is.
         /// </summary>
         Box3 Bounds(in T p);
         /// <summary>Binning key of the SAH build; must lie inside the bounds.</summary>
@@ -73,9 +77,15 @@ namespace SpanStructures
         double Ray(in T p, in RayQuery ray);
         /// <summary>Signed distance from the point to the surface, negative inside. Used by Nearest.</summary>
         double Distance(in T p, double x, double y, double z);
-        /// <summary>Pair-query node test: false only if no primitive inside <paramref name="box"/> can overlap <paramref name="p"/>.</summary>
+        /// <summary>
+        /// Pair-query node test: false only if no primitive inside <paramref name="box"/> can overlap <paramref name="p"/>,
+        /// up to rounding where two touch; see <see cref="FlatBvh{T, TOps}.IsPair"/>.
+        /// </summary>
         bool MayOverlap(in T p, in Box3 box);
-        /// <summary>Exact, symmetric pair predicate.</summary>
+        /// <summary>
+        /// Exact, symmetric pair predicate. Pair queries report <see cref="FlatBvh{T, TOps}.IsPair"/>, which also
+        /// requires <see cref="MayOverlap"/> on each other's bounds.
+        /// </summary>
         bool Overlaps(in T a, in T b);
     }
 
