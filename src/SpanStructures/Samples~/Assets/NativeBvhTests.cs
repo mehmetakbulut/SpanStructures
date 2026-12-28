@@ -16,7 +16,7 @@ namespace BurstSmokeTest.Tests
     /// </summary>
     public class NativeBvhTests
     {
-        private const int N = 2000, QueryCount = 500, Seed = 20261205;
+        private const int N = 2000, QueryCount = 500, Seed = 20261205, KNearest = 32;
         private bool _wasSynchronous;
 
         [OneTimeSetUp]
@@ -63,17 +63,20 @@ namespace BurstSmokeTest.Tests
             var pointHits = new NativeStream(QueryCount, Allocator.TempJob);
             var rayHits = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
             var nearest = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+            var nNearestQueries = new NativeArray<Sphere4>(NearestKQueries(querySpheres), Allocator.TempJob);
+            var nearestK = new NativeArray<BvhHit>(QueryCount * KNearest, Allocator.TempJob);
             var pairs = new NativeList<int2>(1024, Allocator.TempJob);
             try
             {
-                // Act: one build, then five query jobs that read the tree at the same time
+                // Act: one build, then six query jobs that read the tree at the same time
                 JobHandle build = new FlatSphereBvhBuildJob { Tree = tree, Input = nInput }.Schedule();
-                var handles = new NativeArray<JobHandle>(5, Allocator.Temp);
+                var handles = new NativeArray<JobHandle>(6, Allocator.Temp);
                 handles[0] = new FlatSphereBvhQuerySpheresJob { Tree = tree, Queries = nSpheres, Hits = sphereHits.AsWriter() }.Schedule(QueryCount, 16, build);
                 handles[1] = new FlatSphereBvhQueryPointsJob { Tree = tree, Points = nPoints, Hits = pointHits.AsWriter() }.Schedule(QueryCount, 16, build);
                 handles[2] = new FlatSphereBvhRayCastJob { Tree = tree, Rays = nRays, Results = rayHits }.Schedule(QueryCount, 16, build);
                 handles[3] = new FlatSphereBvhNearestJob { Tree = tree, Points = nPoints, Results = nearest }.Schedule(QueryCount, 16, build);
                 handles[4] = new FlatSphereBvhPairsJob { Tree = tree, Pairs = pairs }.Schedule(build);
+                handles[5] = new FlatSphereBvhNearestKJob { Tree = tree, Queries = nNearestQueries, K = KNearest, Results = nearestK }.Schedule(QueryCount, 16, build);
                 JobHandle.CombineDependencies(handles).Complete();
                 handles.Dispose();
 
@@ -81,7 +84,8 @@ namespace BurstSmokeTest.Tests
                 AssertSameTree(tree, managed);
 
                 // Assert: every query gives the same answer
-                long sphereTotal = 0, pointTotal = 0, rayTotal = 0;
+                long sphereTotal = 0, pointTotal = 0, rayTotal = 0, nearestKTotal = 0;
+                var expectedK = new BvhHit[KNearest];
                 NativeStream.Reader sphereReader = sphereHits.AsReader(), pointReader = pointHits.AsReader();
                 for (int q = 0; q < QueryCount; q++)
                 {
@@ -108,7 +112,12 @@ namespace BurstSmokeTest.Tests
                     hit = managed.Nearest(p.x, p.y, p.z, out double d);
                     Assert.That(nearest[q].Index, Is.EqualTo(hit), $"nearest {q}");
                     Assert.That(nearest[q].Distance.Equals(d), $"nearest {q} distance {nearest[q].Distance} != {d}");
+
+                    Sphere4 kq = nNearestQueries[q];
+                    int found = managed.NearestK(kq.X, kq.Y, kq.Z, expectedK, kq.R);
+                    nearestKTotal += AssertSameNearestK(nearestK, q, KNearest, expectedK, found);
                 }
+                Assert.That(nearestKTotal, Is.GreaterThan(QueryCount), "k-nearest queries found too few finite distances; the comparison proves nothing");
                 var expectedPairs = new PairSetVisitor { Pairs = new HashSet<(int, int)>() };
                 managed.ForEachOverlappingPair(ref expectedPairs);
                 var actualPairs = new HashSet<(int, int)>();
@@ -125,7 +134,47 @@ namespace BurstSmokeTest.Tests
             {
                 tree.Dispose(); nInput.Dispose(); nSpheres.Dispose(); nPoints.Dispose(); nRays.Dispose();
                 sphereHits.Dispose(); pointHits.Dispose(); rayHits.Dispose(); nearest.Dispose(); pairs.Dispose();
+                nNearestQueries.Dispose(); nearestK.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Queries for the k-nearest jobs from sphere queries: the same points with four times the radius as the limit,
+        /// and no limit for every 7th.
+        /// </summary>
+        internal static Sphere4[] NearestKQueries(Sphere4[] spheres)
+        {
+            var queries = new Sphere4[spheres.Length];
+            for (int q = 0; q < spheres.Length; q++)
+            {
+                Sphere4 s = spheres[q];
+                queries[q] = new Sphere4(s.X, s.Y, s.Z, q % 7 == 3 ? double.PositiveInfinity : 4 * s.R);
+            }
+            return queries;
+        }
+
+        /// <summary>
+        /// Compares the K results of query <paramref name="q"/> with the first <paramref name="found"/> expected hits;
+        /// the rest must have index -1 and an infinite distance. Returns the number of hits with a finite distance:
+        /// an infinite primitive is at -inf from every point, so it proves little.
+        /// </summary>
+        internal static int AssertSameNearestK(NativeArray<BvhHit> results, int q, int k, BvhHit[] expected, int found)
+        {
+            int finite = 0;
+            for (int i = 0; i < k; i++)
+            {
+                BvhHit actual = results[q * k + i];
+                if (i >= found)
+                {
+                    Assert.That(actual.Index, Is.EqualTo(-1), $"k-nearest {q}, unused result {i}");
+                    Assert.That(actual.Distance, Is.EqualTo(double.PositiveInfinity), $"k-nearest {q}, unused result {i} distance");
+                    continue;
+                }
+                Assert.That(actual.Index, Is.EqualTo(expected[i].Index), $"k-nearest {q}, result {i}");
+                Assert.That(actual.Distance.Equals(expected[i].Distance), $"k-nearest {q}, result {i} distance {actual.Distance} != {expected[i].Distance}");
+                if (!double.IsInfinity(actual.Distance)) finite++;
+            }
+            return finite;
         }
 
         [Test]

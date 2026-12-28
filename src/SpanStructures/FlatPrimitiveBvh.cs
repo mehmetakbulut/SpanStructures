@@ -171,9 +171,17 @@ namespace SpanStructures
         public bool RayCastAny<TF>(in RayQuery ray, double maxT, ref TF filter) where TF : struct, IRayFilter =>
             FlatBvh<T, TOps>.RayCastAny(Nodes, Primitives, LeafToInput, ray, maxT, ref _ops, ref filter);
 
-        /// <inheritdoc cref="FlatBvh{T, TOps}.Nearest"/>
+        /// <inheritdoc cref="FlatBvh{T, TOps}.Nearest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, double, double, double, ref TOps, out double)"/>
         public int Nearest(double x, double y, double z, out double distance) =>
             FlatBvh<T, TOps>.Nearest(Nodes, Primitives, LeafToInput, x, y, z, ref _ops, out distance);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.Nearest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, double, double, double, double, ref TOps, out double)"/>
+        public int Nearest(double x, double y, double z, double maxDistance, out double distance) =>
+            FlatBvh<T, TOps>.Nearest(Nodes, Primitives, LeafToInput, x, y, z, maxDistance, ref _ops, out distance);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.NearestK(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, double, double, double, Span{BvhHit}, double, ref TOps)"/>
+        public int NearestK(double x, double y, double z, Span<BvhHit> hits, double maxDistance = double.PositiveInfinity) =>
+            FlatBvh<T, TOps>.NearestK(Nodes, Primitives, LeafToInput, x, y, z, hits, maxDistance, ref _ops);
 
         /// <inheritdoc cref="FlatBvh{T, TOps}.ForEachOverlappingPair"/>
         public void ForEachOverlappingPair<TP>(ref TP pairs) where TP : struct, IPairVisitor =>

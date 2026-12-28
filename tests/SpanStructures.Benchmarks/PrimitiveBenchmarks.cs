@@ -148,6 +148,16 @@ namespace SpanStructures.Benchmarks
             return sink;
         }
 
+        /// <summary>The 5 nearest within 2 cells of the points of <see cref="Nearest"/>.</summary>
+        [Benchmark(OperationsPerInvoke = Queries)]
+        public long NearestK()
+        {
+            long sink = 0;
+            Span<BvhHit> hits = stackalloc BvhHit[5];
+            for (int i = 0; i < Queries; i++) sink += _built.NearestK(_rays[i * 6], _rays[i * 6 + 1], _rays[i * 6 + 2], hits, 2 * Cell);
+            return sink;
+        }
+
         [Benchmark]
         public long OverlappingPairs()
         {

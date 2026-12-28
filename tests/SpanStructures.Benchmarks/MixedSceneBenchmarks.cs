@@ -281,7 +281,7 @@ namespace SpanStructures.Benchmarks
             return sum;
         }
 
-        /// <summary>Nearest takes no distance limit, so every tree is searched in full.</summary>
+        /// <summary>Each tree is searched without a distance limit, so in full.</summary>
         [Benchmark(Baseline = true, OperationsPerInvoke = Queries), BenchmarkCategory("Nearest")]
         public double Nearest_TreePerType()
         {

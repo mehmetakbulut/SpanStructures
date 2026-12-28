@@ -19,6 +19,11 @@
 - `FrustumVolume`: a ready-made volume `Query`. Use `FrustumVolume.Perspective` to build one from a camera's parameters.
 - `ObbVolume`: a ready-made volume `Query`. A box in specified orientation, from two axes, a quaternion or an `Aabb`.
 - `ConeVolume`: a ready-made volume `Query`. A solid cone with a flat base, from an apex, a direction, a height and a half angle.
+- `NearestK` on `FlatBvh<T, TOps>`, its owners and the native containers: the k primitives nearest to a point, nearest first, written to a `Span<BvhHit>` whose length is k. An optional `maxDistance` limits the search, for example the 5 closest within 30 m. Equally far primitives are taken and ordered by input index.
+- `Nearest` has an overload with `maxDistance`: the nearest primitive within that distance, or -1.
+- Burst jobs `FlatBvhNearestKJob<T, TOps>` and `FlatSphereBvhNearestKJob`.
+- Fixed: `Nearest` no longer skips a primitive that ties with the nearest when the distance is small next to the coordinates, such as a point on a surface far from the origin. Node pruning is also widened by 2^-40 of the magnitude of the coordinates.
+- Changed: `BvhHit` moved from the assembly `SpanStructures.Unity` to `SpanStructures`, so the NuGet package has it too. Its namespace and layout are unchanged.
 
 ## [0.1.0] - 2026-12-24
 

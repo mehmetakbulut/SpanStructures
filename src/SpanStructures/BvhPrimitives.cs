@@ -321,6 +321,68 @@ namespace SpanStructures
         bool Accept(int index, double t);
     }
 
+    /// <summary>A result of a closest-hit ray query, or of a nearest or k-nearest query.</summary>
+    public struct BvhHit
+    {
+        /// <summary>Input index (FlatBvh) or user data (DynamicTree) of the hit, or -1 for none.</summary>
+        public int Index;
+        /// <summary>Ray: distance along the ray (MaxDistance on a miss). Nearest: distance to the surface, negative inside (+inf for none).</summary>
+        public double Distance;
+    }
+
+    /// <summary>
+    /// The hits of a k-nearest query while it runs: a binary heap in the caller's span with the worst hit, the
+    /// farthest and among equally far ones the highest index, at element 0.
+    /// </summary>
+    internal static class HitHeap
+    {
+        /// <summary>True if <paramref name="a"/> is farther than <paramref name="b"/>, or as far with a higher index.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Worse(in BvhHit a, in BvhHit b) =>
+            a.Distance > b.Distance || (a.Distance == b.Distance && a.Index > b.Index);
+
+        /// <summary>Adds a hit to a heap of <paramref name="count"/> hits; the span must have room for it.</summary>
+        public static void Push(Span<BvhHit> hits, int count, in BvhHit hit)
+        {
+            int i = count;
+            while (i > 0)
+            {
+                int parent = (i - 1) >> 1;
+                if (!Worse(hit, hits[parent])) break;
+                hits[i] = hits[parent];
+                i = parent;
+            }
+            hits[i] = hit;
+        }
+
+        /// <summary>Replaces the worst of <paramref name="count"/> hits with <paramref name="hit"/>.</summary>
+        public static void ReplaceWorst(Span<BvhHit> hits, int count, in BvhHit hit)
+        {
+            int i = 0;
+            while (true)
+            {
+                int child = 2 * i + 1;
+                if (child >= count) break;
+                if (child + 1 < count && Worse(hits[child + 1], hits[child])) child++;
+                if (!Worse(hits[child], hit)) break;
+                hits[i] = hits[child];
+                i = child;
+            }
+            hits[i] = hit;
+        }
+
+        /// <summary>Turns the heap into a list from the nearest hit to the farthest; equally far hits are in index order.</summary>
+        public static void Sort(Span<BvhHit> hits, int count)
+        {
+            for (int end = count - 1; end > 0; end--)
+            {
+                BvhHit last = hits[end];
+                hits[end] = hits[0];
+                ReplaceWorst(hits, end, last);
+            }
+        }
+    }
+
     /// <summary>The filter of the unfiltered ray casts.</summary>
     internal struct AcceptEveryHit : IRayFilter
     {

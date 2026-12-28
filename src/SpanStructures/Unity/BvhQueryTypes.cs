@@ -25,15 +25,6 @@ namespace SpanStructures
         public readonly RayQuery ToRayQuery() => new RayQuery(Origin.x, Origin.y, Origin.z, Direction.x, Direction.y, Direction.z);
     }
 
-    /// <summary>Result of a closest-hit ray query or a nearest-neighbor query.</summary>
-    public struct BvhHit
-    {
-        /// <summary>Input index (FlatBvh) or user data (DynamicTree) of the hit, or -1 for none.</summary>
-        public int Index;
-        /// <summary>Ray: distance along the ray (MaxDistance on a miss). Nearest: distance to the surface, negative inside.</summary>
-        public double Distance;
-    }
-
     /// <summary>Writes every hit as an int to the current foreach index of a NativeStream.</summary>
     public struct NativeStreamHitVisitor : IHitVisitor
     {
