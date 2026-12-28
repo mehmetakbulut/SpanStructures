@@ -8,7 +8,8 @@ using Xunit;
 namespace SpanStructures.Tests
 {
     /// <summary>
-    /// <see cref="FrustumVolume"/>: on trees of every shape and primitive type, against the rules of <see cref="IVolumeQuery{T}"/>, and against oracles that find the least
+    /// <see cref="FrustumVolume"/> and <see cref="ObbVolume"/>: on trees of every shape and primitive type,
+    /// against the rules of <see cref="IVolumeQuery{T}"/>, and against oracles that find the least
     /// distance or depth of a primitive by search instead of by formula.
     /// </summary>
     public class ReadyMadeVolumeTests
@@ -27,12 +28,52 @@ namespace SpanStructures.Tests
             public TQ Volume;
             /// <summary>Negative strictly inside, convex, and changes by at most the distance moved.</summary>
             public Field Depth;
+            /// <summary>Signed distance to the surface; null where the volume has no exact tests.</summary>
+            public Field Distance;
         }
 
         private static void Unit(ref double x, ref double y, ref double z)
         {
             double l = Math.Sqrt(x * x + y * y + z * z);
             x /= l; y /= l; z /= l;
+        }
+
+        private static (double, double, double) Rotate(double qx, double qy, double qz, double qw, double x, double y, double z)
+        {
+            // v + 2 w (q x v) + 2 q x (q x v)
+            double cx = qy * z - qz * y, cy = qz * x - qx * z, cz = qx * y - qy * x;
+            double dx = qy * cz - qz * cy, dy = qz * cx - qx * cz, dz = qx * cy - qy * cx;
+            return (x + 2 * (qw * cx + dx), y + 2 * (qw * cy + dy), z + 2 * (qw * cz + dz));
+        }
+
+        private static Case<ObbVolume> Obb(double cx, double cy, double cz, double qx, double qy, double qz, double qw, double hx, double hy, double hz)
+        {
+            double l = Math.Sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+            qx /= l; qy /= l; qz /= l; qw /= l;
+            var u = Rotate(qx, qy, qz, qw, 1, 0, 0);
+            var v = Rotate(qx, qy, qz, qw, 0, 1, 0);
+            var w = Rotate(qx, qy, qz, qw, 0, 0, 1);
+            (double, double, double) Gaps(double x, double y, double z)
+            {
+                double dx = x - cx, dy = y - cy, dz = z - cz;
+                return (Math.Abs(dx * u.Item1 + dy * u.Item2 + dz * u.Item3) - hx,
+                        Math.Abs(dx * v.Item1 + dy * v.Item2 + dz * v.Item3) - hy,
+                        Math.Abs(dx * w.Item1 + dy * w.Item2 + dz * w.Item3) - hz);
+            }
+            double Depth(double x, double y, double z)
+            {
+                var g = Gaps(x, y, z);
+                return Math.Max(g.Item1, Math.Max(g.Item2, g.Item3));
+            }
+            double Distance(double x, double y, double z)
+            {
+                var g = Gaps(x, y, z);
+                double inner = Math.Max(g.Item1, Math.Max(g.Item2, g.Item3));
+                if (inner <= 0) return inner;
+                double ox = Math.Max(g.Item1, 0), oy = Math.Max(g.Item2, 0), oz = Math.Max(g.Item3, 0);
+                return Math.Sqrt(ox * ox + oy * oy + oz * oz);
+            }
+            return new Case<ObbVolume> { Volume = ObbVolume.FromRotation(cx, cy, cz, qx, qy, qz, qw, hx, hy, hz), Depth = Depth, Distance = Distance };
         }
 
         private static Case<FrustumVolume> Frustum(Random rng)
@@ -52,6 +93,22 @@ namespace SpanStructures.Tests
         {
             var rng = new Random(seed);
             return Enumerable.Range(0, count).Select(_ => Frustum(rng)).ToArray();
+        }
+
+        /// <summary>Every fourth box has the axes of the world, and every fourth a quarter turn, where edges are parallel to them.</summary>
+        private static Case<ObbVolume>[] RandomObbs(int count, int seed)
+        {
+            var rng = new Random(seed);
+            var cases = new Case<ObbVolume>[count];
+            for (int i = 0; i < count; i++)
+            {
+                double x = (rng.NextDouble() - 0.5) * Side, y = (rng.NextDouble() - 0.5) * Side, z = (rng.NextDouble() - 0.5) * Side;
+                double qx = rng.NextDouble() - 0.5, qy = rng.NextDouble() - 0.5, qz = rng.NextDouble() - 0.5, qw = rng.NextDouble() - 0.5;
+                if (i % 4 == 1) { qx = qy = qz = 0; qw = 1; }
+                if (i % 4 == 3) { qx = qy = 0; qz = qw = 1; }
+                cases[i] = Obb(x, y, z, qx, qy, qz, qw, 2e4 + rng.NextDouble() * 1.5e5, 2e4 + rng.NextDouble() * 1.5e5, 2e4 + rng.NextDouble() * 1.5e5);
+            }
+            return cases;
         }
 
         // ---- scenes ----
@@ -175,6 +232,10 @@ namespace SpanStructures.Tests
         public void Frustum_MatchesBruteForceOnEveryTree() =>
             AssertSameOnEveryTree(RandomFrusta(40, 201).Select(c => c.Volume).ToArray(), 202);
 
+        [Fact]
+        public void Obb_MatchesBruteForceOnEveryTree() =>
+            AssertSameOnEveryTree(RandomObbs(40, 211).Select(c => c.Volume).ToArray(), 212);
+
         // ---- rules of IVolumeQuery ----
 
         /// <summary>
@@ -236,6 +297,9 @@ namespace SpanStructures.Tests
         [Fact]
         public void Frustum_FollowsTheRulesOfVolumes() => AssertFollowsTheRules(RandomFrusta(30, 231).Select(c => c.Volume).ToArray(), 232);
 
+        [Fact]
+        public void Obb_FollowsTheRulesOfVolumes() => AssertFollowsTheRules(RandomObbs(30, 233).Select(c => c.Volume).ToArray(), 234);
+
         /// <summary>A shape gets the answer of the primitive it holds.</summary>
         private static void AssertShapeFollowsItsPrimitive<TQ>(TQ[] volumes, int seed)
             where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
@@ -254,6 +318,7 @@ namespace SpanStructures.Tests
         public void Shape_GetsTheAnswerOfThePrimitiveItHolds()
         {
             AssertShapeFollowsItsPrimitive(RandomFrusta(10, 241).Select(c => c.Volume).ToArray(), 242);
+            AssertShapeFollowsItsPrimitive(RandomObbs(10, 243).Select(c => c.Volume).ToArray(), 244);
         }
 
         // ---- invalid items and volumes ----
@@ -292,11 +357,13 @@ namespace SpanStructures.Tests
             // Arrange
             var frustum = new FrustumVolume(new HalfSpace(1, 0, 0, 100), new HalfSpace(-1, 0, 0, 100), new HalfSpace(0, 1, 0, 100),
                 new HalfSpace(0, -1, 0, 100), new HalfSpace(0, 0, 1, 100), new HalfSpace(0, 0, -1, 100));
+            var obb = ObbVolume.FromRotation(0, 0, 0, 0.1, 0.2, 0.3, 0.9, 100, 100, 100);
 
             // Act + Assert
             Count(frustum, Mixed).Should().Be(Matchable.Length);
+            Count(obb, Mixed).Should().Be(Matchable.Length);
             foreach (Shape s in Unmatchable)
-                frustum.Overlaps(s).Should().BeFalse();
+                (frustum.Overlaps(s) || obb.Overlaps(s)).Should().BeFalse();
         }
 
         [Fact]
@@ -306,9 +373,18 @@ namespace SpanStructures.Tests
             double nan = double.NaN;
             var frustum = new FrustumVolume(new HalfSpace(1, 0, 0, 100), new HalfSpace(-1, 0, 0, 100), new HalfSpace(0, 1, 0, nan),
                 new HalfSpace(0, -1, 0, 100), new HalfSpace(0, 0, 1, 100), new HalfSpace(0, 0, -1, 100));
+            var obbs = new[]
+            {
+                new ObbVolume(0, 0, 0, 1, 0, 0, 0, 1, 0, 100, -1, 100), new ObbVolume(0, 0, 0, 1, 0, 0, 0, 1, 0, 100, nan, 100),
+                new ObbVolume(nan, 0, 0, 1, 0, 0, 0, 1, 0, 100, 100, 100), new ObbVolume(0, 0, 0, 0, 0, 0, 0, 1, 0, 100, 100, 100),
+                new ObbVolume(0, 0, 0, 1, 0, 0, 2, 0, 0, 100, 100, 100), ObbVolume.FromRotation(0, 0, 0, 0, 0, 0, 0, 100, 100, 100),
+                ObbVolume.FromAabb(new Aabb(100, -100, -100, -100, 100, 100)), default,
+            };
 
             // Act + Assert
             Count(frustum, Mixed).Should().Be(0);
+            foreach (ObbVolume obb in obbs) Count(obb, Mixed).Should().Be(0);
+            Count(ObbVolume.FromAabb(new Aabb(-100, -100, -100, 100, 100, 100)), Mixed).Should().Be(Matchable.Length, "the same box without a defect reports everything");
         }
 
         /// <summary>
@@ -353,6 +429,7 @@ namespace SpanStructures.Tests
         public void BoxWithInfiniteBounds_GetsTheAnswerOfTheSameBoxWithFarBounds()
         {
             AssertUnboundedBoxes(RandomFrusta(40, 261).Select(c => c.Volume).ToArray(), 262);
+            AssertUnboundedBoxes(RandomObbs(40, 263).Select(c => c.Volume).ToArray(), 264);
         }
 
         [Fact]
@@ -388,6 +465,23 @@ namespace SpanStructures.Tests
             frustum.Overlaps(boxes[200]).Should().BeTrue();
             frustum.Overlaps(boxes[400]).Should().BeFalse();
             VolumeQueryTests.AssertMatchesBruteForce<Aabb, AabbOps, FrustumVolume>(boxes, new[] { frustum });
+        }
+
+        [Fact]
+        public void Obb_BoxThatReachesItFromInfinity_OverlapsOnlyPastTheFace()
+        {
+            // Arrange: the box around the origin with half extents 100, turned 45 degrees about Z; its corner is at x = 141.42
+            double inf = double.PositiveInfinity;
+            var obb = ObbVolume.FromRotation(0, 0, 0, 0, 0, Math.Sin(Math.PI / 8), Math.Cos(Math.PI / 8), 100, 100, 100);
+
+            // Act + Assert
+            obb.Overlaps(new Aabb(141, -1, -1, inf, 1, 1)).Should().BeTrue("the box goes past the corner");
+            obb.Overlaps(new Aabb(142, -1, -1, inf, 1, 1)).Should().BeFalse("the box ends before the corner");
+            obb.Overlaps(new Aabb(100, 60, -inf, inf, inf, inf)).Should().BeFalse("the corner of the box passes the edge on the outside");
+            obb.Overlaps(new Aabb(100, 40, -inf, inf, inf, inf)).Should().BeTrue("the corner of the box is past the edge");
+            obb.Overlaps(new Aabb(-inf, -inf, 100, inf, inf, inf)).Should().BeFalse("touching is no overlap");
+            obb.Overlaps(new Aabb(-inf, -inf, 99.999, inf, inf, inf)).Should().BeTrue();
+            obb.Overlaps(new Aabb(-inf, -inf, -inf, inf, inf, -inf)).Should().BeFalse("the box is at infinity");
         }
 
         // ---- frustum ----
@@ -477,6 +571,101 @@ namespace SpanStructures.Tests
             h.Distance(7, 8, 1).Should().Be(-2);
             h.Deepest(box).Should().Be(1);
             new HalfSpace(0, 0, -1, 3).Deepest(box).Should().Be(8);
+        }
+
+        // ---- box ----
+
+        [Fact]
+        public void Obb_MatchesTheOracles()
+        {
+            // Arrange
+            var cases = RandomObbs(30, 261);
+
+            // Act + Assert
+            AssertWellSpread(Compare(Spheres(400, 262), cases.Length, (q, s) => cases[q].Volume.Overlaps(s), (q, s) => Expected(cases[q].Distance, s)));
+            AssertWellSpread(Compare(Capsules(400, 263), cases.Length, (q, c) => cases[q].Volume.Overlaps(c), (q, c) => Expected(cases[q].Distance, c)));
+            AssertWellSpread(Compare(Triangles(400, 264), cases.Length, (q, t) => cases[q].Volume.Overlaps(t), (q, t) => Expected(cases[q].Depth, t)));
+            AssertWellSpread(Compare(Boxes(400, 265), cases.Length, (q, b) => cases[q].Volume.Overlaps(b), (q, b) => Expected(cases[q].Depth, b)));
+        }
+
+        [Fact]
+        public void Obb_WithTheAxesOfTheWorld_MatchesTheAabbTests()
+        {
+            // Arrange
+            var boxes = VolumeQueryTests.RandomBoxVolumes(40, 266);
+            var obbs = boxes.Select(b => ObbVolume.FromAabb(b.Box)).ToArray();
+            var along = boxes.Select(b => new ObbVolume(0.5 * (b.Box.MinX + b.Box.MaxX), 0.5 * (b.Box.MinY + b.Box.MaxY), 0.5 * (b.Box.MinZ + b.Box.MaxZ),
+                3, 0, 0, 1, 2, 0, 0.5 * (b.Box.MaxX - b.Box.MinX), 0.5 * (b.Box.MaxY - b.Box.MinY), 0.5 * (b.Box.MaxZ - b.Box.MinZ))).ToArray();
+
+            // Act + Assert
+            foreach (var volumes in new[] { obbs, along })
+            {
+                Compare(BvhTestData.RandomSpheres(1500, 267, minR: -5000), 40, (q, s) => volumes[q].Overlaps(s), (q, s) => boxes[q].Overlaps(s)).Item1.Should().BeGreaterThan(100);
+                Compare(AabbTests.RandomBoxes(1500, 268), 40, (q, b) => volumes[q].Overlaps(b), (q, b) => boxes[q].Overlaps(b)).Item1.Should().BeGreaterThan(100);
+                Compare(CapsuleTests.RandomCapsules(1500, 269), 40, (q, c) => volumes[q].Overlaps(c), (q, c) => boxes[q].Overlaps(c)).Item1.Should().BeGreaterThan(100);
+                Compare(TriangleTests.RandomTriangles(1500, 270), 40, (q, t) => volumes[q].Overlaps(t), (q, t) => IsSliver(t) && t.IsValid ? null : boxes[q].Overlaps(t)).Item1.Should().BeGreaterThan(100);
+            }
+            obbs[0].Bounds.MinX.Should().BeApproximately(boxes[0].Box.MinX, 1e-9);
+            obbs[0].Bounds.MaxZ.Should().BeApproximately(boxes[0].Box.MaxZ, 1e-9);
+        }
+
+        [Fact]
+        public void Obb_Touching_IsNoOverlap()
+        {
+            // Arrange: a cube of side 2, turned an eighth about Z, so an edge is at x = sqrt(2)
+            double c = Math.Sqrt(0.5), edge = Math.Sqrt(2);
+            var obb = new ObbVolume(0, 0, 0, c, c, 0, -c, c, 0, 1, 1, 1);
+            var byQuaternion = ObbVolume.FromRotation(0, 0, 0, 0, 0, Math.Sin(Math.PI / 8), Math.Cos(Math.PI / 8), 1, 1, 1);
+
+            foreach (ObbVolume v in new[] { obb, byQuaternion })
+            {
+                // Act + Assert
+                v.Bounds.MaxX.Should().BeApproximately(edge, 1e-12);
+                v.Overlaps(new Sphere4(edge + 1, 0, 0, 0.999)).Should().BeFalse();
+                v.Overlaps(new Sphere4(edge + 1, 0, 0, 1.001)).Should().BeTrue();
+                v.Overlaps(new Sphere4(0, 0, 0, -0.999)).Should().BeTrue("the center is 1 deep");
+                v.Overlaps(new Sphere4(0, 0, 0, -1.001)).Should().BeFalse();
+                v.Overlaps(new Aabb(edge + 0.001, -1, -1, edge + 1, 1, 1)).Should().BeFalse();
+                v.Overlaps(new Aabb(edge - 0.001, -1, -1, edge + 1, 1, 1)).Should().BeTrue();
+                // inside the bounds of the box, and outside the face x + y = sqrt(2)
+                v.Overlaps(new Aabb(0.72, 0.72, -1, 1.4, 1.4, 1)).Should().BeFalse();
+                v.Overlaps(new Aabb(0.70, 0.70, -1, 1.4, 1.4, 1)).Should().BeTrue();
+                v.Overlaps(new Aabb(0.70, 0.70, 0.5, 1.4, 1.4, 0.5)).Should().BeTrue("a flat box that enters overlaps");
+                v.Overlaps(new Aabb(0.70, 0.70, 1, 1.4, 1.4, 1)).Should().BeFalse("it lies in a face");
+                v.Overlaps(new Capsule(edge + 1, -5, 0, edge + 1, 5, 0, 0.999)).Should().BeFalse();
+                v.Overlaps(new Capsule(edge + 1, -5, 0, edge + 1, 5, 0, 1.001)).Should().BeTrue();
+                v.Overlaps(new Triangle(edge + 0.001, -5, -5, edge + 0.001, 5, -5, edge + 0.001, 0, 5)).Should().BeFalse();
+                v.Overlaps(new Triangle(edge - 0.001, -5, -5, edge - 0.001, 5, -5, edge - 0.001, 0, 5)).Should().BeTrue();
+            }
+        }
+
+        [Fact]
+        public void Obb_EdgesThatPassEachOther_AreSeparatedByTheirCrossProduct()
+        {
+            // Arrange: a cube turned so that one of its edges, along (1, 1, 0), passes the edge of the item along X.
+            // Neither box has a face between the two, so only the cross product of the edges separates them.
+            double c = Math.Sqrt(0.5);
+            // axes: U = (c, c, 0), V = (-c, c, 0) turned an eighth about U
+            var obb = new ObbVolume(0, 0, 0, c, c, 0, -c * c, c * c, c, 1, 1, 1);
+            Field depth = (x, y, z) =>
+            {
+                double u = Math.Abs(x * c + y * c) - 1, v = Math.Abs(-x * c * c + y * c * c + z * c) - 1, w = Math.Abs(x * c * c - y * c * c + z * c) - 1;
+                return Math.Max(u, Math.Max(v, w));
+            };
+            int overlapping = 0, apart = 0;
+
+            // Act + Assert: boxes slid along the diagonal past the top edge of the volume
+            for (int i = 0; i <= 400; i++)
+            {
+                double s = 0.6 + i * 0.002;
+                var item = new Aabb(-3, s, s, 3, s + 1, s + 1);
+                bool? expected = Below(Least(u => Least(v => Least(w => depth(item.MinX + 6 * u, item.MinY + v, item.MinZ + w), 40), 40), 40) * 1e6, 0);
+                if (expected == null) continue;
+                obb.Overlaps(item).Should().Be(expected.Value, $"at {s}");
+                if (expected.Value) overlapping++; else apart++;
+            }
+            overlapping.Should().BeGreaterThan(20);
+            apart.Should().BeGreaterThan(20);
         }
     }
 }

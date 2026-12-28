@@ -264,6 +264,7 @@ The trees trust the two tests. If a volume breaks one of these rules, a query ca
 ### Built-in volumes
 
 - `FrustumVolume`: A truncated pyramid
+- `ObbVolume`: A box in specified orientation
 - `PrimitiveVolume<T, TOps>`: A primitive of the tree's own type
 
 ```csharp
