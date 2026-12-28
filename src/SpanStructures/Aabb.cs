@@ -74,6 +74,11 @@ namespace SpanStructures
             MinX < o.MaxX && o.MinX < MaxX && MinY < o.MaxY && o.MinY < MaxY && MinZ < o.MaxZ && o.MinZ < MaxZ &&
             IsValid && o.IsValid;
 
+        /// <summary>The part of this box inside <paramref name="o"/>; invalid if they are apart.</summary>
+        internal readonly Aabb Clip(in Aabb o) =>
+            new Aabb(MinX > o.MinX ? MinX : o.MinX, MinY > o.MinY ? MinY : o.MinY, MinZ > o.MinZ ? MinZ : o.MinZ,
+                     MaxX < o.MaxX ? MaxX : o.MaxX, MaxY < o.MaxY ? MaxY : o.MaxY, MaxZ < o.MaxZ ? MaxZ : o.MaxZ);
+
         /// <summary>Squared distance from the point to the box, 0 inside and on the surface; the sum <see cref="OverlapsSphere"/> compares with r * r.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal readonly double OutsideDistanceSq(double x, double y, double z)
