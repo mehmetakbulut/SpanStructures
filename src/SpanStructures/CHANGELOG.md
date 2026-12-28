@@ -17,6 +17,7 @@
 - `PrimitiveVolume<T, TOps>`: a ready-made volume for `Query` that is a primitive of the tree's own type, tested with the pair tests of its ops. With `Shape`, the volume can be a sphere, a box or a capsule over a mixed scene.
 - `FrustumVolume`: a ready-made volume `Query`. Use `FrustumVolume.Perspective` to build one from a camera's parameters.
 - `ObbVolume`: a ready-made volume `Query`. A box in specified orientation, from two axes, a quaternion or an `Aabb`.
+- `ConeVolume`: a ready-made volume `Query`. A solid cone with a flat base, from an apex, a direction, a height and a half angle.
 
 ## [0.1.0] - 2026-12-24
 

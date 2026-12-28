@@ -578,11 +578,13 @@ namespace BurstSmokeTest.Tests
             }
             var frusta = new FrustumVolume[QueryCount];
             var obbs = new ObbVolume[QueryCount];
+            var cones = new ConeVolume[QueryCount];
             for (int q = 0; q < QueryCount; q++)
             {
                 double3 c = RandomPoint(rng, Extent), d = RandomPoint(rng, 1), u = RandomPoint(rng, 1);
                 frusta[q] = FrustumVolume.Perspective(c.x, c.y, c.z, d.x, d.y, d.z, u.x, u.y, u.z, 1.0, 1.5, 100, 80_000);
                 obbs[q] = new ObbVolume(c.x, c.y, c.z, d.x, d.y, d.z, u.x, u.y, u.z, 40_000, 30_000, 20_000);
+                cones[q] = new ConeVolume(c.x, c.y, c.z, d.x, d.y, d.z, 80_000, 0.5);
             }
             var managed = new FlatPrimitiveBvh<Shape, ShapeOps>();
             managed.Build(shapes);
@@ -590,33 +592,34 @@ namespace BurstSmokeTest.Tests
             var nShapes = new NativeFlatPrimitiveBvh<Shape, ShapeOps>(shapes.Length, Allocator.TempJob);
             var nFrusta = new NativeArray<FrustumVolume>(frusta, Allocator.TempJob);
             var nObbs = new NativeArray<ObbVolume>(obbs, Allocator.TempJob);
-            var results = new NativeArray<HitSum>(2 * QueryCount, Allocator.TempJob);
+            var nCones = new NativeArray<ConeVolume>(cones, Allocator.TempJob);
+            var results = new NativeArray<HitSum>(3 * QueryCount, Allocator.TempJob);
             try
             {
                 nShapes.Build(shapes);
 
                 // Act
-                new ReadyMadeVolumeJob { Shapes = nShapes, Frusta = nFrusta, Obbs = nObbs, Results = results }.Schedule().Complete();
+                new ReadyMadeVolumeJob { Shapes = nShapes, Frusta = nFrusta, Obbs = nObbs, Cones = nCones, Results = results }.Schedule().Complete();
 
                 // Assert
-                var totals = new long[2];
+                var totals = new long[3];
                 for (int q = 0; q < QueryCount; q++)
                 {
-                    var expected = new[] { ManagedFlat(managed, frusta[q]), ManagedFlat(managed, obbs[q]) };
-                    for (int k = 0; k < 2; k++)
+                    var expected = new[] { ManagedFlat(managed, frusta[q]), ManagedFlat(managed, obbs[q]), ManagedFlat(managed, cones[q]) };
+                    for (int k = 0; k < 3; k++)
                     {
-                        HitSum actual = results[2 * q + k];
+                        HitSum actual = results[3 * q + k];
                         Assert.That(actual.Count, Is.EqualTo(expected[k].Count), $"hit count of volume {q}, case {k}");
                         Assert.That(actual.Sum, Is.EqualTo(expected[k].Sum), $"sum of the hits of volume {q}, case {k}");
                         totals[k] += actual.Count;
                     }
                 }
-                for (int k = 0; k < 2; k++)
+                for (int k = 0; k < 3; k++)
                     Assert.That(totals[k], Is.GreaterThan(QueryCount), $"few hits in case {k}; the comparison proves little");
             }
             finally
             {
-                nShapes.Dispose(); nFrusta.Dispose(); nObbs.Dispose(); results.Dispose();
+                nShapes.Dispose(); nFrusta.Dispose(); nObbs.Dispose(); nCones.Dispose(); results.Dispose();
             }
         }
 
@@ -1165,8 +1168,8 @@ namespace BurstSmokeTest.Tests
     }
 
     /// <summary>
-    /// Queries a flat tree of shapes with a frustum and an oriented box per index. Writes two results per index, in
-    /// that order.
+    /// Queries a flat tree of shapes with a frustum, an oriented box and a cone per index. Writes three results per
+    /// index, in that order.
     /// </summary>
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct ReadyMadeVolumeJob : IJob
@@ -1174,6 +1177,7 @@ namespace BurstSmokeTest.Tests
         [ReadOnly] public NativeFlatPrimitiveBvh<Shape, ShapeOps> Shapes;
         [ReadOnly] public NativeArray<FrustumVolume> Frusta;
         [ReadOnly] public NativeArray<ObbVolume> Obbs;
+        [ReadOnly] public NativeArray<ConeVolume> Cones;
         public NativeArray<HitSum> Results;
 
         public void Execute()
@@ -1183,12 +1187,17 @@ namespace BurstSmokeTest.Tests
                 FrustumVolume frustum = Frusta[q];
                 var sum = new HitSum();
                 Shapes.Query(ref frustum, ref sum);
-                Results[2 * q] = sum;
+                Results[3 * q] = sum;
 
                 ObbVolume obb = Obbs[q];
                 sum = new HitSum();
                 Shapes.Query(ref obb, ref sum);
-                Results[2 * q + 1] = sum;
+                Results[3 * q + 1] = sum;
+
+                ConeVolume cone = Cones[q];
+                sum = new HitSum();
+                Shapes.Query(ref cone, ref sum);
+                Results[3 * q + 2] = sum;
             }
         }
     }
