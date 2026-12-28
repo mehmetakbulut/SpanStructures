@@ -83,7 +83,7 @@ namespace SpanStructures.Tests
         }
 
         /// <summary>Random volumes hit some items and miss others; otherwise the comparison proves little.</summary>
-        private static void AssertSelective(int[] counts, int items)
+        internal static void AssertSelective(int[] counts, int items)
         {
             counts.Count(c => c > 0).Should().BeGreaterThan(counts.Length / 2, "most volumes should hit something");
             counts.Max().Should().BeLessThan(items, "no random volume should hit everything");
@@ -103,10 +103,10 @@ namespace SpanStructures.Tests
         }
 
         /// <summary>Perspective frusta with the eye inside the scene and a random view direction.</summary>
-        private static FrustumVolume[] RandomFrustumVolumes(int count, int seed)
+        internal static PlaneCullingVolume[] RandomFrustumVolumes(int count, int seed)
         {
             var rng = new Random(seed);
-            var v = new FrustumVolume[count];
+            var v = new PlaneCullingVolume[count];
             for (int i = 0; i < count; i++)
             {
                 double ex = (rng.NextDouble() - 0.5) * Side, ey = (rng.NextDouble() - 0.5) * Side, ez = (rng.NextDouble() - 0.5) * Side;
@@ -119,7 +119,7 @@ namespace SpanStructures.Tests
                 double ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
                 double near = 1e3 + rng.NextDouble() * 2e4, far = near + 1e5 + rng.NextDouble() * 6e5;
                 double tanH = 0.3 + rng.NextDouble() * 0.6, tanV = 0.2 + rng.NextDouble() * 0.5;
-                v[i] = new FrustumVolume
+                v[i] = new PlaneCullingVolume
                 {
                     P0 = Plane(fx, fy, fz, ex + fx * near, ey + fy * near, ez + fz * near),
                     P1 = Plane(-fx, -fy, -fz, ex + fx * far, ey + fy * far, ez + fz * far),
@@ -133,7 +133,7 @@ namespace SpanStructures.Tests
         }
 
         /// <summary>The box as six axis-aligned planes, whose zero normal components give 0 * infinity on unbounded node boxes.</summary>
-        private static FrustumVolume AxisAlignedFrustum(in Aabb b) => new FrustumVolume
+        internal static PlaneCullingVolume AxisAlignedFrustum(in Aabb b) => new PlaneCullingVolume
         {
             P0 = new HalfSpace { NX = 1, D = -b.MinX }, P1 = new HalfSpace { NX = -1, D = b.MaxX },
             P2 = new HalfSpace { NY = 1, D = -b.MinY }, P3 = new HalfSpace { NY = -1, D = b.MaxY },
@@ -163,7 +163,7 @@ namespace SpanStructures.Tests
 
             // Act + Assert
             AssertSelective(AssertMatchesBruteForce<Sphere4, SphereOps, BoxVolume>(spheres, RandomBoxVolumes(60, 72)), spheres.Length);
-            AssertSelective(AssertMatchesBruteForce<Sphere4, SphereOps, FrustumVolume>(spheres, RandomFrustumVolumes(60, 73)), spheres.Length);
+            AssertSelective(AssertMatchesBruteForce<Sphere4, SphereOps, PlaneCullingVolume>(spheres, RandomFrustumVolumes(60, 73)), spheres.Length);
         }
 
         [Fact]
@@ -174,7 +174,7 @@ namespace SpanStructures.Tests
 
             // Act + Assert
             AssertSelective(AssertMatchesBruteForce<Aabb, AabbOps, BoxVolume>(boxes, RandomBoxVolumes(60, 75)), boxes.Length);
-            AssertSelective(AssertMatchesBruteForce<Aabb, AabbOps, FrustumVolume>(boxes, RandomFrustumVolumes(60, 76)), boxes.Length);
+            AssertSelective(AssertMatchesBruteForce<Aabb, AabbOps, PlaneCullingVolume>(boxes, RandomFrustumVolumes(60, 76)), boxes.Length);
         }
 
         [Fact]
@@ -185,7 +185,7 @@ namespace SpanStructures.Tests
 
             // Act + Assert
             AssertSelective(AssertMatchesBruteForce<Capsule, CapsuleOps, BoxVolume>(capsules, RandomBoxVolumes(60, 78)), capsules.Length);
-            AssertSelective(AssertMatchesBruteForce<Capsule, CapsuleOps, FrustumVolume>(capsules, RandomFrustumVolumes(60, 79)), capsules.Length);
+            AssertSelective(AssertMatchesBruteForce<Capsule, CapsuleOps, PlaneCullingVolume>(capsules, RandomFrustumVolumes(60, 79)), capsules.Length);
         }
 
         [Fact]
@@ -196,7 +196,7 @@ namespace SpanStructures.Tests
 
             // Act + Assert
             AssertSelective(AssertMatchesBruteForce<Triangle, TriangleOps, BoxVolume>(triangles, RandomBoxVolumes(60, 81)), triangles.Length);
-            AssertSelective(AssertMatchesBruteForce<Triangle, TriangleOps, FrustumVolume>(triangles, RandomFrustumVolumes(60, 82)), triangles.Length);
+            AssertSelective(AssertMatchesBruteForce<Triangle, TriangleOps, PlaneCullingVolume>(triangles, RandomFrustumVolumes(60, 82)), triangles.Length);
         }
 
         [Fact]
@@ -218,7 +218,7 @@ namespace SpanStructures.Tests
 
             // Act
             int[] boxCounts = AssertMatchesBruteForce<Sphere4, SphereOps, BoxVolume>(spheres, boxes);
-            int[] frustumCounts = AssertMatchesBruteForce<Sphere4, SphereOps, FrustumVolume>(spheres, frusta);
+            int[] frustumCounts = AssertMatchesBruteForce<Sphere4, SphereOps, PlaneCullingVolume>(spheres, frusta);
 
             // Assert: the volume around the scene reports every valid sphere, and every volume the unbounded one
             boxCounts.Last().Should().Be(valid.Length);
@@ -252,11 +252,11 @@ namespace SpanStructures.Tests
             int[][] counts =
             {
                 AssertMatchesBruteForce<Aabb, AabbOps, BoxVolume>(boxes, boxVolumes),
-                AssertMatchesBruteForce<Aabb, AabbOps, FrustumVolume>(boxes, frusta),
+                AssertMatchesBruteForce<Aabb, AabbOps, PlaneCullingVolume>(boxes, frusta),
                 AssertMatchesBruteForce<Capsule, CapsuleOps, BoxVolume>(capsules, boxVolumes),
-                AssertMatchesBruteForce<Capsule, CapsuleOps, FrustumVolume>(capsules, frusta),
+                AssertMatchesBruteForce<Capsule, CapsuleOps, PlaneCullingVolume>(capsules, frusta),
                 AssertMatchesBruteForce<Triangle, TriangleOps, BoxVolume>(triangles, boxVolumes),
-                AssertMatchesBruteForce<Triangle, TriangleOps, FrustumVolume>(triangles, frusta),
+                AssertMatchesBruteForce<Triangle, TriangleOps, PlaneCullingVolume>(triangles, frusta),
             };
 
             // Assert: the volume around the scene reports no invalid item, and most of the others

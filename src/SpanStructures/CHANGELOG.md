@@ -15,6 +15,7 @@
 - Burst jobs `FlatBvhRayCastAnyJob<T, TOps>`, `DynamicTreeRayCastAnyJob<T, TOps>`, `FlatSphereBvhRayCastAnyJob` and `DynamicSphereTreeRayCastAnyJob`.
 - `Query` on every tree, owner and native container: visits the primitives in a volume the caller defines with `IVolumeQuery<T>`, a node test and an exact test. It reports to an `IHitVisitor` and works inside Burst jobs.
 - `PrimitiveVolume<T, TOps>`: a ready-made volume for `Query` that is a primitive of the tree's own type, tested with the pair tests of its ops. With `Shape`, the volume can be a sphere, a box or a capsule over a mixed scene.
+- `FrustumVolume`: a ready-made volume `Query`. Use `FrustumVolume.Perspective` to build one from a camera's parameters.
 
 ## [0.1.0] - 2026-12-24
 
