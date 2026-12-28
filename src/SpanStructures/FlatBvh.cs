@@ -58,10 +58,11 @@ namespace SpanStructures
         public const double DefaultRebuildThreshold = 1.5;
         internal const int Bins = 16;
         /// <summary>
-        /// Relative widening (1 + 2^-40) of the distance bounds QuerySphere, RayCastClosest, RayCastAny and Nearest prune nodes with,
+        /// Relative widening (1 + 2^-40) of the distance bounds QuerySphere, RayCastClosest, RayCastAny, Nearest and NearestK prune nodes with,
         /// in <see cref="FlatBvh{T, TOps}"/> and <see cref="DynamicTree{T, TOps}"/>. Covers the rounding between a
         /// primitive's exact test and its box test, so no match is dropped and ties still resolve to the lowest index.
-        /// Query results depend on this value, so it stays fixed across versions.
+        /// Nearest and NearestK also widen by 2^-40 of the coordinates' magnitude, for distances that are small next
+        /// to the coordinates. Query results depend on this value, so it stays fixed across versions.
         /// </summary>
         public const double Slack = 1.0 + 1.0 / (1L << 40);
 
@@ -218,13 +219,71 @@ namespace SpanStructures
             return FlatBvh<Sphere4, SphereOps>.RayCastAny(nodes, prims, leafToInput, ray, maxT, ref ops, ref filter);
         }
 
-        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Nearest"/>.</summary>
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Nearest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, double, double, double, ref TOps, out double)"/>.</summary>
         public static int Nearest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
                                   double x, double y, double z, out double distance)
         {
             var ops = new SphereOps();
             return FlatBvh<Sphere4, SphereOps>.Nearest(nodes, prims, leafToInput, x, y, z, ref ops, out distance);
         }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Nearest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, double, double, double, double, ref TOps, out double)"/>.</summary>
+        public static int Nearest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                  double x, double y, double z, double maxDistance, out double distance)
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.Nearest(nodes, prims, leafToInput, x, y, z, maxDistance, ref ops, out distance);
+        }
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.NearestK(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, double, double, double, Span{BvhHit}, double, ref TOps)"/>.</summary>
+        public static int NearestK(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                   double x, double y, double z, Span<BvhHit> hits, double maxDistance = double.PositiveInfinity)
+        {
+            var ops = new SphereOps();
+            return FlatBvh<Sphere4, SphereOps>.NearestK(nodes, prims, leafToInput, x, y, z, hits, maxDistance, ref ops);
+        }
+
+        /// <summary>
+        /// Square of the widest box distance at which a node can still hold a primitive within signed distance
+        /// <paramref name="bound"/>: the bound widened by <see cref="Slack"/>, or 0 for a bound that is negative or NaN
+        /// (only a box that contains the point can hold such a primitive), plus <paramref name="pad"/>.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static double BoundSq(double bound, double pad)
+        {
+            double b = (bound > 0 ? bound * Slack : 0) + pad;
+            return b * b;
+        }
+
+        /// <summary>
+        /// Absolute widening for Nearest and NearestK: 2^-40 of the largest finite magnitude among the point and the
+        /// edges of <paramref name="box"/>. A primitive's distance and its box are rounded at the scale of the
+        /// coordinates, not of the distance, so <see cref="Slack"/> alone does not cover a distance that is small
+        /// next to them.
+        /// </summary>
+        internal static double Pad(in Box3 box, double x, double y, double z)
+        {
+            double m = 0;
+            Largest(x, ref m); Largest(y, ref m); Largest(z, ref m);
+            Largest(box.MinX, ref m); Largest(box.MinY, ref m); Largest(box.MinZ, ref m);
+            Largest(box.MaxX, ref m); Largest(box.MaxY, ref m); Largest(box.MaxZ, ref m);
+            return m * (Slack - 1);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void Largest(double v, ref double m)
+        {
+            if (v < 0) v = -v;
+            if (v > m && v < double.PositiveInfinity) m = v;
+        }
+
+        /// <summary>
+        /// True if every edge of the box is finite. The box then bounds the coordinates of everything below it, so
+        /// one <see cref="Pad"/> from it serves a whole traversal; otherwise each node needs its own.
+        /// </summary>
+        internal static bool IsFinite(in Box3 box) =>
+            Math.Abs(box.MinX) < double.PositiveInfinity && Math.Abs(box.MinY) < double.PositiveInfinity && Math.Abs(box.MinZ) < double.PositiveInfinity &&
+            Math.Abs(box.MaxX) < double.PositiveInfinity && Math.Abs(box.MaxY) < double.PositiveInfinity && Math.Abs(box.MaxZ) < double.PositiveInfinity;
 
         /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.ForEachOverlappingPair"/>.</summary>
         public static void ForEachOverlappingPair<TP>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
@@ -583,10 +642,20 @@ namespace SpanStructures
 
         /// <summary>
         /// Primitive with the smallest signed <see cref="IPrimitiveOps{T}.Distance"/> to the point (negative inside).
-        /// Returns the input index or -1. Node pruning is widened by <see cref="FlatBvh.Slack"/>, as in RayCastClosest.
+        /// Returns the input index or -1. Ties go to the lowest input index. <paramref name="distance"/> is +inf if
+        /// there is none. Node pruning is widened by <see cref="FlatBvh.Slack"/>, as in RayCastClosest.
         /// </summary>
         public static int Nearest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
-                                  double x, double y, double z, ref TOps ops, out double distance)
+                                  double x, double y, double z, ref TOps ops, out double distance) =>
+            Nearest(nodes, prims, leafToInput, x, y, z, double.PositiveInfinity, ref ops, out distance);
+
+        /// <summary>
+        /// Nearest primitive among those whose signed <see cref="IPrimitiveOps{T}.Distance"/> to the point is at most
+        /// <paramref name="maxDistance"/>; a distance of exactly maxDistance counts. Returns the input index or -1, with
+        /// the rules of the overload without a limit. A NaN limit finds nothing.
+        /// </summary>
+        public static int Nearest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                  double x, double y, double z, double maxDistance, ref TOps ops, out double distance)
         {
             distance = double.PositiveInfinity;
             int best = -1;
@@ -594,24 +663,27 @@ namespace SpanStructures
             Span<int> stack = stackalloc int[FlatBvh.StackSize];
             int sp = 0;
             stack[sp++] = 0;
-            double boundSq = double.PositiveInfinity;
+            // closed at maxDistance: a distance equal to the bound counts while nothing is found yet
+            double bound = maxDistance;
+            bool finite = FlatBvh.IsFinite(nodes[0].Box);
+            double pad = FlatBvh.Pad(nodes[0].Box, x, y, z);
+            double boundSq = FlatBvh.BoundSq(bound, pad);
             while (sp > 0)
             {
                 int i = stack[--sp];
                 ref readonly var n = ref nodes[i];
-                if (n.Box.DistanceSq(x, y, z) > boundSq) continue;
+                if (n.Box.DistanceSq(x, y, z) > (finite ? boundSq : FlatBvh.BoundSq(bound, FlatBvh.Pad(n.Box, x, y, z)))) continue;
                 if (n.Count > 0)
                 {
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
                     {
                         double d = ops.Distance(prims[k], x, y, z);
                         int idx = leafToInput[k];
-                        if (d < distance || (d == distance && idx < best))
+                        if (d < bound || (d == bound && d < double.PositiveInfinity && (best < 0 || idx < best)))
                         {
-                            distance = d;
+                            bound = d;
                             best = idx;
-                            double b = d > 0 ? d * FlatBvh.Slack : 0;
-                            boundSq = b * b;
+                            boundSq = FlatBvh.BoundSq(d, pad);
                         }
                     }
                     continue;
@@ -621,7 +693,77 @@ namespace SpanStructures
                 if (dl <= dr) { stack[sp++] = r; stack[sp++] = l; }
                 else { stack[sp++] = l; stack[sp++] = r; }
             }
+            if (best >= 0) distance = bound;
             return best;
+        }
+
+        /// <summary>
+        /// <see cref="NearestK(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, double, double, double, Span{BvhHit}, double, ref TOps)"/>
+        /// without a distance limit.
+        /// </summary>
+        public static int NearestK(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                   double x, double y, double z, Span<BvhHit> hits, ref TOps ops) =>
+            NearestK(nodes, prims, leafToInput, x, y, z, hits, double.PositiveInfinity, ref ops);
+
+        /// <summary>
+        /// The primitives nearest to the point by signed <see cref="IPrimitiveOps{T}.Distance"/> (negative inside), at
+        /// most <c>hits.Length</c> of them and none farther than <paramref name="maxDistance"/>; a distance of exactly
+        /// maxDistance counts. Writes them to the start of <paramref name="hits"/>, nearest first, with input index and
+        /// distance, and returns how many it wrote; the rest of the span is left as it was. Equally far primitives are
+        /// taken and ordered by input index, lowest first, so the result does not depend on the shape of the tree. A
+        /// primitive with a NaN or +inf distance is never reported, and a NaN limit finds nothing.
+        /// <para>
+        /// The span is the only working storage. A query costs O(log k) per primitive it accepts. Node pruning is
+        /// widened by <see cref="FlatBvh.Slack"/>, as in <see cref="Nearest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, double, double, double, ref TOps, out double)"/>.
+        /// </para>
+        /// </summary>
+        public static int NearestK(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                   double x, double y, double z, Span<BvhHit> hits, double maxDistance, ref TOps ops)
+        {
+            int capacity = hits.Length, count = 0;
+            if (nodes.Length == 0 || capacity == 0) return 0;
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
+            int sp = 0;
+            stack[sp++] = 0;
+            // the limit until the heap is full, then the distance of its worst hit
+            double bound = maxDistance;
+            bool finite = FlatBvh.IsFinite(nodes[0].Box);
+            double pad = FlatBvh.Pad(nodes[0].Box, x, y, z);
+            double boundSq = FlatBvh.BoundSq(bound, pad);
+            while (sp > 0)
+            {
+                int i = stack[--sp];
+                ref readonly var n = ref nodes[i];
+                if (n.Box.DistanceSq(x, y, z) > (finite ? boundSq : FlatBvh.BoundSq(bound, FlatBvh.Pad(n.Box, x, y, z)))) continue;
+                if (n.Count > 0)
+                {
+                    for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
+                    {
+                        double d = ops.Distance(prims[k], x, y, z);
+                        if (!(d <= bound) || d == double.PositiveInfinity) continue; // too far, NaN or no distance
+                        var hit = new BvhHit { Index = leafToInput[k], Distance = d };
+                        if (count < capacity)
+                        {
+                            HitHeap.Push(hits, count++, hit);
+                            if (count < capacity) continue;
+                        }
+                        else
+                        {
+                            if (d == bound && hit.Index > hits[0].Index) continue;
+                            HitHeap.ReplaceWorst(hits, count, hit);
+                        }
+                        bound = hits[0].Distance;
+                        boundSq = FlatBvh.BoundSq(bound, pad);
+                    }
+                    continue;
+                }
+                int l = i + 1, r = n.Start;
+                double dl = nodes[l].Box.DistanceSq(x, y, z), dr = nodes[r].Box.DistanceSq(x, y, z);
+                if (dl <= dr) { stack[sp++] = r; stack[sp++] = l; }
+                else { stack[sp++] = l; stack[sp++] = r; }
+            }
+            HitHeap.Sort(hits, count);
+            return count;
         }
 
         /// <summary>Every overlapping pair of primitives, each reported once (broad phase).</summary>

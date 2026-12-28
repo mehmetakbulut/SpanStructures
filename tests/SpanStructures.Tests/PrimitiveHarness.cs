@@ -50,6 +50,30 @@ namespace SpanStructures.Tests
             return r;
         }
 
+        /// <summary>The k nearest within <paramref name="maxDistance"/> as (index, distance), nearest first.</summary>
+        public static (int, double)[] NearestK(FlatPrimitiveBvh<T, TOps> bvh, double x, double y, double z, int k, double maxDistance)
+        {
+            var hits = new BvhHit[k];
+            int count = bvh.NearestK(x, y, z, hits, maxDistance);
+            return hits.Take(count).Select(h => (h.Index, h.Distance)).ToArray();
+        }
+
+        /// <summary>
+        /// Oracle of NearestK: every primitive with a distance of at most <paramref name="maxDistance"/> that is not +inf,
+        /// sorted by distance and then id, cut to <paramref name="k"/>.
+        /// </summary>
+        public static (int, double)[] BruteForceNearestK(T[] s, double x, double y, double z, int k, double maxDistance, IList<int> ids = null)
+        {
+            var ops = new TOps();
+            var all = new List<(double d, int id)>();
+            for (int i = 0; i < s.Length; i++)
+            {
+                double d = ops.Distance(s[i], x, y, z);
+                if (d <= maxDistance && d < double.PositiveInfinity) all.Add((d, ids == null ? i : ids[i]));
+            }
+            return all.OrderBy(h => h).Take(k).Select(h => (h.id, h.d)).ToArray();
+        }
+
         /// <summary>Dynamic tree queries; the tree's user data must be the index into the oracle's primitive array.</summary>
         public static QueryResults Run(DynamicPrimitiveTree<T, TOps> tree, TestQuery[] queries)
         {
@@ -213,6 +237,7 @@ namespace SpanStructures.Tests
                 FlatBvh.Degradation(span);
                 var c = new CountVisitor();
                 var f = new RejectOdd();
+                Span<BvhHit> hits = stackalloc BvhHit[8];
                 for (int i = 0; i < 100 && i < n; i++)
                 {
                     ops.Centroid(s[i], out double x, out double y, out double z);
@@ -225,6 +250,8 @@ namespace SpanStructures.Tests
                     FlatBvh<T, TOps>.RayCastAny(span, prims, l2i, ray, double.PositiveInfinity, ref ops);
                     FlatBvh<T, TOps>.RayCastClosest(span, prims, l2i, ray, double.PositiveInfinity, ref ops, ref f, out _);
                     FlatBvh<T, TOps>.Nearest(span, prims, l2i, x, y, z, ref ops, out _);
+                    FlatBvh<T, TOps>.Nearest(span, prims, l2i, x, y, z, 5e4, ref ops, out _);
+                    FlatBvh<T, TOps>.NearestK(span, prims, l2i, x, y, z, hits, 5e5, ref ops);
                 }
                 FlatBvh<T, TOps>.ForEachOverlappingPair(span, prims, l2i, ref ops, ref c);
                 DynamicTree.Initialize(ref state, dnodes, 1000);

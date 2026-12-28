@@ -273,6 +273,7 @@ namespace SpanStructures.Tests
                 FlatBvh.Refit(span, prims);
                 FlatBvh.Degradation(span);
                 var c = new CountVisitor();
+                Span<BvhHit> hits = stackalloc BvhHit[8];
                 for (int i = 0; i < 100; i++)
                 {
                     FlatBvh.QuerySphere(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, 5e4, ref c);
@@ -281,6 +282,8 @@ namespace SpanStructures.Tests
                     FlatBvh.Query(span, prims, l2i, ref volume, ref c);
                     FlatBvh.RayCastClosest(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, 1, 0, 0, double.PositiveInfinity, out _);
                     FlatBvh.Nearest(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, out _);
+                    FlatBvh.Nearest(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, 5e4, out _);
+                    FlatBvh.NearestK(span, prims, l2i, s[i].X, s[i].Y, s[i].Z, hits, 5e5);
                 }
                 FlatBvh.ForEachOverlappingPair(span, prims, l2i, ref c);
                 DynamicTree.Initialize(ref state, dnodes, 1000);

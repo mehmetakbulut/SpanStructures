@@ -2,7 +2,7 @@
 
 Allocation-free bounding volume hierarchies over spheres and other primitives, in double precision, for .NET and Unity.
 
-- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, volume, closest-ray, any-hit ray, nearest-neighbor and pair queries.
+- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, volume, closest-ray, any-hit ray, nearest, k-nearest and pair queries.
 - Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates. Sphere, point, volume and ray queries.
 
 Each tree comes as static methods over spans you allocate, and as an owner class that holds its arrays for you. Both exist for any primitive and as a shorthand for spheres:
@@ -124,10 +124,10 @@ The types are in the `SpanStructures` namespace.
 - `NativeDynamicPrimitiveTree<T, TOps>`: a `DynamicTree<T, TOps>` stored in `NativeList`s that grows on demand, with proxy edits, a `Reinserts` count and queries. The Unity counterpart of `DynamicPrimitiveTree<T, TOps>`.
 - `NativeFlatSphereBvh` and `NativeDynamicSphereTree`: the same over `Sphere4`, like `FlatSphereBvh` and `DynamicSphereTree`.
 - Both trees keep their `TOps` value and pass it to every call, so ops with context work: a vertex buffer in a `NativeArray` field is checked by the job system like the trees' own lists. Ray queries take a `RayQuery` or origin and direction; `BvhRay.ToRayQuery()` converts.
-- Jobs over `NativeFlatPrimitiveBvh<T, TOps>`: `FlatBvhBuildJob<T, TOps>`, `FlatBvhUpdateJob<T, TOps>` and `FlatBvhPairsJob<T, TOps>`, and the parallel queries `FlatBvhQuerySpheresJob<T, TOps>`, `FlatBvhQueryPointsJob<T, TOps>`, `FlatBvhRayCastJob<T, TOps>`, `FlatBvhRayCastAnyJob<T, TOps>` and `FlatBvhNearestJob<T, TOps>`.
+- Jobs over `NativeFlatPrimitiveBvh<T, TOps>`: `FlatBvhBuildJob<T, TOps>`, `FlatBvhUpdateJob<T, TOps>` and `FlatBvhPairsJob<T, TOps>`, and the parallel queries `FlatBvhQuerySpheresJob<T, TOps>`, `FlatBvhQueryPointsJob<T, TOps>`, `FlatBvhRayCastJob<T, TOps>`, `FlatBvhRayCastAnyJob<T, TOps>`, `FlatBvhNearestJob<T, TOps>` and `FlatBvhNearestKJob<T, TOps>`.
 - Jobs over `NativeDynamicPrimitiveTree<T, TOps>`: `DynamicTreeCreateJob<T, TOps>`, `DynamicTreeMoveJob<T, TOps>` and `DynamicTreeDestroyJob<T, TOps>`, and the parallel queries `DynamicTreeQuerySpheresJob<T, TOps>`, `DynamicTreeQueryPointsJob<T, TOps>`, `DynamicTreeRayCastJob<T, TOps>` and `DynamicTreeRayCastAnyJob<T, TOps>`.
-- The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhRayCastAnyJob`, `FlatSphereBvhNearestJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob`, `DynamicSphereTreeRayCastJob` and `DynamicSphereTreeRayCastAnyJob`.
-- Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Closest-ray and nearest queries write one `BvhHit` per query, any-hit rays one `bool`. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
+- The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhRayCastAnyJob`, `FlatSphereBvhNearestJob`, `FlatSphereBvhNearestKJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob`, `DynamicSphereTreeRayCastJob` and `DynamicSphereTreeRayCastAnyJob`.
+- Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Closest-ray and nearest queries write one `BvhHit` per query, k-nearest queries K of them, any-hit rays one `bool`. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
 
 The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`, `IRayFilter` or `IVolumeQuery<T>`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
 
@@ -212,7 +212,7 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 - Each predicate follows from the signed distance `Distance` (negative inside): sphere overlap is `Distance < r`, point containment is `Distance < 0`, and a pair overlaps when one penetrates the other.
 - Touching is not an overlap, but it is a ray hit: a tangent ray hits, a ray that starts on or inside a shape hits at 0, and a hit at exactly `maxT` counts.
 - NaN or invalid primitives never match. Pair tests are symmetric.
-- `QuerySphere`, `RayCastClosest`, `RayCastAny` and `Nearest` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. Primitives are compared exactly.
+- `QuerySphere`, `RayCastClosest`, `RayCastAny`, `Nearest` and `NearestK` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. `Nearest` and `NearestK` also widen it by 2^-40 of the magnitude of the coordinates, because a distance that is small next to the coordinates rounds at their scale. Primitives are compared exactly.
 
 ### Mixed scenes
 
@@ -299,7 +299,7 @@ bvh.Query(ref volume, ref count);                                            // 
 | Any-hit ray: node test | both | all | SIMD | SIMD | Partial | Scalar |
 | Sphere query: node test | both | all | SIMD | SIMD | Partial | Partial |
 | Point query: node test | both | all | SIMD | SIMD | Partial | Partial |
-| Nearest: node test | flat | all | SIMD | SIMD | SIMD | SIMD |
+| Nearest and k-nearest: node test | flat | all | SIMD | SIMD | SIMD | SIMD |
 | Pairs: node test | flat | `Aabb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
 | Pairs: node test | flat | `Sphere4` | SIMD | SIMD | Partial | Partial |
 | Exact tests on primitives, in every query | both | all | Scalar | Scalar | Scalar | Scalar |
@@ -313,7 +313,7 @@ bvh.Query(ref volume, ref count);                                            // 
 
 ## Benchmarks
 
-`tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray, any-hit ray and nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items.
+`tests/SpanStructures.Benchmarks` measures flat build, set and refit, dynamic proxy moves, sphere, point, closest-ray, any-hit ray, nearest and k-nearest queries, and overlapping pairs, for each primitive at 1,000, 10,000 and 100,000 items.
 
 ```bash
 dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*'

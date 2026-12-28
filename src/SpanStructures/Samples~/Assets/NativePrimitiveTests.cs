@@ -19,6 +19,7 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeMoveJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
@@ -34,6 +35,7 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeMoveJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
@@ -48,6 +50,7 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeMoveJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
@@ -62,6 +65,7 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeMoveJob<Shape, ProbedOps<Shape, ShapeOps>>))]
@@ -76,6 +80,7 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 
 namespace BurstSmokeTest.Tests
@@ -89,7 +94,7 @@ namespace BurstSmokeTest.Tests
     /// </summary>
     public class NativePrimitiveTests
     {
-        private const int N = 1500, QueryCount = 400, Seed = 20261206;
+        private const int N = 1500, QueryCount = 400, Seed = 20261206, KNearest = 32;
         private const double Extent = 1e5;
         private bool _wasSynchronous;
 
@@ -412,18 +417,21 @@ namespace BurstSmokeTest.Tests
             var nInput = new NativeArray<T>(input, Allocator.TempJob);
             var results = new QueryOutputs(queries);
             var nearest = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+            var nNearestQueries = new NativeArray<Sphere4>(NativeBvhTests.NearestKQueries(queries.Spheres), Allocator.TempJob);
+            var nearestK = new NativeArray<BvhHit>(QueryCount * KNearest, Allocator.TempJob);
             var nPairs = new NativeList<int2>(1024, Allocator.TempJob);
             try
             {
-                // Act: one build that grows the lists, then six query jobs that read the tree at the same time
+                // Act: one build that grows the lists, then seven query jobs that read the tree at the same time
                 JobHandle build = new FlatBvhBuildJob<T, ProbedOps<T, TOps>> { Tree = tree, Input = nInput }.Schedule();
-                var handles = new NativeArray<JobHandle>(6, Allocator.Temp);
+                var handles = new NativeArray<JobHandle>(7, Allocator.Temp);
                 handles[0] = new FlatBvhQuerySpheresJob<T, ProbedOps<T, TOps>> { Tree = tree, Queries = results.Spheres, Hits = results.SphereHits.AsWriter() }.Schedule(QueryCount, 16, build);
                 handles[1] = new FlatBvhQueryPointsJob<T, ProbedOps<T, TOps>> { Tree = tree, Points = results.Points, Hits = results.PointHits.AsWriter() }.Schedule(QueryCount, 16, build);
                 handles[2] = new FlatBvhRayCastJob<T, ProbedOps<T, TOps>> { Tree = tree, Rays = results.Rays, Results = results.RayHits }.Schedule(QueryCount, 16, build);
                 handles[3] = new FlatBvhNearestJob<T, ProbedOps<T, TOps>> { Tree = tree, Points = results.Points, Results = nearest }.Schedule(QueryCount, 16, build);
                 handles[4] = new FlatBvhPairsJob<T, ProbedOps<T, TOps>> { Tree = tree, Pairs = nPairs }.Schedule(build);
                 handles[5] = new FlatBvhRayCastAnyJob<T, ProbedOps<T, TOps>> { Tree = tree, Rays = results.Rays, Results = results.RayAnyHits }.Schedule(QueryCount, 16, build);
+                handles[6] = new FlatBvhNearestKJob<T, ProbedOps<T, TOps>> { Tree = tree, Queries = nNearestQueries, K = KNearest, Results = nearestK }.Schedule(QueryCount, 16, build);
                 JobHandle.CombineDependencies(handles).Complete();
                 handles.Dispose();
                 AssertNoManagedCalls();
@@ -433,7 +441,8 @@ namespace BurstSmokeTest.Tests
                 Assert.That(tree.SahCost.Equals(FlatBvh.SahCost(managed.Nodes)), "SAH cost");
 
                 // Assert: every query gives the same answer
-                long sphereTotal = 0, pointTotal = 0, rayTotal = 0;
+                long sphereTotal = 0, pointTotal = 0, rayTotal = 0, nearestKTotal = 0;
+                var expectedK = new BvhHit[KNearest];
                 NativeStream.Reader sphereReader = results.SphereHits.AsReader(), pointReader = results.PointHits.AsReader();
                 for (int q = 0; q < QueryCount; q++)
                 {
@@ -461,7 +470,12 @@ namespace BurstSmokeTest.Tests
                     hit = managed.Nearest(p.x, p.y, p.z, out double d);
                     Assert.That(nearest[q].Index, Is.EqualTo(hit), $"nearest {q}");
                     Assert.That(nearest[q].Distance.Equals(d), $"nearest {q} distance {nearest[q].Distance} != {d}");
+
+                    Sphere4 kq = nNearestQueries[q];
+                    int found = managed.NearestK(kq.X, kq.Y, kq.Z, expectedK, kq.R);
+                    nearestKTotal += NativeBvhTests.AssertSameNearestK(nearestK, q, KNearest, expectedK, found);
                 }
+                Assert.That(nearestKTotal, Is.GreaterThan(QueryCount), "k-nearest queries found too few finite distances; the comparison proves nothing");
                 var expectedPairs = new PairSetVisitor { Pairs = new HashSet<(int, int)>() };
                 managed.ForEachOverlappingPair(ref expectedPairs);
                 var actualPairs = new HashSet<(int, int)>();
@@ -477,6 +491,7 @@ namespace BurstSmokeTest.Tests
             finally
             {
                 tree.Dispose(); nInput.Dispose(); results.Dispose(); nearest.Dispose(); nPairs.Dispose();
+                nNearestQueries.Dispose(); nearestK.Dispose();
             }
         }
 

@@ -1,5 +1,6 @@
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 
@@ -148,6 +149,36 @@ namespace SpanStructures
             double3 p = Points[index];
             int hit = Tree.Nearest(p.x, p.y, p.z, out double distance);
             Results[index] = new BvhHit { Index = hit, Distance = distance };
+        }
+    }
+
+    /// <summary>
+    /// K-nearest queries in parallel: for each query, the <see cref="K"/> spheres nearest to its point, nearest first,
+    /// none farther than its limit.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct FlatSphereBvhNearestKJob : IJobParallelFor
+    {
+        /// <summary>The tree to query.</summary>
+        [ReadOnly] public NativeFlatSphereBvh Tree;
+        /// <summary>One per job index: X, Y, Z is the point and R the largest distance, double.PositiveInfinity for no limit.</summary>
+        [ReadOnly] public NativeArray<Sphere4> Queries;
+        /// <summary>Number of spheres to find per query.</summary>
+        public int K;
+        /// <summary>
+        /// Needs Queries.Length * K elements. Query q writes elements q * K to q * K + K - 1; where it finds fewer than K,
+        /// the rest have <see cref="BvhHit.Index"/> -1 and an infinite distance.
+        /// </summary>
+        [NativeDisableParallelForRestriction] public NativeArray<BvhHit> Results;
+
+        /// <summary>Runs query <paramref name="index"/>.</summary>
+        public void Execute(int index)
+        {
+            if (K <= 0) return;
+            Sphere4 q = Queries[index];
+            System.Span<BvhHit> hits = Results.AsSpan().Slice(index * K, K);
+            int count = Tree.NearestK(q.X, q.Y, q.Z, hits, q.R);
+            for (int i = count; i < K; i++) hits[i] = new BvhHit { Index = -1, Distance = double.PositiveInfinity };
         }
     }
 
