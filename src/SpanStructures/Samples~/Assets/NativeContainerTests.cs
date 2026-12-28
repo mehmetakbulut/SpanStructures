@@ -14,7 +14,7 @@ namespace BurstSmokeTest.Tests
     /// Covers what <see cref="NativeBvhTests"/> and <see cref="NativePrimitiveTests"/> leave out: the native trees' own
     /// methods called from Burst jobs, empty and one-element trees, input that grows, generic jobs that no
     /// RegisterGenericJobType names, a dynamic tree whose ops hold a vertex buffer, custom visitors, caller-defined
-    /// volumes, PrimitiveVolume, the job safety checks on the trees and on the ops' containers, argument checks, Dispose(JobHandle) and
+    /// volumes, PrimitiveVolume, the ready-made volumes, the job safety checks on the trees and on the ops' containers, argument checks, Dispose(JobHandle) and
     /// Reserve. Trees whose ops are <see cref="ProbedOps{T, TOps}"/> also prove that their jobs ran as Burst code.
     /// </summary>
     public class NativeContainerTests
@@ -413,7 +413,7 @@ namespace BurstSmokeTest.Tests
             }
             spheres[7].X = double.NaN;
             var boxVolumes = new BoxVolume[QueryCount];
-            var frusta = new FrustumVolume[QueryCount];
+            var frusta = new PlaneCullingVolume[QueryCount];
             for (int q = 0; q < QueryCount; q++)
             {
                 double3 c = RandomPoint(rng, Extent);
@@ -433,7 +433,7 @@ namespace BurstSmokeTest.Tests
             var flatBoxes = new NativeFlatPrimitiveBvh<Aabb, AabbOps>(boxes.Length, Allocator.TempJob);
             var dynamicBoxes = new NativeDynamicPrimitiveTree<Aabb, AabbOps>(4, Allocator.TempJob, marginAbsolute: 50);
             var nBoxVolumes = new NativeArray<BoxVolume>(boxVolumes, Allocator.TempJob);
-            var nFrusta = new NativeArray<FrustumVolume>(frusta, Allocator.TempJob);
+            var nFrusta = new NativeArray<PlaneCullingVolume>(frusta, Allocator.TempJob);
             var results = new NativeArray<HitSum>(8 * QueryCount, Allocator.TempJob);
             var firstHitCalls = new NativeArray<int>(QueryCount, Allocator.TempJob);
             try
@@ -559,6 +559,56 @@ namespace BurstSmokeTest.Tests
             finally
             {
                 flat.Dispose(); dynamic.Dispose(); nShapes.Dispose(); nQueries.Dispose(); results.Dispose();
+            }
+        }
+
+        [Test]
+        public void ReadyMadeVolumeJob_MatchesManagedQueries()
+        {
+            // Arrange: a flat tree of spheres, boxes and capsules as shapes
+            var rng = new Random(Seed + 8);
+            Aabb[] boxes = RandomAabbs(rng, 1500);
+            Capsule[] capsules = RandomCapsules(rng, 1500);
+            var shapes = new Shape[boxes.Length];
+            for (int i = 0; i < shapes.Length; i++)
+            {
+                if (i % 3 == 0) shapes[i] = boxes[i];
+                else if (i % 3 == 1) shapes[i] = capsules[i];
+                else shapes[i] = new Sphere4(capsules[i].AX, capsules[i].AY, capsules[i].AZ, capsules[i].R);
+            }
+            var frusta = new FrustumVolume[QueryCount];
+            for (int q = 0; q < QueryCount; q++)
+            {
+                double3 c = RandomPoint(rng, Extent), d = RandomPoint(rng, 1), u = RandomPoint(rng, 1);
+                frusta[q] = FrustumVolume.Perspective(c.x, c.y, c.z, d.x, d.y, d.z, u.x, u.y, u.z, 1.0, 1.5, 100, 80_000);
+            }
+            var managed = new FlatPrimitiveBvh<Shape, ShapeOps>();
+            managed.Build(shapes);
+
+            var nShapes = new NativeFlatPrimitiveBvh<Shape, ShapeOps>(shapes.Length, Allocator.TempJob);
+            var nFrusta = new NativeArray<FrustumVolume>(frusta, Allocator.TempJob);
+            var results = new NativeArray<HitSum>(QueryCount, Allocator.TempJob);
+            try
+            {
+                nShapes.Build(shapes);
+
+                // Act
+                new ReadyMadeVolumeJob { Shapes = nShapes, Frusta = nFrusta, Results = results }.Schedule().Complete();
+
+                // Assert
+                long total = 0;
+                for (int q = 0; q < QueryCount; q++)
+                {
+                    HitSum expected = ManagedFlat(managed, frusta[q]);
+                    Assert.That(results[q].Count, Is.EqualTo(expected.Count), $"hit count of volume {q}");
+                    Assert.That(results[q].Sum, Is.EqualTo(expected.Sum), $"sum of the hits of volume {q}");
+                    total += results[q].Count;
+                }
+                Assert.That(total, Is.GreaterThan(QueryCount), "few hits; the comparison proves little");
+            }
+            finally
+            {
+                nShapes.Dispose(); nFrusta.Dispose(); results.Dispose();
             }
         }
 
@@ -762,7 +812,7 @@ namespace BurstSmokeTest.Tests
         }
 
         /// <summary>A perspective frustum with the eye inside the scene and a random view direction.</summary>
-        private static FrustumVolume RandomFrustum(Random rng)
+        private static PlaneCullingVolume RandomFrustum(Random rng)
         {
             double3 eye = RandomPoint(rng, Extent);
             double3 forward = math.normalize(RandomPoint(rng, 1));
@@ -770,7 +820,7 @@ namespace BurstSmokeTest.Tests
             double3 up = math.cross(right, forward);
             double near = 100 + rng.NextDouble() * 2_000, far = near + 5e4 + rng.NextDouble() * 1e5;
             double tanH = 0.3 + rng.NextDouble() * 0.6, tanV = 0.2 + rng.NextDouble() * 0.5;
-            return new FrustumVolume
+            return new PlaneCullingVolume
             {
                 P0 = Plane(forward, eye + forward * near), P1 = Plane(-forward, eye + forward * far),
                 P2 = Plane(forward * tanH + right, eye), P3 = Plane(forward * tanH - right, eye),
@@ -1020,7 +1070,7 @@ namespace BurstSmokeTest.Tests
         [ReadOnly] public NativeFlatPrimitiveBvh<Aabb, AabbOps> FlatBoxes;
         [ReadOnly] public NativeDynamicPrimitiveTree<Aabb, AabbOps> DynamicBoxes;
         [ReadOnly] public NativeArray<BoxVolume> Boxes;
-        [ReadOnly] public NativeArray<FrustumVolume> Frusta;
+        [ReadOnly] public NativeArray<PlaneCullingVolume> Frusta;
         public NativeArray<HitSum> Results;
         public NativeArray<int> FirstHitCalls;
 
@@ -1029,7 +1079,7 @@ namespace BurstSmokeTest.Tests
             for (int q = 0; q < Boxes.Length; q++)
             {
                 BoxVolume box = Boxes[q];
-                FrustumVolume frustum = Frusta[q];
+                PlaneCullingVolume frustum = Frusta[q];
                 var sum = new HitSum();
                 FlatSpheres.Query(ref box, ref sum);
                 Results[8 * q] = sum;
@@ -1106,6 +1156,28 @@ namespace BurstSmokeTest.Tests
         }
     }
 
+    /// <summary>
+    /// Queries a flat tree of shapes with a frustum per index and writes the result at that index.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct ReadyMadeVolumeJob : IJob
+    {
+        [ReadOnly] public NativeFlatPrimitiveBvh<Shape, ShapeOps> Shapes;
+        [ReadOnly] public NativeArray<FrustumVolume> Frusta;
+        public NativeArray<HitSum> Results;
+
+        public void Execute()
+        {
+            for (int q = 0; q < Frusta.Length; q++)
+            {
+                FrustumVolume frustum = Frusta[q];
+                var sum = new HitSum();
+                Shapes.Query(ref frustum, ref sum);
+                Results[q] = sum;
+            }
+        }
+    }
+
     /// <summary>The number of hits and the sum of their indices: equal for equal sets of hits, whatever their order.</summary>
     public struct HitSum : IHitVisitor
     {
@@ -1143,7 +1215,7 @@ namespace BurstSmokeTest.Tests
     /// normal . p + d > 0. An item is reported unless it lies outside one of the planes. Follows the rules of
     /// <see cref="IVolumeQuery{T}"/>, and reports calls that run as managed code to <see cref="ManagedCallCounter"/>.
     /// </summary>
-    public struct FrustumVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>
+    public struct PlaneCullingVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>
     {
         public double4 P0, P1, P2, P3, P4, P5;
 

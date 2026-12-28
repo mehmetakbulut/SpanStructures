@@ -26,23 +26,12 @@ namespace SpanStructures.Tests
         public bool Overlaps(in Triangle t) => t.Overlaps(Box);
     }
 
-    /// <summary>The side of a plane where N . p + D > 0. N has length 1.</summary>
-    internal struct HalfSpace
-    {
-        public double NX, NY, NZ, D;
-
-        /// <summary>Signed distance of the point from the plane, positive inside.</summary>
-        public readonly double At(double x, double y, double z) => NX * x + NY * y + NZ * z + D;
-
-        /// <summary><see cref="At"/> of the corner of the box that lies deepest inside.</summary>
-        public readonly double Deepest(in Box3 b) => At(NX >= 0 ? b.MaxX : b.MinX, NY >= 0 ? b.MaxY : b.MinY, NZ >= 0 ? b.MaxZ : b.MinZ);
-    }
-
     /// <summary>
-    /// The space inside six planes, with the usual culling tests: an item is reported unless it lies outside one
-    /// of the planes. Follows the rules of <see cref="IVolumeQuery{T}"/>.
+    /// A caller-defined volume of six planes with the usual culling tests, written apart from the library's
+    /// <see cref="FrustumVolume"/>: an item is reported unless it lies outside one of the planes. Follows the rules
+    /// of <see cref="IVolumeQuery{T}"/>.
     /// </summary>
-    internal struct FrustumVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>
+    internal struct PlaneCullingVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>
     {
         public HalfSpace P0, P1, P2, P3, P4, P5;
 
@@ -75,15 +64,15 @@ namespace SpanStructures.Tests
         public bool Overlaps(in Triangle t) =>
             t.IsValid && Within(P0, t) && Within(P1, t) && Within(P2, t) && Within(P3, t) && Within(P4, t) && Within(P5, t);
 
-        private static bool Within(in HalfSpace p, in Sphere4 s) => p.At(s.X, s.Y, s.Z) > -s.R;
+        private static bool Within(in HalfSpace p, in Sphere4 s) => p.Distance(s.X, s.Y, s.Z) > -s.R;
 
         private static bool Within(in HalfSpace p, in Capsule c)
         {
-            double a = p.At(c.AX, c.AY, c.AZ), b = p.At(c.BX, c.BY, c.BZ);
+            double a = p.Distance(c.AX, c.AY, c.AZ), b = p.Distance(c.BX, c.BY, c.BZ);
             return (a > b ? a : b) > -c.R;
         }
 
         private static bool Within(in HalfSpace p, in Triangle t) =>
-            p.At(t.AX, t.AY, t.AZ) > 0 || p.At(t.BX, t.BY, t.BZ) > 0 || p.At(t.CX, t.CY, t.CZ) > 0;
+            p.Distance(t.AX, t.AY, t.AZ) > 0 || p.Distance(t.BX, t.BY, t.BZ) > 0 || p.Distance(t.CX, t.CY, t.CZ) > 0;
     }
 }

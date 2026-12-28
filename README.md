@@ -246,7 +246,7 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 
 ## Volume queries
 
-`Query` finds the primitives in a volume you define, such as a box, a frustum or a cylinder. The volume is a struct that implements `IVolumeQuery<T>` for the primitive type `T` of the tree:
+`Query` finds the primitives in a volume such as a frustum or cylinder. The volume is a struct that implements `IVolumeQuery<T>` for the primitive type `T` of the tree:
 
 - `MayOverlap(in Box3 nodeBox)` is the node test. False skips everything in that box.
 - `Overlaps(in T item)` is the exact test of one primitive.
@@ -261,9 +261,22 @@ The trees trust the two tests. If a volume breaks one of these rules, a query ca
 - `Overlaps` is false for a primitive that is invalid or has a NaN field. A test that only rejects, such as `if (d < -r) return false;`, accepts NaN.
 - `MayOverlap` does not return false because of a NaN. A node box can be unbounded, and 0 * infinity is NaN.
 
-### Primitive as the volume
+### Built-in volumes
 
-`PrimitiveVolume<T, TOps>` is a ready-made volume of primitive types. Using `Shape`, it can work on any primitive:
+- `FrustumVolume`: A truncated pyramid
+- `PrimitiveVolume<T, TOps>`: A primitive of the tree's own type
+
+```csharp
+// A camera at the origin that looks along +X with +Z up: 60 degrees high, 16:9, from 0.1 to 100.
+var frustum = FrustumVolume.Perspective(0, 0, 0, 1, 0, 0, 0, 0, 1, fovY: Math.PI / 3, aspect: 16.0 / 9, near: 0.1, far: 100);
+// Or from six planes, for example those of Unity's GeometryUtility.CalculateFrustumPlanes.
+frustum = new FrustumVolume(left, right, bottom, top, near, far);    // HalfSpace: N . p + D > 0 inside
+
+var count = new CountVisitor();
+bvh.Query(ref frustum, ref count);
+```
+
+`PrimitiveVolume<T, TOps>` follows the rules of the primitive type. Using `Shape`, it can work on any primitive:
 
 ```csharp
 var volume = new PrimitiveVolume<Shape, ShapeOps>(new Aabb(4, -2, -2, 8, 2, 2));
