@@ -295,9 +295,7 @@ namespace SpanStructures
                 double ex = b.MaxX - b.MinX, ey = b.MaxY - b.MinY, ez = b.MaxZ - b.MinZ;
                 m += marginRelative * 0.5 * (ex > ey ? (ex > ez ? ex : ez) : (ey > ez ? ey : ez));
             }
-            b.MinX -= m; b.MinY -= m; b.MinZ -= m;
-            b.MaxX += m; b.MaxY += m; b.MaxZ += m;
-            return b;
+            return Box3.Fatten(b, m);
         }
 
         /// <inheritdoc/>

@@ -41,6 +41,25 @@ namespace SpanStructures
             double.IsNaN(b.MaxX) || double.IsNaN(b.MaxY) || double.IsNaN(b.MaxZ) ? Empty : b;
 
         /// <summary>
+        /// <paramref name="b"/> grown by <paramref name="margin"/> on every side. A bound that the margin would turn
+        /// into NaN stays as it is: +inf - inf for a bound at infinity and an infinite margin, or any bound for a NaN
+        /// margin, which a relative margin gives a box whose extent is inf - inf.
+        /// </summary>
+        internal static Box3 Fatten(in Box3 b, double margin)
+        {
+            Box3 f;
+            f.MinX = b.MinX - margin; f.MinY = b.MinY - margin; f.MinZ = b.MinZ - margin;
+            f.MaxX = b.MaxX + margin; f.MaxY = b.MaxY + margin; f.MaxZ = b.MaxZ + margin;
+            if (double.IsNaN(f.MinX)) f.MinX = b.MinX;
+            if (double.IsNaN(f.MinY)) f.MinY = b.MinY;
+            if (double.IsNaN(f.MinZ)) f.MinZ = b.MinZ;
+            if (double.IsNaN(f.MaxX)) f.MaxX = b.MaxX;
+            if (double.IsNaN(f.MaxY)) f.MaxY = b.MaxY;
+            if (double.IsNaN(f.MaxZ)) f.MaxZ = b.MaxZ;
+            return f;
+        }
+
+        /// <summary>
         /// Smallest box containing both. Not symmetric for NaN: a NaN bound of <paramref name="b"/> is kept, one of
         /// <paramref name="a"/> is ignored.
         /// </summary>
