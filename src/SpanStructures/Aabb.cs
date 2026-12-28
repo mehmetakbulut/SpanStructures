@@ -153,7 +153,10 @@ namespace SpanStructures
         public double Center(in Aabb p, int axis) =>
             axis == 0 ? 0.5 * p.MinX + 0.5 * p.MaxX : axis == 1 ? 0.5 * p.MinY + 0.5 * p.MaxY : 0.5 * p.MinZ + 0.5 * p.MaxZ;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// The box grown by marginAbsolute plus marginRelative times half its longest extent. A bound at infinity
+        /// that the margin would turn into NaN is not grown, so the result has no NaN and contains <see cref="Bounds"/>.
+        /// </summary>
         public Box3 FatBounds(in Aabb p, double marginAbsolute, double marginRelative)
         {
             if (!p.IsValid) return Box3.Empty;
@@ -163,10 +166,7 @@ namespace SpanStructures
                 double ex = p.MaxX - p.MinX, ey = p.MaxY - p.MinY, ez = p.MaxZ - p.MinZ;
                 m += marginRelative * 0.5 * (ex > ey ? (ex > ez ? ex : ez) : (ey > ez ? ey : ez));
             }
-            Box3 b;
-            b.MinX = p.MinX - m; b.MinY = p.MinY - m; b.MinZ = p.MinZ - m;
-            b.MaxX = p.MaxX + m; b.MaxY = p.MaxY + m; b.MaxZ = p.MaxZ + m;
-            return b;
+            return Box3.Fatten(p.ToBox3(), m);
         }
 
         /// <inheritdoc/>

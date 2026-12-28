@@ -287,6 +287,49 @@ namespace SpanStructures.Tests
             rebuilt.Should().BeFalse();
         }
 
+        [Theory]
+        [InlineData(0, 0.1)]
+        [InlineData(1, 0.25)]
+        [InlineData(double.PositiveInfinity, 0)]
+        public void DynamicTree_BoxesWithBoundsAtInfinity_DoNotHideOtherProxies(double marginAbsolute, double marginRelative)
+        {
+            // Arrange: valid boxes whose margin is infinite or inf - inf, so that a bound at infinity minus the margin is NaN
+            const double inf = double.PositiveInfinity;
+            var boxes = RandomBoxes(300, 33);
+            boxes[5] = new Aabb(inf, 0, 0, inf, inf, 1);
+            boxes[15] = new Aabb(-inf, -inf, 0, -inf, 5, 1);
+            boxes[25] = new Aabb(0, inf, -inf, 1, inf, inf);
+            boxes[35] = new Aabb(-inf, -inf, -inf, inf, inf, inf);
+            boxes[45] = new Aabb(0, 0, 0, inf, 1, 1);
+            var queries = Queries(boxes, 100, 34);
+            var ops = new AabbOps();
+            var tree = new DynamicPrimitiveTree<Aabb, AabbOps>(4, marginAbsolute, marginRelative);
+            var fat = new List<Box3>();
+
+            // Act
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                tree.CreateProxy(boxes[i], i);
+                fat.Add(ops.FatBounds(boxes[i], marginAbsolute, marginRelative));
+            }
+            int leaves = tree.Validate();
+            var dynamic = PrimitiveHarness<Aabb, AabbOps>.Run(tree, queries);
+
+            // Assert
+            var expected = PrimitiveHarness<Aabb, AabbOps>.BruteForce(boxes, queries);
+            leaves.Should().Be(boxes.Length, "a NaN in a node box fails the validation");
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                Box3 f = fat[i];
+                new[] { f.MinX, f.MinY, f.MinZ, f.MaxX, f.MaxY, f.MaxZ }.Should().NotContain(double.NaN, "box {0}", i);
+                f.Contains(ops.Bounds(boxes[i])).Should().BeTrue("box {0}", i);
+            }
+            dynamic.SphereHits.Should().BeEquivalentTo(expected.SphereHits, o => o.WithStrictOrdering());
+            dynamic.PointHits.Should().BeEquivalentTo(expected.PointHits, o => o.WithStrictOrdering());
+            dynamic.ClosestRay.Should().Equal(expected.ClosestRay);
+            expected.SphereHits.Sum(h => h.Length).Should().BeGreaterThan(100);
+        }
+
         [Fact]
         public void Aabb_IsUnmanagedAndDoesNotAllocate()
         {

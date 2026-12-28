@@ -385,5 +385,24 @@ namespace SpanStructures.Tests
         private static Q[] Mul(Q[] u, Q s) => new[] { u[0] * s, u[1] * s, u[2] * s };
         private static Q Dot(Q[] u, Q[] v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
         private static double Dist(Q[] p, Q[] q) { var d = Sub(p, q); return Dot(d, d).ToDouble(); }
+
+        [Fact]
+        public void DynamicTree_TriangleAtInfinity_DoesNotPutNaNInTheTree()
+        {
+            // Arrange: a triangle at infinity is invalid and has empty bounds, whose +inf minus an infinite margin is NaN
+            const double inf = double.PositiveInfinity;
+            var triangles = RandomTriangles(100, 91, side: 1e3);
+            triangles[7] = new Triangle(inf, 0, 0, inf, inf, 0, inf, 0, 1);
+            var ops = new TriangleOps();
+            var tree = new DynamicPrimitiveTree<Triangle, TriangleOps>(4, marginAbsolute: inf);
+
+            // Act
+            for (int i = 0; i < triangles.Length; i++) tree.CreateProxy(triangles[i], i);
+            Box3 fat = ops.FatBounds(triangles[7], inf, 0);
+
+            // Assert
+            new[] { fat.MinX, fat.MinY, fat.MinZ, fat.MaxX, fat.MaxY, fat.MaxZ }.Should().NotContain(double.NaN);
+            tree.Validate().Should().Be(triangles.Length);
+        }
     }
 }
