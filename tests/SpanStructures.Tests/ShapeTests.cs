@@ -308,7 +308,7 @@ namespace SpanStructures.Tests
             foreach (var c in checkpoints)
             {
                 c.validLeaves.Should().Be(c.liveCount);
-                var expected = PrimitiveHarness<Shape, ShapeOps>.BruteForce(c.shapes, c.queries, pairs: false, nearest: false, ids: c.ids);
+                var expected = PrimitiveHarness<Shape, ShapeOps>.BruteForce(c.shapes, c.queries, ids: c.ids);
                 c.actual.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
             }
             checkpoints.SelectMany(c => c.shapes).Select(s => s.Type).Distinct().Should().HaveCountGreaterThan(5, "the scenes hold every type, none and an unknown tag");

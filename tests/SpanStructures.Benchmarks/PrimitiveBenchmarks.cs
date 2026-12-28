@@ -165,5 +165,33 @@ namespace SpanStructures.Benchmarks
             _built.ForEachOverlappingPair(ref v);
             return v.Count;
         }
+
+        /// <summary>The queries of <see cref="Nearest"/> on the dynamic tree, whose boxes are 2 km fatter.</summary>
+        [Benchmark(OperationsPerInvoke = Queries)]
+        public long DynamicNearest()
+        {
+            long sink = 0;
+            for (int i = 0; i < Queries; i++) sink += _dynamic.Nearest(_rays[i * 6], _rays[i * 6 + 1], _rays[i * 6 + 2], out _);
+            return sink;
+        }
+
+        /// <summary>The queries of <see cref="NearestK"/> on the dynamic tree.</summary>
+        [Benchmark(OperationsPerInvoke = Queries)]
+        public long DynamicNearestK()
+        {
+            long sink = 0;
+            Span<BvhHit> hits = stackalloc BvhHit[5];
+            for (int i = 0; i < Queries; i++) sink += _dynamic.NearestK(_rays[i * 6], _rays[i * 6 + 1], _rays[i * 6 + 2], hits, 2 * Cell);
+            return sink;
+        }
+
+        /// <summary>The pairs of <see cref="OverlappingPairs"/> on the dynamic tree.</summary>
+        [Benchmark]
+        public long DynamicOverlappingPairs()
+        {
+            var v = new CountVisitor();
+            _dynamic.ForEachOverlappingPair(ref v);
+            return v.Count;
+        }
     }
 }

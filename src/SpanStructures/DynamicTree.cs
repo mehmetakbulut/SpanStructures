@@ -358,6 +358,38 @@ namespace SpanStructures
             var ops = new SphereOps();
             return DynamicTree<Sphere4, SphereOps>.RayCastAny(s, nodes, spheres, ray, maxT, ref ops, ref filter);
         }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.Nearest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, double, double, double, ref TOps, out double)"/>.</summary>
+        public static int Nearest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                  double x, double y, double z, out double distance)
+        {
+            var ops = new SphereOps();
+            return DynamicTree<Sphere4, SphereOps>.Nearest(s, nodes, spheres, x, y, z, ref ops, out distance);
+        }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.Nearest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, double, double, double, double, ref TOps, out double)"/>.</summary>
+        public static int Nearest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                  double x, double y, double z, double maxDistance, out double distance)
+        {
+            var ops = new SphereOps();
+            return DynamicTree<Sphere4, SphereOps>.Nearest(s, nodes, spheres, x, y, z, maxDistance, ref ops, out distance);
+        }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.NearestK(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, double, double, double, Span{BvhHit}, double, ref TOps)"/>.</summary>
+        public static int NearestK(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                   double x, double y, double z, Span<BvhHit> hits, double maxDistance = double.PositiveInfinity)
+        {
+            var ops = new SphereOps();
+            return DynamicTree<Sphere4, SphereOps>.NearestK(s, nodes, spheres, x, y, z, hits, maxDistance, ref ops);
+        }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.ForEachOverlappingPair"/>.</summary>
+        public static void ForEachOverlappingPair<TP>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                                      ref TP pairs) where TP : struct, IPairVisitor
+        {
+            var ops = new SphereOps();
+            DynamicTree<Sphere4, SphereOps>.ForEachOverlappingPair(s, nodes, spheres, ref ops, ref pairs);
+        }
     }
 
     /// <summary>
@@ -586,6 +618,167 @@ namespace SpanStructures
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Proxy with the smallest signed <see cref="IPrimitiveOps{T}.Distance"/> to the point (negative inside). Returns
+        /// its user data or -1, so keep user data non-negative, as for RayCastClosest. Ties go to the lowest user data.
+        /// <paramref name="distance"/> is +inf if there is none. Boxes are pruned with the distance widened as
+        /// <see cref="FlatBvh.Slack"/> describes; primitives are compared exactly.
+        /// </summary>
+        public static int Nearest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                  double x, double y, double z, ref TOps ops, out double distance) =>
+            Nearest(s, nodes, prims, x, y, z, double.PositiveInfinity, ref ops, out distance);
+
+        /// <summary>
+        /// Nearest proxy among those whose signed <see cref="IPrimitiveOps{T}.Distance"/> to the point is at most
+        /// <paramref name="maxDistance"/>; a distance of exactly maxDistance counts. Returns its user data or -1, with
+        /// the rules of the overload without a limit. A NaN limit finds nothing.
+        /// </summary>
+        public static int Nearest(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                  double x, double y, double z, double maxDistance, ref TOps ops, out double distance)
+        {
+            distance = double.PositiveInfinity;
+            int best = -1;
+            bool found = false;
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return best;
+            Span<int> stack = stackalloc int[StackSize];
+            int sp = 0;
+            stack[sp++] = s.Root;
+            // closed at maxDistance: a distance equal to the bound counts while nothing is found yet
+            double bound = maxDistance;
+            bool finite = FlatBvh.IsFinite(nodes[s.Root].Box);
+            double pad = FlatBvh.Pad(nodes[s.Root].Box, x, y, z);
+            double boundSq = FlatBvh.BoundSq(bound, pad);
+            while (sp > 0)
+            {
+                int id = stack[--sp];
+                ref readonly var n = ref nodes[id];
+                if (n.Box.DistanceSq(x, y, z) > (finite ? boundSq : FlatBvh.BoundSq(bound, FlatBvh.Pad(n.Box, x, y, z)))) continue;
+                if (n.Child1 == Null)
+                {
+                    double d = ops.Distance(prims[id], x, y, z);
+                    if (d < bound || (d == bound && d < double.PositiveInfinity && (!found || n.Child2 < best)))
+                    {
+                        bound = d;
+                        best = n.Child2;
+                        found = true;
+                        boundSq = FlatBvh.BoundSq(d, pad);
+                    }
+                    continue;
+                }
+                double d1 = nodes[n.Child1].Box.DistanceSq(x, y, z), d2 = nodes[n.Child2].Box.DistanceSq(x, y, z);
+                if (d1 <= d2) { stack[sp++] = n.Child2; stack[sp++] = n.Child1; }
+                else { stack[sp++] = n.Child1; stack[sp++] = n.Child2; }
+            }
+            if (found) distance = bound;
+            return best;
+        }
+
+        /// <summary>
+        /// <see cref="NearestK(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, double, double, double, Span{BvhHit}, double, ref TOps)"/>
+        /// without a distance limit.
+        /// </summary>
+        public static int NearestK(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                   double x, double y, double z, Span<BvhHit> hits, ref TOps ops) =>
+            NearestK(s, nodes, prims, x, y, z, hits, double.PositiveInfinity, ref ops);
+
+        /// <summary>
+        /// The proxies nearest to the point by signed <see cref="IPrimitiveOps{T}.Distance"/> (negative inside), at most
+        /// <c>hits.Length</c> of them and none farther than <paramref name="maxDistance"/>; a distance of exactly
+        /// maxDistance counts. Writes them to the start of <paramref name="hits"/>, nearest first, with user data and
+        /// distance, and returns how many it wrote; the rest of the span is left as it was. Equally far proxies are
+        /// taken and ordered by user data, lowest first, so the result does not depend on the shape of the tree if user
+        /// data is unique. A proxy with a NaN or +inf distance is never reported, and a NaN limit finds nothing.
+        /// <para>
+        /// The span is the only working storage. A query costs O(log k) per proxy it accepts. Boxes are pruned with the
+        /// distance widened as <see cref="FlatBvh.Slack"/> describes.
+        /// </para>
+        /// </summary>
+        public static int NearestK(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                   double x, double y, double z, Span<BvhHit> hits, double maxDistance, ref TOps ops)
+        {
+            int capacity = hits.Length, count = 0;
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity || capacity == 0) return 0;
+            Span<int> stack = stackalloc int[StackSize];
+            int sp = 0;
+            stack[sp++] = s.Root;
+            // the limit until the heap is full, then the distance of its worst hit
+            double bound = maxDistance;
+            bool finite = FlatBvh.IsFinite(nodes[s.Root].Box);
+            double pad = FlatBvh.Pad(nodes[s.Root].Box, x, y, z);
+            double boundSq = FlatBvh.BoundSq(bound, pad);
+            while (sp > 0)
+            {
+                int id = stack[--sp];
+                ref readonly var n = ref nodes[id];
+                if (n.Box.DistanceSq(x, y, z) > (finite ? boundSq : FlatBvh.BoundSq(bound, FlatBvh.Pad(n.Box, x, y, z)))) continue;
+                if (n.Child1 == Null)
+                {
+                    double d = ops.Distance(prims[id], x, y, z);
+                    if (!(d <= bound) || d == double.PositiveInfinity) continue; // too far, NaN or no distance
+                    var hit = new BvhHit { Index = n.Child2, Distance = d };
+                    if (count < capacity)
+                    {
+                        HitHeap.Push(hits, count++, hit);
+                        if (count < capacity) continue;
+                    }
+                    else
+                    {
+                        if (d == bound && hit.Index >= hits[0].Index) continue;
+                        HitHeap.ReplaceWorst(hits, count, hit);
+                    }
+                    bound = hits[0].Distance;
+                    boundSq = FlatBvh.BoundSq(bound, pad);
+                    continue;
+                }
+                double d1 = nodes[n.Child1].Box.DistanceSq(x, y, z), d2 = nodes[n.Child2].Box.DistanceSq(x, y, z);
+                if (d1 <= d2) { stack[sp++] = n.Child2; stack[sp++] = n.Child1; }
+                else { stack[sp++] = n.Child1; stack[sp++] = n.Child2; }
+            }
+            HitHeap.Sort(hits, count);
+            return count;
+        }
+
+        /// <summary>
+        /// Every pair of proxies whose primitives overlap, each reported once with the user data of both (broad phase).
+        /// The exact primitives are tested, not the fat boxes, so the pairs are those a <see cref="FlatBvh{T, TOps}"/>
+        /// over the same primitives reports. Pairs arrive in no particular order. The visitor must not edit the tree.
+        /// </summary>
+        public static void ForEachOverlappingPair<TP>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                                      ref TOps ops, ref TP pairs) where TP : struct, IPairVisitor
+        {
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return;
+            Span<int> stack = stackalloc int[StackSize];
+            for (int a = 0; a < s.Capacity; a++)
+            {
+                if (nodes[a].Height != 0) continue; // interior nodes are higher, free nodes are -1
+                ref readonly var pa = ref prims[a];
+                int userData = nodes[a].Child2;
+                // Two proxies meet at one node: their lowest common ancestor. The proxy below its first child tests
+                // the subtree of its second child, so each pair is tested once and no proxy meets itself.
+                for (int child = a, parent = nodes[a].Parent; parent != Null; child = parent, parent = nodes[parent].Parent)
+                {
+                    if (nodes[parent].Child1 != child) continue;
+                    int sp = 0;
+                    stack[sp++] = nodes[parent].Child2;
+                    while (sp > 0)
+                    {
+                        int id = stack[--sp];
+                        ref readonly var n = ref nodes[id];
+                        if (!ops.MayOverlap(pa, n.Box)) continue;
+                        if (n.Child1 == Null)
+                        {
+                            if (ops.Overlaps(prims[id], pa)) pairs.Pair(userData, n.Child2);
+                        }
+                        else
+                        {
+                            stack[sp++] = n.Child1;
+                            stack[sp++] = n.Child2;
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -190,6 +190,22 @@ namespace SpanStructures
         public bool RayCastAny<TF>(in RayQuery ray, double maxT, ref TF filter) where TF : struct, IRayFilter =>
             DynamicTree<T, TOps>.RayCastAny(m_State.Value, NodeSpan, PrimSpan, ray, maxT, ref m_Ops, ref filter);
 
+        /// <inheritdoc cref="DynamicTree{T, TOps}.Nearest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, double, double, double, ref TOps, out double)"/>
+        public int Nearest(double x, double y, double z, out double distance) =>
+            DynamicTree<T, TOps>.Nearest(m_State.Value, NodeSpan, PrimSpan, x, y, z, ref m_Ops, out distance);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.Nearest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, double, double, double, double, ref TOps, out double)"/>
+        public int Nearest(double x, double y, double z, double maxDistance, out double distance) =>
+            DynamicTree<T, TOps>.Nearest(m_State.Value, NodeSpan, PrimSpan, x, y, z, maxDistance, ref m_Ops, out distance);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.NearestK(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, double, double, double, Span{BvhHit}, double, ref TOps)"/>
+        public int NearestK(double x, double y, double z, Span<BvhHit> hits, double maxDistance = double.PositiveInfinity) =>
+            DynamicTree<T, TOps>.NearestK(m_State.Value, NodeSpan, PrimSpan, x, y, z, hits, maxDistance, ref m_Ops);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.ForEachOverlappingPair"/>
+        public void ForEachOverlappingPair<TP>(ref TP pairs) where TP : struct, IPairVisitor =>
+            DynamicTree<T, TOps>.ForEachOverlappingPair(m_State.Value, NodeSpan, PrimSpan, ref m_Ops, ref pairs);
+
         /// <summary>Returns the number of leaves, or -1 if the structure is inconsistent.</summary>
         public int Validate() => DynamicTree.Validate(m_State.Value, NodeSpan);
 

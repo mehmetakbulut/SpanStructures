@@ -83,8 +83,8 @@ namespace SpanStructures.Tests
             var afterMove = BvhTestData.Run(tree, queries);
 
             // Assert
-            created.Should().BeEquivalentTo(BvhTestData.BruteForce(spheres, queries, pairs: false, nearest: false), o => o.WithStrictOrdering());
-            afterMove.Should().BeEquivalentTo(BvhTestData.BruteForce(moved, queries, pairs: false, nearest: false), o => o.WithStrictOrdering());
+            created.Should().BeEquivalentTo(BvhTestData.BruteForce(spheres, queries), o => o.WithStrictOrdering());
+            afterMove.Should().BeEquivalentTo(BvhTestData.BruteForce(moved, queries), o => o.WithStrictOrdering());
             createdLeaves.Should().Be(spheres.Length);
             movedLeaves.Should().Be(spheres.Length);
         }
@@ -365,7 +365,7 @@ namespace SpanStructures.Tests
             foreach (var r in rounds)
             {
                 r.validLeaves.Should().Be(spheres.Length);
-                var expected = BvhTestData.BruteForce(r.spheres, r.queries, pairs: false, nearest: false);
+                var expected = BvhTestData.BruteForce(r.spheres, r.queries);
                 r.actual.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
             }
         }

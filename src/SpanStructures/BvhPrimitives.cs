@@ -302,7 +302,7 @@ namespace SpanStructures
     /// <summary>Receives each overlapping pair once, a &lt; b not guaranteed.</summary>
     public interface IPairVisitor
     {
-        /// <summary>Called once per overlapping pair with the input indices of its primitives.</summary>
+        /// <summary>Called once per overlapping pair with the input indices (FlatBvh) or user data (DynamicTree) of its primitives.</summary>
         void Pair(int a, int b);
     }
 

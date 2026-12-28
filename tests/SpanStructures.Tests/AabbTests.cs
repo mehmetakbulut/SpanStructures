@@ -178,7 +178,7 @@ namespace SpanStructures.Tests
             foreach (var c in checkpoints)
             {
                 c.validLeaves.Should().Be(c.liveCount);
-                var expected = PrimitiveHarness<Aabb, AabbOps>.BruteForce(c.boxes, c.queries, pairs: false, nearest: false, ids: c.ids);
+                var expected = PrimitiveHarness<Aabb, AabbOps>.BruteForce(c.boxes, c.queries, ids: c.ids);
                 c.actual.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
             }
         }
@@ -280,6 +280,8 @@ namespace SpanStructures.Tests
             dynamic.SphereHits.Should().BeEquivalentTo(expected.SphereHits, o => o.WithStrictOrdering());
             dynamic.PointHits.Should().BeEquivalentTo(expected.PointHits, o => o.WithStrictOrdering());
             dynamic.ClosestRay.Should().Equal(expected.ClosestRay);
+            dynamic.Nearest.Should().Equal(expected.Nearest);
+            dynamic.Pairs.Should().Equal(expected.Pairs);
             tree.Validate().Should().Be(boxes.Length);
             origin.Should().Contain(50, "an infinite box covers everything").And.NotContain(poison);
             actual.Nearest.Should().NotContain(poison);

@@ -24,6 +24,9 @@
 - Burst jobs `FlatBvhNearestKJob<T, TOps>` and `FlatSphereBvhNearestKJob`.
 - Fixed: `Nearest` no longer skips a primitive that ties with the nearest when the distance is small next to the coordinates, such as a point on a surface far from the origin. Node pruning is also widened by 2^-40 of the magnitude of the coordinates.
 - Changed: `BvhHit` moved from the assembly `SpanStructures.Unity` to `SpanStructures`, so the NuGet package has it too. Its namespace and layout are unchanged.
+- `Nearest`, with and without `maxDistance`, and `NearestK` on `DynamicTree<T, TOps>`.
+- `ForEachOverlappingPair` on `DynamicTree<T, TOps>`: every pair of proxies whose primitives overlap. Reports the same pairs as flat tree.
+- Burst jobs `DynamicTreeNearestJob<T, TOps>`, `DynamicTreeNearestKJob<T, TOps>` and `DynamicTreePairsJob<T, TOps>`, and `DynamicSphereTreeNearestJob`, `DynamicSphereTreeNearestKJob` and `DynamicSphereTreePairsJob`.
 
 ## [0.1.0] - 2026-12-24
 

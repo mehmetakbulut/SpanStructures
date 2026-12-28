@@ -3,7 +3,7 @@
 Allocation-free bounding volume hierarchies over spheres and other primitives, in double precision, for .NET and Unity.
 
 - Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, volume, closest-ray, any-hit ray, nearest, k-nearest and pair queries.
-- Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates. Sphere, point, volume and ray queries.
+- Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates. Sphere, point, volume, closest-ray, any-hit ray, nearest, k-nearest and pair queries.
 
 Each tree comes as static methods over spans you allocate, and as an owner class that holds its arrays for you. Both exist for any primitive and as a shorthand for spheres:
 
@@ -125,8 +125,8 @@ The types are in the `SpanStructures` namespace.
 - `NativeFlatSphereBvh` and `NativeDynamicSphereTree`: the same over `Sphere4`, like `FlatSphereBvh` and `DynamicSphereTree`.
 - Both trees keep their `TOps` value and pass it to every call, so ops with context work: a vertex buffer in a `NativeArray` field is checked by the job system like the trees' own lists. Ray queries take a `RayQuery` or origin and direction; `BvhRay.ToRayQuery()` converts.
 - Jobs over `NativeFlatPrimitiveBvh<T, TOps>`: `FlatBvhBuildJob<T, TOps>`, `FlatBvhUpdateJob<T, TOps>` and `FlatBvhPairsJob<T, TOps>`, and the parallel queries `FlatBvhQuerySpheresJob<T, TOps>`, `FlatBvhQueryPointsJob<T, TOps>`, `FlatBvhRayCastJob<T, TOps>`, `FlatBvhRayCastAnyJob<T, TOps>`, `FlatBvhNearestJob<T, TOps>` and `FlatBvhNearestKJob<T, TOps>`.
-- Jobs over `NativeDynamicPrimitiveTree<T, TOps>`: `DynamicTreeCreateJob<T, TOps>`, `DynamicTreeMoveJob<T, TOps>` and `DynamicTreeDestroyJob<T, TOps>`, and the parallel queries `DynamicTreeQuerySpheresJob<T, TOps>`, `DynamicTreeQueryPointsJob<T, TOps>`, `DynamicTreeRayCastJob<T, TOps>` and `DynamicTreeRayCastAnyJob<T, TOps>`.
-- The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhRayCastAnyJob`, `FlatSphereBvhNearestJob`, `FlatSphereBvhNearestKJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob`, `DynamicSphereTreeRayCastJob` and `DynamicSphereTreeRayCastAnyJob`.
+- Jobs over `NativeDynamicPrimitiveTree<T, TOps>`: `DynamicTreeCreateJob<T, TOps>`, `DynamicTreeMoveJob<T, TOps>`, `DynamicTreeDestroyJob<T, TOps>` and `DynamicTreePairsJob<T, TOps>`, and the parallel queries `DynamicTreeQuerySpheresJob<T, TOps>`, `DynamicTreeQueryPointsJob<T, TOps>`, `DynamicTreeRayCastJob<T, TOps>`, `DynamicTreeRayCastAnyJob<T, TOps>`, `DynamicTreeNearestJob<T, TOps>` and `DynamicTreeNearestKJob<T, TOps>`.
+- The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhRayCastAnyJob`, `FlatSphereBvhNearestJob`, `FlatSphereBvhNearestKJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob`, `DynamicSphereTreeRayCastJob`, `DynamicSphereTreeRayCastAnyJob`, `DynamicSphereTreeNearestJob`, `DynamicSphereTreeNearestKJob` and `DynamicSphereTreePairsJob`.
 - Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Closest-ray and nearest queries write one `BvhHit` per query, k-nearest queries K of them, any-hit rays one `bool`. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
 
 The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`, `IRayFilter` or `IVolumeQuery<T>`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
@@ -189,7 +189,7 @@ The sphere jobs are not generic and need no registration.
 - No allocations, exceptions, recursion or LINQ.
   - Build and traversal use fixed `stackalloc` stacks of 128 entries.
   - The builder stops using SAH below depth 48 and `DynamicTree` is AVL-balanced, so the stacks cannot overflow.
-- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload. Ray casts take an optional `IRayFilter` and volume queries an `IVolumeQuery<T>`, also generic structs.
+- Queries report input indices, or user data on a dynamic tree, to generic struct visitors (`IHitVisitor`, `IPairVisitor`) or to a span of `BvhHit`. Each caller maps them to its own payload. Ray casts take an optional `IRayFilter` and volume queries an `IVolumeQuery<T>`, also generic structs.
 - Primitive geometry lives in an ops struct passed by `ref`, whose methods take the primitive `in`. Methods on the primitive itself would copy it at every call on Mono and IL2CPP, which keep the defensive copy C# makes for `ReadOnlySpan<T>` elements. The ops can carry unmanaged context, such as a vertex buffer.
 - The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
 - With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
