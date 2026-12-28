@@ -8,8 +8,8 @@ using Xunit;
 namespace SpanStructures.Tests
 {
     /// <summary>
-    /// <see cref="FrustumVolume"/> and <see cref="ObbVolume"/>: on trees of every shape and primitive type,
-    /// against the rules of <see cref="IVolumeQuery{T}"/>, and against oracles that find the least
+    /// <see cref="FrustumVolume"/>, <see cref="ObbVolume"/> and <see cref="ConeVolume"/>: on trees of every shape and
+    /// primitive type, against the rules of <see cref="IVolumeQuery{T}"/>, and against oracles that find the least
     /// distance or depth of a primitive by search instead of by formula.
     /// </summary>
     public class ReadyMadeVolumeTests
@@ -76,6 +76,40 @@ namespace SpanStructures.Tests
             return new Case<ObbVolume> { Volume = ObbVolume.FromRotation(cx, cy, cz, qx, qy, qz, qw, hx, hy, hz), Depth = Depth, Distance = Distance };
         }
 
+        private static double PointSegment(double px, double py, double ax, double ay, double bx, double by)
+        {
+            double ex = bx - ax, ey = by - ay;
+            double t = Math.Clamp(((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey), 0, 1);
+            double dx = ax + t * ex - px, dy = ay + t * ey - py;
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        private static Case<ConeVolume> Cone(double px, double py, double pz, double dx, double dy, double dz, double h, double angle)
+        {
+            var volume = new ConeVolume(px, py, pz, dx, dy, dz, h, angle);
+            Unit(ref dx, ref dy, ref dz);
+            double radius = h * Math.Tan(angle);
+            (double, double) HalfPlane(double x, double y, double z)
+            {
+                double vx = x - px, vy = y - py, vz = z - pz;
+                double a = vx * dx + vy * dy + vz * dz;
+                return (a, Math.Sqrt(Math.Max(0, vx * vx + vy * vy + vz * vz - a * a)));
+            }
+            double Depth(double x, double y, double z)
+            {
+                var p = HalfPlane(x, y, z);
+                return Math.Max(p.Item2 * Math.Cos(angle) - p.Item1 * Math.Sin(angle), p.Item1 - h);
+            }
+            // the cone is a triangle in the half plane of the axis and the point: distance to its side and its base
+            double Distance(double x, double y, double z)
+            {
+                var p = HalfPlane(x, y, z);
+                double d = Math.Min(PointSegment(p.Item1, p.Item2, 0, 0, h, radius), PointSegment(p.Item1, p.Item2, h, -radius, h, radius));
+                return Depth(x, y, z) < 0 ? -d : d;
+            }
+            return new Case<ConeVolume> { Volume = volume, Depth = Depth, Distance = Distance };
+        }
+
         private static Case<FrustumVolume> Frustum(Random rng)
         {
             double ex = (rng.NextDouble() - 0.5) * Side, ey = (rng.NextDouble() - 0.5) * Side, ez = (rng.NextDouble() - 0.5) * Side;
@@ -107,6 +141,21 @@ namespace SpanStructures.Tests
                 if (i % 4 == 1) { qx = qy = qz = 0; qw = 1; }
                 if (i % 4 == 3) { qx = qy = 0; qz = qw = 1; }
                 cases[i] = Obb(x, y, z, qx, qy, qz, qw, 2e4 + rng.NextDouble() * 1.5e5, 2e4 + rng.NextDouble() * 1.5e5, 2e4 + rng.NextDouble() * 1.5e5);
+            }
+            return cases;
+        }
+
+        /// <summary>Every fourth cone points along an axis of the world.</summary>
+        private static Case<ConeVolume>[] RandomCones(int count, int seed)
+        {
+            var rng = new Random(seed);
+            var cases = new Case<ConeVolume>[count];
+            for (int i = 0; i < count; i++)
+            {
+                double x = (rng.NextDouble() - 0.5) * Side, y = (rng.NextDouble() - 0.5) * Side, z = (rng.NextDouble() - 0.5) * Side;
+                double dx = rng.NextDouble() - 0.5, dy = rng.NextDouble() - 0.5, dz = rng.NextDouble() - 0.5;
+                if (i % 4 == 1) { dx = 0; dy = i % 8 == 1 ? 1 : -1; dz = 0; }
+                cases[i] = Cone(x, y, z, dx, dy, dz, 1e5 + rng.NextDouble() * 4e5, 0.15 + rng.NextDouble() * 1.1);
             }
             return cases;
         }
@@ -236,6 +285,10 @@ namespace SpanStructures.Tests
         public void Obb_MatchesBruteForceOnEveryTree() =>
             AssertSameOnEveryTree(RandomObbs(40, 211).Select(c => c.Volume).ToArray(), 212);
 
+        [Fact]
+        public void Cone_MatchesBruteForceOnEveryTree() =>
+            AssertSameOnEveryTree(RandomCones(40, 221).Select(c => c.Volume).ToArray(), 222);
+
         // ---- rules of IVolumeQuery ----
 
         /// <summary>
@@ -300,6 +353,9 @@ namespace SpanStructures.Tests
         [Fact]
         public void Obb_FollowsTheRulesOfVolumes() => AssertFollowsTheRules(RandomObbs(30, 233).Select(c => c.Volume).ToArray(), 234);
 
+        [Fact]
+        public void Cone_FollowsTheRulesOfVolumes() => AssertFollowsTheRules(RandomCones(30, 235).Select(c => c.Volume).ToArray(), 236);
+
         /// <summary>A shape gets the answer of the primitive it holds.</summary>
         private static void AssertShapeFollowsItsPrimitive<TQ>(TQ[] volumes, int seed)
             where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
@@ -319,6 +375,7 @@ namespace SpanStructures.Tests
         {
             AssertShapeFollowsItsPrimitive(RandomFrusta(10, 241).Select(c => c.Volume).ToArray(), 242);
             AssertShapeFollowsItsPrimitive(RandomObbs(10, 243).Select(c => c.Volume).ToArray(), 244);
+            AssertShapeFollowsItsPrimitive(RandomCones(10, 245).Select(c => c.Volume).ToArray(), 246);
         }
 
         // ---- invalid items and volumes ----
@@ -358,12 +415,14 @@ namespace SpanStructures.Tests
             var frustum = new FrustumVolume(new HalfSpace(1, 0, 0, 100), new HalfSpace(-1, 0, 0, 100), new HalfSpace(0, 1, 0, 100),
                 new HalfSpace(0, -1, 0, 100), new HalfSpace(0, 0, 1, 100), new HalfSpace(0, 0, -1, 100));
             var obb = ObbVolume.FromRotation(0, 0, 0, 0.1, 0.2, 0.3, 0.9, 100, 100, 100);
+            var cone = new ConeVolume(-200, -150, -100, 2, 1.5, 1, 1000, 0.8);
 
             // Act + Assert
             Count(frustum, Mixed).Should().Be(Matchable.Length);
             Count(obb, Mixed).Should().Be(Matchable.Length);
+            Count(cone, Mixed).Should().Be(Matchable.Length);
             foreach (Shape s in Unmatchable)
-                (frustum.Overlaps(s) || obb.Overlaps(s)).Should().BeFalse();
+                (frustum.Overlaps(s) || obb.Overlaps(s) || cone.Overlaps(s)).Should().BeFalse();
         }
 
         [Fact]
@@ -380,11 +439,19 @@ namespace SpanStructures.Tests
                 new ObbVolume(0, 0, 0, 1, 0, 0, 2, 0, 0, 100, 100, 100), ObbVolume.FromRotation(0, 0, 0, 0, 0, 0, 0, 100, 100, 100),
                 ObbVolume.FromAabb(new Aabb(100, -100, -100, -100, 100, 100)), default,
             };
+            var cones = new[]
+            {
+                new ConeVolume(0, 0, -500, 0, 0, 1, 0, 0.8), new ConeVolume(0, 0, -500, 0, 0, 1, -1000, 0.8), new ConeVolume(0, 0, -500, 0, 0, 1, nan, 0.8),
+                new ConeVolume(0, 0, -500, 0, 0, 1, double.PositiveInfinity, 0.8), new ConeVolume(0, 0, -500, 0, 0, 1, 1000, 0),
+                new ConeVolume(0, 0, -500, 0, 0, 1, 1000, Math.PI / 2), new ConeVolume(0, 0, -500, 0, 0, 1, 1000, nan),
+                new ConeVolume(0, 0, -500, 0, 0, 0, 1000, 0.8), new ConeVolume(nan, 0, -500, 0, 0, 1, 1000, 0.8), default,
+            };
 
             // Act + Assert
             Count(frustum, Mixed).Should().Be(0);
             foreach (ObbVolume obb in obbs) Count(obb, Mixed).Should().Be(0);
-            Count(ObbVolume.FromAabb(new Aabb(-100, -100, -100, 100, 100, 100)), Mixed).Should().Be(Matchable.Length, "the same box without a defect reports everything");
+            foreach (ConeVolume cone in cones) Count(cone, Mixed).Should().Be(0);
+            Count(new ConeVolume(0, 0, -500, 0, 0, 1, 1000, 0.8), Mixed).Should().Be(Matchable.Length, "the same cone without a defect reports everything");
         }
 
         /// <summary>
@@ -430,6 +497,7 @@ namespace SpanStructures.Tests
         {
             AssertUnboundedBoxes(RandomFrusta(40, 261).Select(c => c.Volume).ToArray(), 262);
             AssertUnboundedBoxes(RandomObbs(40, 263).Select(c => c.Volume).ToArray(), 264);
+            AssertUnboundedBoxes(RandomCones(40, 265).Select(c => c.Volume).ToArray(), 266);
         }
 
         [Fact]
@@ -482,6 +550,24 @@ namespace SpanStructures.Tests
             obb.Overlaps(new Aabb(-inf, -inf, 100, inf, inf, inf)).Should().BeFalse("touching is no overlap");
             obb.Overlaps(new Aabb(-inf, -inf, 99.999, inf, inf, inf)).Should().BeTrue();
             obb.Overlaps(new Aabb(-inf, -inf, -inf, inf, inf, -inf)).Should().BeFalse("the box is at infinity");
+        }
+
+        [Fact]
+        public void Cone_BoxThatReachesItFromInfinity_OverlapsOnlyPastTheSurface()
+        {
+            // Arrange: apex at the origin, 100 up along Z, 45 degrees
+            double inf = double.PositiveInfinity;
+            var cone = new ConeVolume(0, 0, 0, 0, 0, 1, 100, Math.PI / 4);
+
+            // Act + Assert
+            cone.Overlaps(new Aabb(-inf, -inf, 100, inf, inf, inf)).Should().BeFalse("the box touches the base");
+            cone.Overlaps(new Aabb(-inf, -inf, 99.999, inf, inf, inf)).Should().BeTrue();
+            cone.Overlaps(new Aabb(-inf, -inf, -inf, inf, inf, 0)).Should().BeFalse("the box touches the apex");
+            cone.Overlaps(new Aabb(-inf, -inf, -inf, inf, inf, 0.001)).Should().BeTrue();
+            cone.Overlaps(new Aabb(50, -inf, -inf, inf, inf, 49)).Should().BeFalse("the edge of the box passes the side on the outside");
+            cone.Overlaps(new Aabb(50, -inf, -inf, inf, inf, 51)).Should().BeTrue("the edge of the box is inside");
+            cone.Overlaps(new Aabb(-1, -1, 40, 1, 1, inf)).Should().BeTrue("the box runs up the axis");
+            cone.Overlaps(new Aabb(-inf, -inf, -inf, inf, inf, -inf)).Should().BeFalse("the box is at infinity");
         }
 
         // ---- frustum ----
@@ -666,6 +752,154 @@ namespace SpanStructures.Tests
             }
             overlapping.Should().BeGreaterThan(20);
             apart.Should().BeGreaterThan(20);
+        }
+
+        // ---- cone ----
+
+        [Fact]
+        public void Cone_MatchesTheOracles()
+        {
+            // Arrange
+            var cases = RandomCones(30, 271);
+
+            // Act + Assert
+            AssertWellSpread(Compare(Spheres(400, 272), cases.Length, (q, s) => cases[q].Volume.Overlaps(s), (q, s) => Expected(cases[q].Distance, s)));
+            AssertWellSpread(Compare(Capsules(400, 273), cases.Length, (q, c) => cases[q].Volume.Overlaps(c), (q, c) => Expected(cases[q].Distance, c)));
+            AssertWellSpread(Compare(Triangles(400, 274), cases.Length, (q, t) => cases[q].Volume.Overlaps(t), (q, t) => Expected(cases[q].Depth, t)));
+            AssertWellSpread(Compare(Boxes(400, 275), cases.Length, (q, b) => cases[q].Volume.Overlaps(b), (q, b) => Expected(cases[q].Depth, b)));
+        }
+
+        [Fact]
+        public void Cone_SignedDistance_MatchesTheDistanceInTheHalfPlane()
+        {
+            // Arrange
+            var cases = RandomCones(40, 276);
+            var rng = new Random(277);
+            int inside = 0;
+
+            // Act + Assert
+            foreach (var c in cases)
+                for (int i = 0; i < 2000; i++)
+                {
+                    double x = (rng.NextDouble() - 0.5) * 1.5 * Side, y = (rng.NextDouble() - 0.5) * 1.5 * Side, z = (rng.NextDouble() - 0.5) * 1.5 * Side;
+                    double d = c.Volume.SignedDistance(x, y, z);
+                    d.Should().BeApproximately(c.Distance(x, y, z), 1e-6);
+                    if (d < 0) inside++;
+                }
+            inside.Should().BeGreaterThan(1000);
+        }
+
+        [Fact]
+        public void Cone_Touching_IsNoOverlap()
+        {
+            // Arrange: apex at the origin, along +X, height 10, radius 10
+            var cone = new ConeVolume(0, 0, 0, 5, 0, 0, 10, Math.PI / 4);
+            double deep = 5 * Math.Sqrt(0.5);
+
+            // Act + Assert: spheres at the apex, the base, the rim and the side
+            cone.Bounds.MinX.Should().Be(0);
+            cone.Bounds.MaxX.Should().Be(10);
+            cone.Bounds.MinY.Should().BeApproximately(-10, 1e-12);
+            cone.Bounds.MaxZ.Should().BeApproximately(10, 1e-12);
+            cone.Overlaps(new Sphere4(-1, 0, 0, 0.999)).Should().BeFalse();
+            cone.Overlaps(new Sphere4(-1, 0, 0, 1.001)).Should().BeTrue();
+            cone.Overlaps(new Sphere4(11, 3, 0, 0.999)).Should().BeFalse();
+            cone.Overlaps(new Sphere4(11, 3, 0, 1.001)).Should().BeTrue();
+            cone.Overlaps(new Sphere4(13, 14, 0, 4.999)).Should().BeFalse();
+            cone.Overlaps(new Sphere4(13, 14, 0, 5.001)).Should().BeTrue();
+            cone.Overlaps(new Sphere4(4, 0, 6, Math.Sqrt(2) - 0.001)).Should().BeFalse();
+            cone.Overlaps(new Sphere4(4, 0, 6, Math.Sqrt(2) + 0.001)).Should().BeTrue();
+            cone.Overlaps(new Sphere4(5, 0, 0, 0)).Should().BeTrue("the center is inside");
+            cone.Overlaps(new Sphere4(5, 0, 0, -deep + 0.001)).Should().BeTrue();
+            cone.Overlaps(new Sphere4(5, 0, 0, -deep - 0.001)).Should().BeFalse();
+            cone.Overlaps(new Sphere4(9, 0, 0, -0.999)).Should().BeTrue("the base is 1 away");
+            cone.Overlaps(new Sphere4(9, 0, 0, -1.001)).Should().BeFalse();
+
+            // capsules: beside the rim, through the cone, and along the base
+            double rim = Math.Sqrt(125);
+            cone.Overlaps(new Capsule(5, 20, -30, 5, 20, 30, rim - 0.001)).Should().BeFalse();
+            cone.Overlaps(new Capsule(5, 20, -30, 5, 20, 30, rim + 0.001)).Should().BeTrue();
+            cone.Overlaps(new Capsule(5, -50, 0, 5, 50, 0, 0)).Should().BeTrue("the segment goes through the cone");
+            cone.Overlaps(new Capsule(5, -50, 0, 5, 50, 0, -deep + 0.001)).Should().BeTrue();
+            cone.Overlaps(new Capsule(5, -50, 0, 5, 50, 0, -deep - 0.001)).Should().BeFalse();
+            cone.Overlaps(new Capsule(10, -50, 0, 10, 50, 0, 0)).Should().BeFalse("the segment lies in the base");
+            cone.Overlaps(new Capsule(-3, -50, 0, -3, 50, 0, 2.999)).Should().BeFalse();
+            cone.Overlaps(new Capsule(-3, -50, 0, -3, 50, 0, 3.001)).Should().BeTrue();
+
+            // triangles the cone goes through without reaching an edge, and in the plane of the base
+            cone.Overlaps(new Triangle(5, -100, -100, 5, 100, -100, 5, 0, 100)).Should().BeTrue();
+            cone.Overlaps(new Triangle(9.999, -100, -100, 9.999, 100, -100, 9.999, 0, 100)).Should().BeTrue();
+            cone.Overlaps(new Triangle(10, -100, -100, 10, 100, -100, 10, 0, 100)).Should().BeFalse();
+            cone.Overlaps(new Triangle(-0.001, -100, -100, -0.001, 100, -100, -0.001, 0, 100)).Should().BeFalse();
+            cone.Overlaps(new Triangle(0.001, -100, -100, 0.001, 100, -100, 0.001, 0, 100)).Should().BeTrue();
+            cone.Overlaps(new Triangle(-100, -100, 0, 100, -100, 0, 0, 100, 0)).Should().BeTrue("it holds the axis");
+            cone.Overlaps(new Triangle(-100, -100, 7, 100, -100, 7, 0, 100, 7)).Should().BeTrue("it cuts the cone beside the axis");
+            cone.Overlaps(new Triangle(-100, -100, 10.001, 100, -100, 10.001, 0, 100, 10.001)).Should().BeFalse();
+            cone.Overlaps(new Triangle(4, 0.1, 0.1, 5, 0.1, -0.2, 6, -0.2, 0.1)).Should().BeTrue("it is inside");
+            // a tilted plane beyond the side: x - y = -0.01 touches nothing, x - y = 0.01 cuts the cone
+            cone.Overlaps(new Triangle(-50.01, -50, -100, 50, 50.01, -100, 0, 0.01, 100)).Should().BeFalse();
+            cone.Overlaps(new Triangle(-49.99, -50, -100, 50, 49.99, -100, 0, -0.01, 100)).Should().BeTrue();
+
+            // boxes: around the cone, inside it, through it, flat, and at the base
+            cone.Overlaps(new Aabb(-100, -100, -100, 100, 100, 100)).Should().BeTrue();
+            cone.Overlaps(new Aabb(7, 0.1, 0.1, 7.1, 0.2, 0.2)).Should().BeTrue();
+            cone.Overlaps(new Aabb(7, -100, -100, 8, 100, 100)).Should().BeTrue("the cone goes through its faces");
+            cone.Overlaps(new Aabb(7, -100, -100, 7, 100, 100)).Should().BeTrue("a flat box that enters overlaps");
+            cone.Overlaps(new Aabb(7, 3, -100, 7, 3, 100)).Should().BeTrue("a segment that enters overlaps");
+            cone.Overlaps(new Aabb(7, 3, 1, 7, 3, 1)).Should().BeTrue("a point inside overlaps");
+            cone.Overlaps(new Aabb(10, -100, -100, 10, 100, 100)).Should().BeFalse("it lies in the base");
+            cone.Overlaps(new Aabb(10, -1, -1, 12, 1, 1)).Should().BeFalse();
+            cone.Overlaps(new Aabb(9.999, -1, -1, 12, 1, 1)).Should().BeTrue();
+            cone.Overlaps(new Aabb(-2, -1, -1, 0, 1, 1)).Should().BeFalse("it touches the apex");
+            cone.Overlaps(new Aabb(-2, -1, -1, 0.001, 1, 1)).Should().BeTrue();
+            cone.Overlaps(new Aabb(2, 3.001, -1, 3, 9, 1)).Should().BeFalse("its edge is just outside the side");
+            cone.Overlaps(new Aabb(2, 2.999, -1, 3, 9, 1)).Should().BeTrue();
+            cone.Overlaps(new Aabb(8, 8, 8, 10, 10, 10)).Should().BeFalse("it is inside the bounds and outside the cone");
+        }
+
+        [Fact]
+        public void Cone_EdgeThroughTheApex_ThatStaysOutside_IsNoOverlap()
+        {
+            // Arrange: triangles with an edge through the apex, at more than the half angle from the axis both ways,
+            // and the third vertex behind the apex. Rounding puts the point of the edge at the apex a little off it.
+            var rng = new Random(281);
+            int tested = 0;
+            for (int i = 0; i < 3000; i++)
+            {
+                double px = (rng.NextDouble() - 0.5) * 100, py = (rng.NextDouble() - 0.5) * 100, pz = (rng.NextDouble() - 0.5) * 100;
+                double dx = rng.NextDouble() - 0.5, dy = rng.NextDouble() - 0.5, dz = rng.NextDouble() - 0.5;
+                double ex = rng.NextDouble() - 0.5, ey = rng.NextDouble() - 0.5, ez = rng.NextDouble() - 0.5;
+                Unit(ref dx, ref dy, ref dz);
+                Unit(ref ex, ref ey, ref ez);
+                double angle = 0.1 + rng.NextDouble() * 0.6, between = Math.Acos(dx * ex + dy * ey + dz * ez);
+                if (between < angle + 0.05 || between > Math.PI - angle - 0.05) continue;
+                tested++;
+                var cone = new ConeVolume(px, py, pz, dx, dy, dz, 50, angle);
+                double k1 = 1 + rng.NextDouble() * 20, k2 = 1 + rng.NextDouble() * 20;
+                var triangle = new Triangle(px - k1 * ex, py - k1 * ey, pz - k1 * ez, px + k2 * ex, py + k2 * ey, pz + k2 * ez,
+                    px - 30 * dx, py - 30 * dy, pz - 30 * dz);
+
+                // Act + Assert
+                cone.Overlaps(triangle).Should().BeFalse($"triangle {i} only touches the apex");
+                cone.Overlaps(new Triangle(triangle.AX, triangle.AY, triangle.AZ, triangle.BX, triangle.BY, triangle.BZ, px + 30 * dx, py + 30 * dy, pz + 30 * dz))
+                    .Should().BeTrue($"triangle {i} holds the axis");
+            }
+            tested.Should().BeGreaterThan(1000);
+        }
+
+        [Fact]
+        public void Cone_NodeTest_SkipsBoxesBesideIt()
+        {
+            // Arrange: a narrow cone along the diagonal, whose bounds are a cube it fills only a little
+            var cone = new ConeVolume(0, 0, 0, 1, 1, 1, 100, 0.1);
+            Box3 Cube(double x, double y, double z) => new Box3 { MinX = x, MinY = y, MinZ = z, MaxX = x + 5, MaxY = y + 5, MaxZ = z + 5 };
+
+            // Act + Assert
+            cone.MayOverlap(Cube(30, 30, 30)).Should().BeTrue();
+            cone.MayOverlap(Cube(40, 5, 5)).Should().BeFalse("it is beside the cone");
+            cone.MayOverlap(Cube(5, 40, 20)).Should().BeFalse("it is beside the cone");
+            cone.MayOverlap(Cube(-10, -10, -10)).Should().BeFalse("it is behind the apex");
+            cone.MayOverlap(Cube(60, 60, 60)).Should().BeFalse("it is beyond the base");
         }
     }
 }
