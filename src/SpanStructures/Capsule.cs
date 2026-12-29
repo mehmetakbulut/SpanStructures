@@ -69,7 +69,15 @@ namespace SpanStructures
             double best = new Sphere4(AX, AY, AZ, R).Ray(q.OX, q.OY, q.OZ, q.DX, q.DY, q.DZ);
             double tb = new Sphere4(BX, BY, BZ, R).Ray(q.OX, q.OY, q.OZ, q.DX, q.DY, q.DZ);
             if (tb < best) best = tb;
+            return BodyRay(q, best);
+        }
 
+        /// <summary>
+        /// The cylinder between A and B without its end spheres: the entry distance if the ray hits it before
+        /// <paramref name="best"/>, else <paramref name="best"/>. The origin must be outside the capsule.
+        /// </summary>
+        internal readonly double BodyRay(in RayQuery q, double best)
+        {
             double abx = BX - AX, aby = BY - AY, abz = BZ - AZ;
             double dd = abx * abx + aby * aby + abz * abz;
             if (!(dd > 0)) return best;
@@ -90,6 +98,14 @@ namespace SpanStructures
             double s = (mx + t * q.DX) * abx + (my + t * q.DY) * aby + (mz + t * q.DZ) * abz;
             return s >= 0 && s <= dd ? t : best;
         }
+
+        /// <summary>
+        /// Distance a sphere of radius <paramref name="r"/> travels along the normalized ray before it touches this
+        /// capsule, 0 if it touches at the start, +inf if it never does: the ray against the capsule of radius R + r.
+        /// With r = 0 this is <see cref="Ray"/>. +inf for a negative or NaN r.
+        /// </summary>
+        public readonly double SweepSphere(in RayQuery q, double r) =>
+            r >= 0 ? new Capsule(AX, AY, AZ, BX, BY, BZ, R + r).Ray(q) : double.PositiveInfinity;
 
         /// <summary>Segment-to-segment distance &lt; R + o.R. Symmetric: the operands are put in a canonical order first.</summary>
         public readonly bool Overlaps(in Capsule o)

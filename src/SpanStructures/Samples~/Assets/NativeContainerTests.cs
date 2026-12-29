@@ -14,7 +14,7 @@ namespace BurstSmokeTest.Tests
     /// Covers what <see cref="NativeBvhTests"/> and <see cref="NativePrimitiveTests"/> leave out: the native trees' own
     /// methods called from Burst jobs, empty and one-element trees, input that grows, generic jobs that no
     /// RegisterGenericJobType names, a dynamic tree whose ops hold a vertex buffer, custom visitors, caller-defined
-    /// volumes, PrimitiveVolume, the job safety checks on the trees and on the ops' containers, argument checks, Dispose(JobHandle) and
+    /// volumes, PrimitiveVolume, sphere casts, the job safety checks on the trees and on the ops' containers, argument checks, Dispose(JobHandle) and
     /// Reserve. Trees whose ops are <see cref="ProbedOps{T, TOps}"/> also prove that their jobs ran as Burst code.
     /// </summary>
     public class NativeContainerTests
@@ -563,6 +563,78 @@ namespace BurstSmokeTest.Tests
         }
 
         [Test]
+        public void SphereCastJob_OverBoxesAndShapes_MatchesManagedCasts()
+        {
+            // Arrange: trees of boxes, and a flat tree of boxes and capsules as shapes
+            var rng = new Random(Seed + 8);
+            Aabb[] boxes = RandomAabbs(rng, 1000);
+            Capsule[] capsules = RandomCapsules(rng, 500);
+            var shapes = new Shape[boxes.Length];
+            for (int i = 0; i < shapes.Length; i++) shapes[i] = i % 2 == 0 ? (Shape)boxes[i] : capsules[i / 2];
+            var casts = new SphereCast[QueryCount];
+            for (int q = 0; q < QueryCount; q++)
+            {
+                double3 o = RandomPoint(rng, Extent), d = math.normalize(RandomPoint(rng, 1));
+                casts[q] = new SphereCast(o.x, o.y, o.z, d.x, d.y, d.z, q % 10 == 0 ? 0 : rng.NextDouble() * 5_000);
+            }
+            const double maxT = 150_000;
+            var flatManaged = new FlatPrimitiveBvh<Aabb, AabbOps>();
+            flatManaged.Build(boxes);
+            var dynamicManaged = new DynamicPrimitiveTree<Aabb, AabbOps>(4, marginAbsolute: 50);
+            var shapesManaged = new FlatPrimitiveBvh<Shape, ShapeOps>();
+            shapesManaged.Build(shapes);
+
+            var flat = new NativeFlatPrimitiveBvh<Aabb, AabbOps>(boxes.Length, Allocator.TempJob);
+            var dynamic = new NativeDynamicPrimitiveTree<Aabb, AabbOps>(4, Allocator.TempJob, marginAbsolute: 50);
+            var nShapes = new NativeFlatPrimitiveBvh<Shape, ShapeOps>(shapes.Length, Allocator.TempJob);
+            var nCasts = new NativeArray<SphereCast>(casts, Allocator.TempJob);
+            var results = new NativeArray<BvhHit>(3 * QueryCount, Allocator.TempJob);
+            var any = new NativeArray<bool>(3 * QueryCount, Allocator.TempJob);
+            try
+            {
+                flat.Build(boxes);
+                nShapes.Build(shapes);
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    dynamicManaged.CreateProxy(boxes[i], i);
+                    dynamic.CreateProxy(boxes[i], i);
+                }
+
+                // Act
+                new SphereCastJob { Flat = flat, Dynamic = dynamic, Shapes = nShapes, Casts = nCasts, MaxT = maxT, Results = results, Any = any }.Schedule().Complete();
+
+                // Assert
+                var hits = new int[3];
+                for (int q = 0; q < QueryCount; q++)
+                {
+                    SphereCast cast = casts[q];
+                    var expected = new BvhHit[3];
+                    expected[0].Index = flatManaged.CastClosest(ref cast, maxT, out expected[0].Distance);
+                    expected[1].Index = dynamicManaged.CastClosest(ref cast, maxT, out expected[1].Distance);
+                    expected[2].Index = shapesManaged.CastClosest(ref cast, maxT, out expected[2].Distance);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        BvhHit actual = results[3 * q + k];
+                        Assert.That(actual.Index, Is.EqualTo(expected[k].Index), $"index of cast {q}, case {k}");
+                        Assert.That(actual.Distance, Is.EqualTo(expected[k].Distance), $"distance of cast {q}, case {k}");
+                        Assert.That(any[3 * q + k], Is.EqualTo(expected[k].Index >= 0), $"any hit of cast {q}, case {k}");
+                        if (actual.Index >= 0) hits[k]++;
+                    }
+                    Assert.That(results[3 * q + 1].Index, Is.EqualTo(results[3 * q].Index), $"flat and dynamic index of cast {q}");
+                }
+                for (int k = 0; k < 3; k++)
+                {
+                    Assert.That(hits[k], Is.GreaterThan(QueryCount / 10), $"few hits in case {k}; the comparison proves little");
+                    Assert.That(hits[k], Is.LessThan(QueryCount), $"no misses in case {k}");
+                }
+            }
+            finally
+            {
+                flat.Dispose(); dynamic.Dispose(); nShapes.Dispose(); nCasts.Dispose(); results.Dispose(); any.Dispose();
+            }
+        }
+
+        [Test]
         public void JobSafety_GuardsTheTreeAndTheContainersInItsOps()
         {
 #if !ENABLE_UNITY_COLLECTIONS_CHECKS
@@ -1102,6 +1174,40 @@ namespace BurstSmokeTest.Tests
                 sum = new HitSum();
                 Shapes.Query(ref shapeVolume, ref sum);
                 Results[3 * q + 2] = sum;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sphere casts on a flat and a dynamic tree of boxes and on a flat tree of shapes. Writes three closest hits and
+    /// three any-hit answers per cast, in that order.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct SphereCastJob : IJob
+    {
+        [ReadOnly] public NativeFlatPrimitiveBvh<Aabb, AabbOps> Flat;
+        [ReadOnly] public NativeDynamicPrimitiveTree<Aabb, AabbOps> Dynamic;
+        [ReadOnly] public NativeFlatPrimitiveBvh<Shape, ShapeOps> Shapes;
+        [ReadOnly] public NativeArray<SphereCast> Casts;
+        public double MaxT;
+        public NativeArray<BvhHit> Results;
+        public NativeArray<bool> Any;
+
+        public void Execute()
+        {
+            for (int q = 0; q < Casts.Length; q++)
+            {
+                SphereCast cast = Casts[q];
+                BvhHit hit;
+                hit.Index = Flat.CastClosest(ref cast, MaxT, out hit.Distance);
+                Results[3 * q] = hit;
+                Any[3 * q] = Flat.CastAny(ref cast, MaxT);
+                hit.Index = Dynamic.CastClosest(ref cast, MaxT, out hit.Distance);
+                Results[3 * q + 1] = hit;
+                Any[3 * q + 1] = Dynamic.CastAny(ref cast, MaxT);
+                hit.Index = Shapes.CastClosest(ref cast, MaxT, out hit.Distance);
+                Results[3 * q + 2] = hit;
+                Any[3 * q + 2] = Shapes.CastAny(ref cast, MaxT);
             }
         }
     }

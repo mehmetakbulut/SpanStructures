@@ -131,6 +131,54 @@ namespace SpanStructures
             return t >= 0 && IsValid ? t : double.PositiveInfinity;
         }
 
+        /// <summary>
+        /// Distance a sphere of radius <paramref name="r"/> travels along the normalized ray before it touches this
+        /// triangle, 0 if it touches at the start, +inf if it never does or the triangle is degenerate. With r = 0 this
+        /// is <see cref="Ray"/>. +inf for a negative or NaN r.
+        /// <para>
+        /// The sphere first touches the face where its center reaches the plane moved by r toward the origin, if that
+        /// point projects inside the triangle. Otherwise it first touches an edge or a vertex: the earliest of the three
+        /// vertex spheres and the three edge cylinders of radius r. Adjacent triangles share those, so a sphere cannot
+        /// slip between them.
+        /// </para>
+        /// </summary>
+        public readonly double SweepSphere(in RayQuery q, double r)
+        {
+            if (!(r > 0)) return r == 0 ? Ray(q) : double.PositiveInfinity;
+            Normal(out double nx, out double ny, out double nz);
+            double nn = nx * nx + ny * ny + nz * nz;
+            if (!(nn > 0)) return double.PositiveInfinity;
+            double start = DistanceSq(q.OX, q.OY, q.OZ);
+            if (start <= r * r) return 0;
+            if (double.IsNaN(start)) return double.PositiveInfinity;
+            // m and nd are the height of the origin above the plane and the rate it changes, both times |n|
+            double m = nx * (q.OX - AX) + ny * (q.OY - AY) + nz * (q.OZ - AZ);
+            double nd = nx * q.DX + ny * q.DY + nz * q.DZ;
+            double gap = (m < 0 ? -m : m) - r * System.Math.Sqrt(nn);
+            if (gap > 0)
+            {
+                // The origin is outside the slab of thickness 2r around the plane. A sphere that moves away from the
+                // plane still goes on to the edges: the normal of a sliver is mostly rounding, and its edges are not.
+                double approach = m > 0 ? -nd : nd;
+                if (approach > 0)
+                {
+                    double t = gap / approach;
+                    double x = q.OX + t * q.DX, y = q.OY + t * q.DY, z = q.OZ + t * q.DZ;
+                    if (Side(AX, AY, AZ, BX, BY, BZ, x, y, z, nx, ny, nz) >= 0 &&
+                        Side(BX, BY, BZ, CX, CY, CZ, x, y, z, nx, ny, nz) >= 0 &&
+                        Side(CX, CY, CZ, AX, AY, AZ, x, y, z, nx, ny, nz) >= 0) return t;
+                }
+            }
+            double best = new Sphere4(AX, AY, AZ, r).Ray(q.OX, q.OY, q.OZ, q.DX, q.DY, q.DZ);
+            double e = new Sphere4(BX, BY, BZ, r).Ray(q.OX, q.OY, q.OZ, q.DX, q.DY, q.DZ);
+            if (e < best) best = e;
+            e = new Sphere4(CX, CY, CZ, r).Ray(q.OX, q.OY, q.OZ, q.DX, q.DY, q.DZ);
+            if (e < best) best = e;
+            best = new Capsule(AX, AY, AZ, BX, BY, BZ, r).BodyRay(q, best);
+            best = new Capsule(BX, BY, BZ, CX, CY, CZ, r).BodyRay(q, best);
+            return new Capsule(CX, CY, CZ, AX, AY, AZ, r).BodyRay(q, best);
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static double Pick(double x, double y, double z, int axis) => axis == 0 ? x : axis == 1 ? y : z;
 

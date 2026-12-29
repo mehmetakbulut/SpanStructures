@@ -358,6 +358,28 @@ namespace SpanStructures
             var ops = new SphereOps();
             return DynamicTree<Sphere4, SphereOps>.RayCastAny(s, nodes, spheres, ray, maxT, ref ops, ref filter);
         }
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.CastClosest{TQ}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, ref TQ, double, out double)"/>.</summary>
+        public static int CastClosest<TQ>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                          ref TQ cast, double maxT, out double hitT) where TQ : struct, ICastQuery<Sphere4> =>
+            DynamicTree<Sphere4, SphereOps>.CastClosest(s, nodes, spheres, ref cast, maxT, out hitT);
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.CastClosest{TQ, TF}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, ref TQ, double, ref TF, out double)"/>.</summary>
+        public static int CastClosest<TQ, TF>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                              ref TQ cast, double maxT, ref TF filter, out double hitT)
+            where TQ : struct, ICastQuery<Sphere4> where TF : struct, IRayFilter =>
+            DynamicTree<Sphere4, SphereOps>.CastClosest(s, nodes, spheres, ref cast, maxT, ref filter, out hitT);
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.CastAny{TQ}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, ref TQ, double)"/>.</summary>
+        public static bool CastAny<TQ>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                       ref TQ cast, double maxT) where TQ : struct, ICastQuery<Sphere4> =>
+            DynamicTree<Sphere4, SphereOps>.CastAny(s, nodes, spheres, ref cast, maxT);
+
+        /// <summary>Sphere overload of <see cref="DynamicTree{T, TOps}.CastAny{TQ, TF}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, ref TQ, double, ref TF)"/>.</summary>
+        public static bool CastAny<TQ, TF>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres,
+                                           ref TQ cast, double maxT, ref TF filter)
+            where TQ : struct, ICastQuery<Sphere4> where TF : struct, IRayFilter =>
+            DynamicTree<Sphere4, SphereOps>.CastAny(s, nodes, spheres, ref cast, maxT, ref filter);
     }
 
     /// <summary>
@@ -577,6 +599,107 @@ namespace SpanStructures
                 if (n.Child1 == Null)
                 {
                     double t = ops.Ray(prims[id], ray);
+                    if (t <= maxT && t < double.PositiveInfinity && filter.Accept(n.Child2, t)) return true;
+                }
+                else
+                {
+                    stack[sp++] = n.Child1;
+                    stack[sp++] = n.Child2;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Closest hit of a moving shape with t &lt;= maxT, front to back: <see cref="RayCastClosest(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, in RayQuery, double, ref TOps, out double)"/>
+        /// with the two tests of <paramref name="cast"/> in place of the ray's. Ties go to the lowest user data. Returns
+        /// the user data or -1; keep user data non-negative. <paramref name="hitT"/> is the hit distance, or maxT on a miss.
+        /// Boxes are tested against hitT widened by <see cref="FlatBvh.Slack"/>; primitives are compared exactly.
+        /// </summary>
+        public static int CastClosest<TQ>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                          ref TQ cast, double maxT, out double hitT) where TQ : struct, ICastQuery<T>
+        {
+            var all = new AcceptEveryHit();
+            return CastClosest(s, nodes, prims, ref cast, maxT, ref all, out hitT);
+        }
+
+        /// <summary>
+        /// Closest hit of a moving shape that <paramref name="filter"/> accepts, with the rules of the unfiltered overload.
+        /// The filter is only asked about hits that would become the closest so far, in traversal order.
+        /// </summary>
+        public static int CastClosest<TQ, TF>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                              ref TQ cast, double maxT, ref TF filter, out double hitT)
+            where TQ : struct, ICastQuery<T> where TF : struct, IRayFilter
+        {
+            hitT = maxT;
+            int best = -1;
+            bool found = false;
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return best;
+            Span<int> stack = stackalloc int[StackSize];
+            int sp = 0;
+            if (cast.Enter(nodes[s.Root].Box, hitT * FlatBvh.Slack) < double.PositiveInfinity) stack[sp++] = s.Root;
+            while (sp > 0)
+            {
+                int id = stack[--sp];
+                ref readonly var n = ref nodes[id];
+                if (n.Child1 == Null)
+                {
+                    double t = cast.Hit(prims[id]);
+                    // closed at maxT: a hit exactly at hitT counts while nothing is found yet; a miss is +inf and never counts
+                    if ((t < hitT || (t == hitT && t < double.PositiveInfinity && (!found || n.Child2 < best)))
+                        && filter.Accept(n.Child2, t)) { hitT = t; best = n.Child2; found = true; }
+                    continue;
+                }
+                double tMax = hitT * FlatBvh.Slack;
+                double t1 = cast.Enter(nodes[n.Child1].Box, tMax);
+                double t2 = cast.Enter(nodes[n.Child2].Box, tMax);
+                bool h1 = t1 < double.PositiveInfinity, h2 = t2 < double.PositiveInfinity;
+                if (t1 <= t2)
+                {
+                    if (h2) stack[sp++] = n.Child2;
+                    if (h1) stack[sp++] = n.Child1;
+                }
+                else
+                {
+                    if (h1) stack[sp++] = n.Child1;
+                    if (h2) stack[sp++] = n.Child2;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// True if a moving shape touches any primitive with t &lt;= maxT. The same answer as whether CastClosest finds a
+        /// hit, but it stops at the first one it meets. That one depends on the tree's shape, so it is not reported.
+        /// </summary>
+        public static bool CastAny<TQ>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                       ref TQ cast, double maxT) where TQ : struct, ICastQuery<T>
+        {
+            var all = new AcceptEveryHit();
+            return CastAny(s, nodes, prims, ref cast, maxT, ref all);
+        }
+
+        /// <summary>
+        /// True if a moving shape touches any primitive with t &lt;= maxT that <paramref name="filter"/> accepts. Stops at
+        /// the first accepted hit, so the filter may not see the others.
+        /// </summary>
+        public static bool CastAny<TQ, TF>(in DynamicTreeState s, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<T> prims,
+                                           ref TQ cast, double maxT, ref TF filter)
+            where TQ : struct, ICastQuery<T> where TF : struct, IRayFilter
+        {
+            if (s.Root == Null || nodes.Length < s.Capacity || prims.Length < s.Capacity) return false;
+            double tMax = maxT * FlatBvh.Slack;
+            Span<int> stack = stackalloc int[StackSize];
+            int sp = 0;
+            stack[sp++] = s.Root;
+            while (sp > 0)
+            {
+                int id = stack[--sp];
+                ref readonly var n = ref nodes[id];
+                if (!(cast.Enter(n.Box, tMax) < double.PositiveInfinity)) continue;
+                if (n.Child1 == Null)
+                {
+                    double t = cast.Hit(prims[id]);
                     if (t <= maxT && t < double.PositiveInfinity && filter.Accept(n.Child2, t)) return true;
                 }
                 else

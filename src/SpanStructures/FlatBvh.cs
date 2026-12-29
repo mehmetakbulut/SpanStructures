@@ -218,6 +218,28 @@ namespace SpanStructures
             return FlatBvh<Sphere4, SphereOps>.RayCastAny(nodes, prims, leafToInput, ray, maxT, ref ops, ref filter);
         }
 
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.CastClosest{TQ}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, ref TQ, double, out double)"/>.</summary>
+        public static int CastClosest<TQ>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                          ref TQ cast, double maxT, out double hitT) where TQ : struct, ICastQuery<Sphere4> =>
+            FlatBvh<Sphere4, SphereOps>.CastClosest(nodes, prims, leafToInput, ref cast, maxT, out hitT);
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.CastClosest{TQ, TF}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, ref TQ, double, ref TF, out double)"/>.</summary>
+        public static int CastClosest<TQ, TF>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                              ref TQ cast, double maxT, ref TF filter, out double hitT)
+            where TQ : struct, ICastQuery<Sphere4> where TF : struct, IRayFilter =>
+            FlatBvh<Sphere4, SphereOps>.CastClosest(nodes, prims, leafToInput, ref cast, maxT, ref filter, out hitT);
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.CastAny{TQ}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, ref TQ, double)"/>.</summary>
+        public static bool CastAny<TQ>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                       ref TQ cast, double maxT) where TQ : struct, ICastQuery<Sphere4> =>
+            FlatBvh<Sphere4, SphereOps>.CastAny(nodes, prims, leafToInput, ref cast, maxT);
+
+        /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.CastAny{TQ, TF}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, ref TQ, double, ref TF)"/>.</summary>
+        public static bool CastAny<TQ, TF>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
+                                           ref TQ cast, double maxT, ref TF filter)
+            where TQ : struct, ICastQuery<Sphere4> where TF : struct, IRayFilter =>
+            FlatBvh<Sphere4, SphereOps>.CastAny(nodes, prims, leafToInput, ref cast, maxT, ref filter);
+
         /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Nearest"/>.</summary>
         public static int Nearest(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<Sphere4> prims, ReadOnlySpan<int> leafToInput,
                                   double x, double y, double z, out double distance)
@@ -573,6 +595,110 @@ namespace SpanStructures
                     for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
                     {
                         double t = ops.Ray(prims[k], ray);
+                        if (t <= maxT && t < double.PositiveInfinity && filter.Accept(leafToInput[k], t)) return true;
+                    }
+                }
+                if (sp == 0) return false;
+                i = stack[--sp];
+            }
+        }
+
+        /// <summary>
+        /// Closest hit of a moving shape with t &lt;= maxT, front to back with early-out: <see cref="RayCastClosest(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, in RayQuery, double, ref TOps, out double)"/>
+        /// with the two tests of <paramref name="cast"/> in place of the ray's. Returns the input index or -1. Ties go
+        /// to the lowest input index. <paramref name="hitT"/> is the hit distance, or maxT on a miss. Nodes are tested
+        /// against hitT widened by <see cref="FlatBvh.Slack"/>; primitives are compared exactly.
+        /// </summary>
+        public static int CastClosest<TQ>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                          ref TQ cast, double maxT, out double hitT) where TQ : struct, ICastQuery<T>
+        {
+            var all = new AcceptEveryHit();
+            return CastClosest(nodes, prims, leafToInput, ref cast, maxT, ref all, out hitT);
+        }
+
+        /// <summary>
+        /// Closest hit of a moving shape that <paramref name="filter"/> accepts, with the rules of the unfiltered overload.
+        /// The filter is only asked about hits that would become the closest so far, in traversal order.
+        /// </summary>
+        public static int CastClosest<TQ, TF>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                              ref TQ cast, double maxT, ref TF filter, out double hitT)
+            where TQ : struct, ICastQuery<T> where TF : struct, IRayFilter
+        {
+            hitT = maxT;
+            int best = -1;
+            bool found = false;
+            if (nodes.Length == 0) return best;
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
+            int sp = 0;
+            if (cast.Enter(nodes[0].Box, hitT * FlatBvh.Slack) < double.PositiveInfinity) stack[sp++] = 0;
+            while (sp > 0)
+            {
+                int i = stack[--sp];
+                ref readonly var n = ref nodes[i];
+                if (n.Count > 0)
+                {
+                    for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
+                    {
+                        double t = cast.Hit(prims[k]);
+                        int idx = leafToInput[k];
+                        // closed at maxT: a hit exactly at hitT counts while nothing is found yet; a miss is +inf and never counts
+                        if ((t < hitT || (t == hitT && t < double.PositiveInfinity && (!found || idx < best)))
+                            && filter.Accept(idx, t)) { hitT = t; best = idx; found = true; }
+                    }
+                    continue;
+                }
+                // Enter returns +inf for misses and for entries beyond the widened hitT; entries up to it are kept for tie-breaking
+                int l = i + 1, rr = n.Start;
+                double tMax = hitT * FlatBvh.Slack;
+                double tl = cast.Enter(nodes[l].Box, tMax);
+                double tr = cast.Enter(nodes[rr].Box, tMax);
+                bool hl = tl < double.PositiveInfinity, hr = tr < double.PositiveInfinity;
+                if (tl <= tr)
+                {
+                    if (hr) stack[sp++] = rr;
+                    if (hl) stack[sp++] = l;
+                }
+                else
+                {
+                    if (hl) stack[sp++] = l;
+                    if (hr) stack[sp++] = rr;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// True if a moving shape touches any primitive with t &lt;= maxT. The same answer as whether CastClosest finds a
+        /// hit, but it stops at the first one it meets. That one depends on the tree's shape, so it is not reported.
+        /// </summary>
+        public static bool CastAny<TQ>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                       ref TQ cast, double maxT) where TQ : struct, ICastQuery<T>
+        {
+            var all = new AcceptEveryHit();
+            return CastAny(nodes, prims, leafToInput, ref cast, maxT, ref all);
+        }
+
+        /// <summary>
+        /// True if a moving shape touches any primitive with t &lt;= maxT that <paramref name="filter"/> accepts. Stops at
+        /// the first accepted hit, so the filter may not see the others.
+        /// </summary>
+        public static bool CastAny<TQ, TF>(ReadOnlySpan<FlatBvhNode> nodes, ReadOnlySpan<T> prims, ReadOnlySpan<int> leafToInput,
+                                           ref TQ cast, double maxT, ref TF filter)
+            where TQ : struct, ICastQuery<T> where TF : struct, IRayFilter
+        {
+            if (nodes.Length == 0) return false;
+            double tMax = maxT * FlatBvh.Slack;
+            Span<int> stack = stackalloc int[FlatBvh.StackSize];
+            int sp = 0, i = 0;
+            while (true)
+            {
+                ref readonly var n = ref nodes[i];
+                if (cast.Enter(n.Box, tMax) < double.PositiveInfinity)
+                {
+                    if (n.Count == 0) { stack[sp++] = n.Start; i++; continue; }
+                    for (int k = n.Start, e = n.Start + n.Count; k < e; k++)
+                    {
+                        double t = cast.Hit(prims[k]);
                         if (t <= maxT && t < double.PositiveInfinity && filter.Accept(leafToInput[k], t)) return true;
                     }
                 }

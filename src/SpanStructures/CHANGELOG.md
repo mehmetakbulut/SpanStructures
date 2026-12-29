@@ -15,6 +15,9 @@
 - Burst jobs `FlatBvhRayCastAnyJob<T, TOps>`, `DynamicTreeRayCastAnyJob<T, TOps>`, `FlatSphereBvhRayCastAnyJob` and `DynamicSphereTreeRayCastAnyJob`.
 - `Query` on every tree, owner and native container: visits the primitives in a volume the caller defines with `IVolumeQuery<T>`, a node test and an exact test. It reports to an `IHitVisitor` and works inside Burst jobs.
 - `PrimitiveVolume<T, TOps>`: a ready-made volume for `Query` that is a primitive of the tree's own type, tested with the pair tests of its ops. With `Shape`, the volume can be a sphere, a box or a capsule over a mixed scene.
+- `CastClosest` and `CastAny` on every tree, owner and native container: the first primitive a moving shape touches, and the distance it travels. The shape is a struct that implements `ICastQuery<T>`, a node test and an exact test. Both take an optional `IRayFilter` and work inside Burst jobs.
+- `SphereCast`: a sphere moving along a ray, over a tree of `Sphere4`, `Aabb`, `Capsule`, `Triangle` or `Shape`. With radius 0 it gives the results of the ray cast.
+- `SweepSphere` on `Sphere4`, `Aabb`, `Capsule` and `Triangle`: the distance a moving sphere travels before it touches the primitive, in closed form.
 
 ## [0.1.0] - 2026-12-24
 

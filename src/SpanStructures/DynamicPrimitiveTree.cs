@@ -140,6 +140,24 @@ namespace SpanStructures
         public bool RayCastAny<TF>(in RayQuery ray, double maxT, ref TF filter) where TF : struct, IRayFilter =>
             DynamicTree<T, TOps>.RayCastAny(_state, _nodes, _prims, ray, maxT, ref _ops, ref filter);
 
+        /// <inheritdoc cref="DynamicTree{T, TOps}.CastClosest{TQ}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, ref TQ, double, out double)"/>
+        public int CastClosest<TQ>(ref TQ cast, double maxT, out double hitT) where TQ : struct, ICastQuery<T> =>
+            DynamicTree<T, TOps>.CastClosest(_state, _nodes, _prims, ref cast, maxT, out hitT);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.CastClosest{TQ, TF}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, ref TQ, double, ref TF, out double)"/>
+        public int CastClosest<TQ, TF>(ref TQ cast, double maxT, ref TF filter, out double hitT)
+            where TQ : struct, ICastQuery<T> where TF : struct, IRayFilter =>
+            DynamicTree<T, TOps>.CastClosest(_state, _nodes, _prims, ref cast, maxT, ref filter, out hitT);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.CastAny{TQ}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, ref TQ, double)"/>
+        public bool CastAny<TQ>(ref TQ cast, double maxT) where TQ : struct, ICastQuery<T> =>
+            DynamicTree<T, TOps>.CastAny(_state, _nodes, _prims, ref cast, maxT);
+
+        /// <inheritdoc cref="DynamicTree{T, TOps}.CastAny{TQ, TF}(in DynamicTreeState, ReadOnlySpan{DynamicTreeNode}, ReadOnlySpan{T}, ref TQ, double, ref TF)"/>
+        public bool CastAny<TQ, TF>(ref TQ cast, double maxT, ref TF filter)
+            where TQ : struct, ICastQuery<T> where TF : struct, IRayFilter =>
+            DynamicTree<T, TOps>.CastAny(_state, _nodes, _prims, ref cast, maxT, ref filter);
+
         /// <summary>Returns the number of leaves, or -1 if the structure is inconsistent.</summary>
         public int Validate() => DynamicTree.Validate(_state, _nodes);
     }

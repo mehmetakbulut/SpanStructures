@@ -171,6 +171,24 @@ namespace SpanStructures
         public bool RayCastAny<TF>(in RayQuery ray, double maxT, ref TF filter) where TF : struct, IRayFilter =>
             FlatBvh<T, TOps>.RayCastAny(Nodes, Primitives, LeafToInput, ray, maxT, ref _ops, ref filter);
 
+        /// <inheritdoc cref="FlatBvh{T, TOps}.CastClosest{TQ}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, ref TQ, double, out double)"/>
+        public int CastClosest<TQ>(ref TQ cast, double maxT, out double hitT) where TQ : struct, ICastQuery<T> =>
+            FlatBvh<T, TOps>.CastClosest(Nodes, Primitives, LeafToInput, ref cast, maxT, out hitT);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.CastClosest{TQ, TF}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, ref TQ, double, ref TF, out double)"/>
+        public int CastClosest<TQ, TF>(ref TQ cast, double maxT, ref TF filter, out double hitT)
+            where TQ : struct, ICastQuery<T> where TF : struct, IRayFilter =>
+            FlatBvh<T, TOps>.CastClosest(Nodes, Primitives, LeafToInput, ref cast, maxT, ref filter, out hitT);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.CastAny{TQ}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, ref TQ, double)"/>
+        public bool CastAny<TQ>(ref TQ cast, double maxT) where TQ : struct, ICastQuery<T> =>
+            FlatBvh<T, TOps>.CastAny(Nodes, Primitives, LeafToInput, ref cast, maxT);
+
+        /// <inheritdoc cref="FlatBvh{T, TOps}.CastAny{TQ, TF}(ReadOnlySpan{FlatBvhNode}, ReadOnlySpan{T}, ReadOnlySpan{int}, ref TQ, double, ref TF)"/>
+        public bool CastAny<TQ, TF>(ref TQ cast, double maxT, ref TF filter)
+            where TQ : struct, ICastQuery<T> where TF : struct, IRayFilter =>
+            FlatBvh<T, TOps>.CastAny(Nodes, Primitives, LeafToInput, ref cast, maxT, ref filter);
+
         /// <inheritdoc cref="FlatBvh{T, TOps}.Nearest"/>
         public int Nearest(double x, double y, double z, out double distance) =>
             FlatBvh<T, TOps>.Nearest(Nodes, Primitives, LeafToInput, x, y, z, ref _ops, out distance);

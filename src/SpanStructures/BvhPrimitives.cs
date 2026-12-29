@@ -238,6 +238,14 @@ namespace SpanStructures
             double t = -b - System.Math.Sqrt(disc);
             return t < 0 ? 0 : t;
         }
+        /// <summary>
+        /// Distance a sphere of radius <paramref name="r"/> travels along the normalized ray before it touches this
+        /// sphere, 0 if it touches at the start, +inf if it never does: the ray against the sphere of radius R + r.
+        /// With r = 0 this is <see cref="Ray"/>. +inf for a negative or NaN r.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly double SweepSphere(in RayQuery q, double r) =>
+            r >= 0 ? new Sphere4(X, Y, Z, R + r).Ray(q.OX, q.OY, q.OZ, q.DX, q.DY, q.DZ) : double.PositiveInfinity;
     }
 
     /// <summary>
@@ -280,6 +288,39 @@ namespace SpanStructures
         bool Overlaps(in T item);
     }
 
+    /// <summary>
+    /// A moving shape for the <c>CastClosest</c> and <c>CastAny</c> methods of the trees, such as <see cref="SphereCast"/>:
+    /// the distance it travels before it touches an item. A cast is a ray cast with these two tests in place of the
+    /// ray's. Implement it as a struct so the JIT (or Burst) specializes and inlines it; it is passed by <c>ref</c> and
+    /// may hold context.
+    /// <para>
+    /// Rules every implementation must follow. If one is broken, a cast can miss items, and which ones depends on the
+    /// shape of the tree:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><see cref="Hit"/> is closed, like <see cref="IPrimitiveOps{T}.Ray"/>: the first t &gt;= 0 at which the
+    /// shape touches the item, 0 if it touches at the start, +inf if it never does. +inf or NaN for an item with a NaN
+    /// field, or one its type calls invalid.</item>
+    /// <item><see cref="Enter"/> is conservative: no greater than <see cref="Hit"/> of any item whose box lies inside
+    /// the node box, unless that is above tMax. The box of an item is its
+    /// <see cref="IPrimitiveOps{T}.Bounds"/> in a FlatBvh and its <see cref="IPrimitiveOps{T}.FatBounds"/> in a
+    /// DynamicTree. The trees pass the closest hit so far times <see cref="FlatBvh.Slack"/> as tMax, which covers a
+    /// relative rounding error of 2^-40 in the distance; the cast covers any other rounding between its two tests.</item>
+    /// <item><see cref="Enter"/> is monotone: a box that contains another is entered no later.</item>
+    /// <item>No exceptions, allocation or managed references.</item>
+    /// </list>
+    /// </summary>
+    public interface ICastQuery<T> where T : unmanaged
+    {
+        /// <summary>
+        /// Node test: a lower bound of <see cref="Hit"/> for every item inside <paramref name="nodeBox"/>, or +inf if
+        /// none can be hit within <paramref name="tMax"/>. +inf skips the branch; the nearer of two children is visited first.
+        /// </summary>
+        double Enter(in Box3 nodeBox, double tMax);
+        /// <summary>Exact test of one item: the distance at which the shape first touches it, or +inf.</summary>
+        double Hit(in T item);
+    }
+
     /// <summary>Receives each overlapping pair once, a &lt; b not guaranteed.</summary>
     public interface IPairVisitor
     {
@@ -288,14 +329,15 @@ namespace SpanStructures
     }
 
     /// <summary>
-    /// Decides which hits of a ray cast count, for example to ignore the shooter or to let a ray through a hole in a wall.
+    /// Decides which hits of a ray cast or a shape cast count, for example to ignore the shooter or to let a ray through a hole in a wall.
     /// Implement as a struct so the JIT (or Burst) specializes and inlines it; it is passed by <c>ref</c> and may collect data.
     /// </summary>
     public interface IRayFilter
     {
         /// <summary>
         /// Receives a hit: its input index (FlatBvh) or user data (DynamicTree), and the distance
-        /// <see cref="IPrimitiveOps{T}.Ray"/> returned, which is where the ray enters the primitive (0 if it starts inside).
+        /// <see cref="IPrimitiveOps{T}.Ray"/> or <see cref="ICastQuery{T}.Hit"/> returned, which is where the ray enters the
+        /// primitive (0 if it starts inside).
         /// Return false to ignore the primitive, and the ray continues past it. Hits arrive in no particular order, each
         /// primitive at most once. The result must not depend on earlier calls if the cast is to be independent of tree shape.
         /// </summary>

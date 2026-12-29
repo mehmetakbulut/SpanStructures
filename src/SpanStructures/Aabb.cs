@@ -68,6 +68,39 @@ namespace SpanStructures
         public readonly double Ray(in RayQuery q) =>
             IsValid ? ToBox3().RayEnter(q.OX, q.OY, q.OZ, q.IX, q.IY, q.IZ, double.PositiveInfinity) : double.PositiveInfinity;
 
+        /// <summary>
+        /// Distance a sphere of radius <paramref name="r"/> travels along the normalized ray before it touches this box,
+        /// 0 if it touches at the start, +inf if it never does: the ray against the box with its faces moved out by r
+        /// and its edges and corners rounded. With r = 0 this is <see cref="Ray"/>. +inf for a negative or NaN r.
+        /// <para>
+        /// The ray enters the box grown by r at a point beside a face, an edge or a corner of this box. Beside a face
+        /// that point is the hit. Beside an edge the hit is on the capsule around that edge, and beside a corner on the
+        /// capsule around one of its three edges; no other part can be hit first.
+        /// </para>
+        /// </summary>
+        public readonly double SweepSphere(in RayQuery q, double r)
+        {
+            if (!(r > 0)) return r == 0 ? Ray(q) : double.PositiveInfinity;
+            if (!IsValid) return double.PositiveInfinity;
+            Box3 grown;
+            grown.MinX = MinX - r; grown.MinY = MinY - r; grown.MinZ = MinZ - r;
+            grown.MaxX = MaxX + r; grown.MaxY = MaxY + r; grown.MaxZ = MaxZ + r;
+            double t = grown.RayEnter(q.OX, q.OY, q.OZ, q.IX, q.IY, q.IZ, double.PositiveInfinity);
+            if (!(t < double.PositiveInfinity)) return double.PositiveInfinity;
+            // where the ray enters the grown box, or its origin if that is inside
+            double px = q.OX + t * q.DX, py = q.OY + t * q.DY, pz = q.OZ + t * q.DZ;
+            bool ox = px < MinX || px > MaxX, oy = py < MinY || py > MaxY, oz = pz < MinZ || pz > MaxZ;
+            int outside = (ox ? 1 : 0) + (oy ? 1 : 0) + (oz ? 1 : 0);
+            if (outside < 2) return t;
+            // the corner nearest to the point; on an axis where the point is inside, the edge spans the box
+            double cx = px < MinX ? MinX : MaxX, cy = py < MinY ? MinY : MaxY, cz = pz < MinZ ? MinZ : MaxZ;
+            double best = double.PositiveInfinity, e;
+            if (outside == 3 || !ox) { e = new Capsule(MinX, cy, cz, MaxX, cy, cz, r).Ray(q); if (e < best) best = e; }
+            if (outside == 3 || !oy) { e = new Capsule(cx, MinY, cz, cx, MaxY, cz, r).Ray(q); if (e < best) best = e; }
+            if (outside == 3 || !oz) { e = new Capsule(cx, cy, MinZ, cx, cy, MaxZ, r).Ray(q); if (e < best) best = e; }
+            return best;
+        }
+
         /// <summary>Overlap when the separation on every axis is negative; touching boxes do not overlap.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool Overlaps(in Aabb o) =>

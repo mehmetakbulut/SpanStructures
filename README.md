@@ -2,8 +2,8 @@
 
 Allocation-free bounding volume hierarchies over spheres and other primitives, in double precision, for .NET and Unity.
 
-- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, volume, closest-ray, any-hit ray, nearest-neighbor and pair queries.
-- Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates. Sphere, point, volume and ray queries.
+- Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, volume, closest-ray, any-hit ray, shape-cast, nearest-neighbor and pair queries.
+- Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates. Sphere, point, volume, ray and shape-cast queries.
 
 Each tree comes as static methods over spans you allocate, and as an owner class that holds its arrays for you. Both exist for any primitive and as a shorthand for spheres:
 
@@ -62,6 +62,10 @@ bvh.ForEachOverlappingPair(ref pairs);                                     // 1 
 var volume = new BoxVolume { Box = new Aabb(4, -1, -1, 7, 1, 1) };
 count = new CountVisitor();
 bvh.Query(ref volume, ref count);                                          // count.Count == 2
+
+// A shape cast finds what a moving shape touches first; see "Shape casts".
+var cast = new SphereCast(-10, 0, 0, 1, 0, 0, r: 0.5);
+int first = bvh.CastClosest(ref cast, maxT: 100, out double castT);        // 0, at castT = 8.5
 
 bvh.Set(0, new Sphere4(4, 0, 0, 1));
 bvh.RefitOrRebuild(); // rebuilds only when the refitted tree has degraded
@@ -129,7 +133,7 @@ The types are in the `SpanStructures` namespace.
 - The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhRayCastAnyJob`, `FlatSphereBvhNearestJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob`, `DynamicSphereTreeRayCastJob` and `DynamicSphereTreeRayCastAnyJob`.
 - Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Closest-ray and nearest queries write one `BvhHit` per query, any-hit rays one `bool`. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
 
-The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`, `IRayFilter` or `IVolumeQuery<T>`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
+The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`, `IRayFilter`, `IVolumeQuery<T>` or `ICastQuery<T>`. There are no ready-made jobs for shape casts yet. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
 
 ```csharp
 var tree = new NativeFlatSphereBvh(spheres.Length, Allocator.Persistent);
@@ -189,7 +193,7 @@ The sphere jobs are not generic and need no registration.
 - No allocations, exceptions, recursion or LINQ.
   - Build and traversal use fixed `stackalloc` stacks of 128 entries.
   - The builder stops using SAH below depth 48 and `DynamicTree` is AVL-balanced, so the stacks cannot overflow.
-- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload. Ray casts take an optional `IRayFilter` and volume queries an `IVolumeQuery<T>`, also generic structs.
+- Queries report input indices to generic struct visitors (`IHitVisitor`, `IPairVisitor`). Each caller maps indices to its own payload. Ray casts and shape casts take an optional `IRayFilter`, volume queries an `IVolumeQuery<T>` and shape casts an `ICastQuery<T>`, also generic structs.
 - Primitive geometry lives in an ops struct passed by `ref`, whose methods take the primitive `in`. Methods on the primitive itself would copy it at every call on Mono and IL2CPP, which keep the defensive copy C# makes for `ReadOnlySpan<T>` elements. The ops can carry unmanaged context, such as a vertex buffer.
 - The generic code lives on generic static classes (`FlatBvh<T, TOps>`), so arrays and spans convert to the span parameters and visitor types are still inferred.
 - With IL2CPP's "Faster (smaller) builds" setting, full generic sharing may share code across value-type instantiations and slow `FlatBvh<T, TOps>` down; prefer "Faster runtime" until this is measured.
@@ -271,6 +275,39 @@ var count = new CountVisitor();
 bvh.Query(ref volume, ref count);                                            // count.Count == 2
 ```
 
+## Shape casts
+
+`CastClosest` finds the first primitive a moving shape touches, and how far the shape travels before it does. `CastAny` only says whether it touches anything within `maxT`. Both are on the two trees, their owners and the native containers, and take an optional `IRayFilter`.
+
+```csharp
+var cast = new SphereCast(ox, oy, oz, dx, dy, dz, r: 0.5);     // the direction is normalized
+int hit = bvh.CastClosest(ref cast, maxT: 100, out double t);  // input index or -1; the center is at origin + t * direction
+bool blocked = bvh.CastAny(ref cast, maxT: 100);
+```
+
+`SphereCast` is a sphere that moves along a ray. It works on a tree of any built-in primitive, `Shape` included.
+
+- A cast follows the rules of a ray cast: touching is a hit, a shape that touches at the start hits at 0, a hit at exactly `maxT` counts, and ties go to the lowest index.
+- With `r = 0` a sphere cast gives the results of the ray cast, bit for bit. A negative or NaN radius hits nothing.
+- The distances are exact up to rounding. None is found by iteration.
+- The exact tests are public: `SweepSphere(in RayQuery, double r)` on `Sphere4`, `Aabb`, `Capsule` and `Triangle`.
+
+| Primitive | Sphere of radius r against it |
+|---|---|
+| `Sphere4` | the ray against the sphere of radius `R + r` |
+| `Capsule` | the ray against the capsule of radius `R + r` |
+| `Aabb` | the ray against the box grown by r; beside an edge or a corner, against the capsules of radius r around the edges there |
+| `Triangle` | the ray against the plane moved by r, if it arrives inside the triangle; otherwise against the spheres and cylinders of radius r around the vertices and edges |
+
+### Casting your own shape
+
+A cast is a struct that implements `ICastQuery<T>` for the primitive type `T` of the tree, as a volume implements `IVolumeQuery<T>`:
+
+- `Enter(in Box3 nodeBox, double tMax)` is the node test: a distance no item in the box can be hit before, or +infinity to skip the box.
+- `Hit(in T item)` is the exact test: the distance at which the shape first touches the item, or +infinity.
+
+The trees run the ray traversal with these two tests in place of the ray's. For a primitive type of your own, write `Hit` and call `SphereCast.Enter` for the node test. The rules are on `ICastQuery<T>`.
+
 ## SIMD
 
 | Operation | Tree | Primitives | .NET 10 x86-64 | .NET 10 ARM64 | Burst x86-64 | Burst ARM64 |
@@ -291,7 +328,7 @@ bvh.Query(ref volume, ref count);                                            // 
 
 - "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
 - `Shape` follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
-- `Query` runs the node test of the caller's volume, so it is as vectorized as that code.
+- `Query` runs the node test of the caller's volume, so it is as vectorized as that code. `CastClosest` and `CastAny` run the node test of the cast; `SphereCast` uses the ray's node test on a grown box.
 - .NET on x86-64 needs AVX2 and is scalar without it. Rays parallel to an axis plane use the scalar node test everywhere.
 - The Burst columns come from the machine code of Burst 1.8.31 for AVX2 and ARMv8-A. Its SSE2 code has narrower vectors and leaves more of the partial rows scalar. Another version can choose differently.
 - Unity code outside Burst (Mono, IL2CPP) as well as the netstandard2.1 library use the scalar code.
