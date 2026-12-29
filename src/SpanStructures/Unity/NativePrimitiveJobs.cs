@@ -348,4 +348,72 @@ namespace SpanStructures
             Results[index] = Tree.RayCastAny(r.ToRayQuery(), r.MaxDistance);
         }
     }
+
+    /// <summary>Nearest-neighbor queries in parallel; <see cref="BvhHit.Index"/> is the proxy's user data, or -1 for none.</summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct DynamicTreeNearestJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
+    {
+        /// <summary>The tree to query.</summary>
+        [ReadOnly] public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>The query points, one per job index.</summary>
+        [ReadOnly] public NativeArray<double3> Points;
+        /// <summary>The nearest proxy of each point; needs Points.Length elements.</summary>
+        [WriteOnly] public NativeArray<BvhHit> Results;
+
+        /// <summary>Runs query <paramref name="index"/>.</summary>
+        public void Execute(int index)
+        {
+            double3 p = Points[index];
+            int hit = Tree.Nearest(p.x, p.y, p.z, out double distance);
+            Results[index] = new BvhHit { Index = hit, Distance = distance };
+        }
+    }
+
+    /// <summary>
+    /// K-nearest queries in parallel: for each query, the <see cref="K"/> proxies nearest to its point, nearest first, none
+    /// farther than its limit. <see cref="BvhHit.Index"/> is the proxy's user data.
+    /// </summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct DynamicTreeNearestKJob<T, TOps> : IJobParallelFor where T : unmanaged where TOps : struct, IPrimitiveOps<T>
+    {
+        /// <summary>The tree to query.</summary>
+        [ReadOnly] public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>One per job index: X, Y, Z is the point and R the largest distance, double.PositiveInfinity for no limit.</summary>
+        [ReadOnly] public NativeArray<Sphere4> Queries;
+        /// <summary>Number of proxies to find per query.</summary>
+        public int K;
+        /// <summary>
+        /// Needs Queries.Length * K elements. Query q writes elements q * K to q * K + K - 1; where it finds fewer than K,
+        /// the rest have <see cref="BvhHit.Index"/> -1 and an infinite distance.
+        /// </summary>
+        [NativeDisableParallelForRestriction] public NativeArray<BvhHit> Results;
+
+        /// <summary>Runs query <paramref name="index"/>.</summary>
+        public void Execute(int index)
+        {
+            if (K <= 0) return;
+            Sphere4 q = Queries[index];
+            System.Span<BvhHit> hits = Results.AsSpan().Slice(index * K, K);
+            int count = Tree.NearestK(q.X, q.Y, q.Z, hits, q.R);
+            for (int i = count; i < K; i++) hits[i] = new BvhHit { Index = -1, Distance = double.PositiveInfinity };
+        }
+    }
+
+    /// <summary>Clears <see cref="Pairs"/> and fills it with the user data of every overlapping pair of proxies, each pair once.</summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct DynamicTreePairsJob<T, TOps> : IJob where T : unmanaged where TOps : struct, IPrimitiveOps<T>
+    {
+        /// <summary>The tree to query.</summary>
+        [ReadOnly] public NativeDynamicPrimitiveTree<T, TOps> Tree;
+        /// <summary>The output list; it grows as needed.</summary>
+        public NativeList<int2> Pairs;
+
+        /// <inheritdoc/>
+        public void Execute()
+        {
+            Pairs.Clear();
+            var visitor = new NativeListPairVisitor { Pairs = Pairs };
+            Tree.ForEachOverlappingPair(ref visitor);
+        }
+    }
 }

@@ -7,7 +7,7 @@ using Xunit;
 
 namespace SpanStructures.Tests
 {
-    /// <summary>Nearest with a distance limit and NearestK, against a sort of every primitive by distance and index.</summary>
+    /// <summary>Nearest with a distance limit and NearestK on both trees, against a sort of every primitive by distance and index.</summary>
     public class NearestTests
     {
         /// <summary>Limits a query can meet: none, far, near, on a surface, inside only, and NaN.</summary>
@@ -108,6 +108,166 @@ namespace SpanStructures.Tests
         [InlineData(1500, 4)]
         public void FlatNearest_RandomShapes_MatchesBruteForce(int n, int leafSize) =>
             FlatMatchesBruteForce<Shape, ShapeOps>(ShapeTests.RandomShapes(n, n + leafSize, BvhTestData.Side), leafSize, BvhTestData.Side);
+
+        /// <summary>
+        /// A dynamic tree after creating, moving and destroying proxies, with user data that is not the proxy id, against
+        /// the brute-force oracle over the live primitives.
+        /// </summary>
+        private static void DynamicMatchesBruteForce<T, TOps>(T[] prims, T[] replacements, double side)
+            where T : unmanaged where TOps : struct, IPrimitiveOps<T>
+        {
+            // Arrange
+            var tree = new DynamicPrimitiveTree<T, TOps>(4, marginAbsolute: 500, marginRelative: 0.1);
+            var proxies = new int[prims.Length];
+            var live = new List<T>();
+            var ids = new List<int>();
+            var actual = new List<(int, double)[]>();
+            var expected = new List<(int, double)[]>();
+            var single = new List<(int, double)>();
+            var expectedSingle = new List<(int, double)>();
+            var unlimited = new List<int>();
+            var expectedUnlimited = new List<int>();
+
+            // Act
+            for (int i = 0; i < prims.Length; i++) proxies[i] = tree.CreateProxy(prims[i], 3 * i + 1);
+            for (int i = 0; i < prims.Length; i++)
+            {
+                if (i % 5 == 0) { tree.DestroyProxy(proxies[i]); continue; }
+                T current = prims[i];
+                if (i % 3 == 0) { current = replacements[i]; tree.MoveProxy(proxies[i], current); }
+                live.Add(current);
+                ids.Add(3 * i + 1);
+            }
+            var liveArray = live.ToArray();
+            foreach (var (x, y, z) in Points<T, TOps>(liveArray, 60, prims.Length, side))
+            {
+                foreach (double limit in Limits)
+                {
+                    foreach (int k in new[] { 1, 5, 33, prims.Length + 3 })
+                    {
+                        actual.Add(PrimitiveHarness<T, TOps>.NearestK(tree, x, y, z, k, limit));
+                        expected.Add(PrimitiveHarness<T, TOps>.BruteForceNearestK(liveArray, x, y, z, k, limit, ids));
+                    }
+                    int userData = tree.Nearest(x, y, z, limit, out double distance);
+                    single.Add((userData, distance));
+                    var first = PrimitiveHarness<T, TOps>.BruteForceNearestK(liveArray, x, y, z, 1, limit, ids);
+                    expectedSingle.Add(first.Length == 0 ? (-1, double.PositiveInfinity) : first[0]);
+                }
+                unlimited.Add(tree.Nearest(x, y, z, out _));
+                var nearest = PrimitiveHarness<T, TOps>.BruteForceNearestK(liveArray, x, y, z, 1, double.PositiveInfinity, ids);
+                expectedUnlimited.Add(nearest.Length == 0 ? -1 : nearest[0].Item1);
+            }
+
+            // Assert
+            tree.Validate().Should().Be(live.Count);
+            actual.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
+            single.Should().Equal(expectedSingle);
+            unlimited.Should().Equal(expectedUnlimited);
+            actual.Count(h => h.Length >= 5).Should().BeGreaterThan(60, "limited queries must find something");
+        }
+
+        [Fact]
+        public void DynamicNearest_RandomSpheres_MatchesBruteForce()
+        {
+            var spheres = BvhTestData.RandomSpheres(1200, 71);
+            spheres[7] = new Sphere4(double.NaN, 0, 0, 100);
+            spheres[17] = new Sphere4(0, 0, 0, double.PositiveInfinity);
+            spheres[28] = new Sphere4(1e5, 0, 0, -3000);
+            for (int i = 40; i < 60; i++) spheres[i] = new Sphere4(1000 * (i % 4), 0, 0, 500); // coincident and tied
+            DynamicMatchesBruteForce<Sphere4, SphereOps>(spheres, BvhTestData.RandomSpheres(1200, 72), BvhTestData.Side);
+        }
+
+        [Fact]
+        public void DynamicNearest_RandomBoxes_MatchesBruteForce() =>
+            DynamicMatchesBruteForce<Aabb, AabbOps>(AabbTests.RandomBoxes(1200, 73), AabbTests.RandomBoxes(1200, 74), BvhTestData.Side);
+
+        [Fact]
+        public void DynamicNearest_RandomCapsules_MatchesBruteForce() =>
+            DynamicMatchesBruteForce<Capsule, CapsuleOps>(CapsuleTests.RandomCapsules(1200, 75), CapsuleTests.RandomCapsules(1200, 76), BvhTestData.Side);
+
+        [Fact]
+        public void DynamicNearest_RandomTriangles_MatchesBruteForce() =>
+            DynamicMatchesBruteForce<Triangle, TriangleOps>(TriangleTests.RandomTriangles(1200, 77), TriangleTests.RandomTriangles(1200, 78), BvhTestData.Side);
+
+        [Fact]
+        public void DynamicNearest_RandomShapes_MatchesBruteForce() =>
+            DynamicMatchesBruteForce<Shape, ShapeOps>(ShapeTests.RandomShapes(1200, 79, BvhTestData.Side), ShapeTests.RandomShapes(1200, 80, BvhTestData.Side), BvhTestData.Side);
+
+        [Fact]
+        public void DynamicNearest_TiesGoToLowestUserData_AndNegativeUserDataIsReported()
+        {
+            // Arrange: three coincident spheres created in an order that differs from their user data, and one far away
+            var tree = new DynamicSphereTree(4, marginAbsolute: 1);
+            var same = new Sphere4(0, 0, 0, 50);
+            tree.CreateProxy(same, 9);
+            tree.CreateProxy(new Sphere4(5000, 0, 0, 10), 1);
+            tree.CreateProxy(same, -4);
+            tree.CreateProxy(same, 6);
+            var hits = new BvhHit[3];
+
+            // Act
+            int nearest = tree.Nearest(100, 0, 0, out double distance);
+            int count = tree.NearestK(100, 0, 0, hits);
+            int two = tree.NearestK(100, 0, 0, hits.AsSpan(0, 2), 50);
+
+            // Assert
+            nearest.Should().Be(-4);
+            distance.Should().Be(50);
+            count.Should().Be(3);
+            hits.Select(h => h.Index).Should().Equal(-4, 6, 9);
+            two.Should().Be(2);
+        }
+
+        [Fact]
+        public void DynamicNearest_EmptyTreeShortSpansAndStaticOverloads()
+        {
+            // Arrange
+            var state = default(DynamicTreeState);
+            var nodes = new DynamicTreeNode[16];
+            var spheres = new Sphere4[16];
+            DynamicTree.Initialize(ref state, nodes);
+            var hits = new BvhHit[4];
+            var pairs = new CountVisitor();
+
+            // Act
+            int emptyNearest = DynamicTree.Nearest(state, nodes, spheres, 0, 0, 0, out double emptyDistance);
+            int emptyCount = DynamicTree.NearestK(state, nodes, spheres, 0, 0, 0, hits);
+            DynamicTree.ForEachOverlappingPair(state, nodes, spheres, ref pairs);
+            int emptyPairs = pairs.Count;
+            DynamicTree.CreateProxy(ref state, nodes, spheres, new Sphere4(10, 0, 0, 1), 7);
+            int onlyPairs = Pairs(state, nodes, spheres);
+            DynamicTree.CreateProxy(ref state, nodes, spheres, new Sphere4(11, 0, 0, 1), 8);
+            DynamicTree.CreateProxy(ref state, nodes, spheres, new Sphere4(40, 0, 0, 1), 9);
+            int nearest = DynamicTree.Nearest(state, nodes, spheres, 0, 0, 0, out double distance);
+            int limited = DynamicTree.Nearest(state, nodes, spheres, 0, 0, 0, 8.5, out _);
+            int count = DynamicTree.NearestK(state, nodes, spheres, 0, 0, 0, hits, 10);
+            int shortNodes = DynamicTree.Nearest(state, nodes.AsSpan(0, 8), spheres, 0, 0, 0, out _);
+            int shortPrims = DynamicTree.NearestK(state, nodes, spheres.AsSpan(0, 8), 0, 0, 0, hits);
+            int shortPairs = Pairs(state, nodes.AsSpan(0, 8), spheres);
+
+            // Assert
+            emptyNearest.Should().Be(-1);
+            emptyDistance.Should().Be(double.PositiveInfinity);
+            emptyCount.Should().Be(0);
+            emptyPairs.Should().Be(0);
+            onlyPairs.Should().Be(0, "a single proxy is the root and has no partner");
+            nearest.Should().Be(7);
+            distance.Should().Be(9);
+            limited.Should().Be(-1);
+            count.Should().Be(2);
+            hits.Take(2).Select(h => (h.Index, h.Distance)).Should().Equal((7, 9.0), (8, 10.0));
+            Pairs(state, nodes, spheres).Should().Be(1);
+            shortNodes.Should().Be(-1, "storage shorter than the capacity is not read");
+            shortPrims.Should().Be(0);
+            shortPairs.Should().Be(0);
+        }
+
+        private static int Pairs(in DynamicTreeState state, ReadOnlySpan<DynamicTreeNode> nodes, ReadOnlySpan<Sphere4> spheres)
+        {
+            var pairs = new CountVisitor();
+            DynamicTree.ForEachOverlappingPair(state, nodes, spheres, ref pairs);
+            return pairs.Count;
+        }
 
         [Theory]
         [InlineData(1)]
@@ -247,6 +407,9 @@ namespace SpanStructures.Tests
             var prims = spheres.ToArray();
             var bvh = new FlatSphereBvh();
             bvh.Build(prims);
+            // margin 0 gives every proxy a leaf box as tight as its sphere; created last first, so a twin with the higher id is met first
+            var tree = new DynamicSphereTree(4);
+            for (int i = prims.Length - 1; i >= 0; i--) tree.CreateProxy(prims[i], i);
             var actual = new List<(int, double)[]>();
             var expected = new List<(int, double)[]>();
             int ties = 0;
@@ -268,10 +431,21 @@ namespace SpanStructures.Tests
                     expected.Add(PrimitiveHarness<Sphere4, SphereOps>.BruteForceNearestK(prims, x, y, z, k, limit));
                     actual.Add(PrimitiveHarness<Sphere4, SphereOps>.NearestK(bvh, x, y, z, k, double.PositiveInfinity));
                     expected.Add(PrimitiveHarness<Sphere4, SphereOps>.BruteForceNearestK(prims, x, y, z, k, double.PositiveInfinity));
+                    actual.Add(PrimitiveHarness<Sphere4, SphereOps>.NearestK(tree, x, y, z, k, limit));
+                    expected.Add(PrimitiveHarness<Sphere4, SphereOps>.BruteForceNearestK(prims, x, y, z, k, limit));
+                    actual.Add(PrimitiveHarness<Sphere4, SphereOps>.NearestK(tree, x, y, z, k, double.PositiveInfinity));
+                    expected.Add(PrimitiveHarness<Sphere4, SphereOps>.BruteForceNearestK(prims, x, y, z, k, double.PositiveInfinity));
                 }
+                var one = PrimitiveHarness<Sphere4, SphereOps>.BruteForceNearestK(prims, x, y, z, 1, limit);
                 int index = bvh.Nearest(x, y, z, limit, out double distance);
                 actual.Add(new[] { (index, distance) });
-                expected.Add(PrimitiveHarness<Sphere4, SphereOps>.BruteForceNearestK(prims, x, y, z, 1, limit));
+                expected.Add(one);
+                index = tree.Nearest(x, y, z, limit, out distance);
+                actual.Add(new[] { (index, distance) });
+                expected.Add(one);
+                index = tree.Nearest(x, y, z, out distance);
+                actual.Add(new[] { (index, distance) });
+                expected.Add(PrimitiveHarness<Sphere4, SphereOps>.BruteForceNearestK(prims, x, y, z, 1, double.PositiveInfinity));
             }
 
             // Assert
@@ -307,6 +481,26 @@ namespace SpanStructures.Tests
             // Assert
             queries.Should().Be(4000);
             missed.Should().Be(0);
+        }
+
+        [Fact]
+        public void DynamicNearestK_ProxiesThatShareUserData_AreEachReported()
+        {
+            // Arrange: four proxies at the same distance, two with user data 5 and two with 3
+            var tree = new DynamicSphereTree(4);
+            foreach (int userData in new[] { 5, 3, 5, 3 }) tree.CreateProxy(new Sphere4(10, 0, 0, 1), userData);
+            tree.CreateProxy(new Sphere4(-20, 0, 0, 1), 1);
+            var hits = new BvhHit[6];
+
+            // Act
+            var two = hits.Take(tree.NearestK(0, 0, 0, hits.AsSpan(0, 2))).Select(h => (h.Index, h.Distance)).ToArray();
+            var three = hits.Take(tree.NearestK(0, 0, 0, hits.AsSpan(0, 3))).Select(h => (h.Index, h.Distance)).ToArray();
+            var all = hits.Take(tree.NearestK(0, 0, 0, hits)).Select(h => (h.Index, h.Distance)).ToArray();
+
+            // Assert
+            two.Should().Equal((3, 9.0), (3, 9.0));
+            three.Should().Equal((3, 9.0), (3, 9.0), (5, 9.0));
+            all.Should().Equal((3, 9.0), (3, 9.0), (5, 9.0), (5, 9.0), (1, 19.0));
         }
 
         [Fact]

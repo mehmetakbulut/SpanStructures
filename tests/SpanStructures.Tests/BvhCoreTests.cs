@@ -213,7 +213,7 @@ namespace SpanStructures.Tests
             foreach (var c in checkpoints)
             {
                 c.validLeaves.Should().Be(c.liveCount);
-                var expected = BvhTestData.BruteForce(c.spheres, c.queries, pairs: false, nearest: false, ids: c.ids);
+                var expected = BvhTestData.BruteForce(c.spheres, c.queries, ids: c.ids);
                 c.actual.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
             }
             height.Should().BeLessThan(2 * (int)Math.Ceiling(Math.Log(live.Count + 1, 2)) + 2);
@@ -301,7 +301,11 @@ namespace SpanStructures.Tests
                     var volume = new SphereVolume<Sphere4, SphereOps>(s[i].X, s[i].Y, s[i].Z, 5e4);
                     DynamicTree.Query(state, dnodes, dspheres, ref volume, ref c);
                     DynamicTree.RayCastClosest(state, dnodes, dspheres, s[i].X, s[i].Y, s[i].Z, 0, 1, 0, double.PositiveInfinity, out _);
+                    DynamicTree.Nearest(state, dnodes, dspheres, s[i].X, s[i].Y, s[i].Z, out _);
+                    DynamicTree.Nearest(state, dnodes, dspheres, s[i].X, s[i].Y, s[i].Z, 5e4, out _);
+                    DynamicTree.NearestK(state, dnodes, dspheres, s[i].X, s[i].Y, s[i].Z, hits, 5e5);
                 }
+                DynamicTree.ForEachOverlappingPair(state, dnodes, dspheres, ref c);
                 for (int i = 0; i < n; i++) DynamicTree.DestroyProxy(ref state, dnodes, proxies[i]);
             }
         }

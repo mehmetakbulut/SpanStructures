@@ -104,7 +104,7 @@ namespace SpanStructures.Tests
             foreach (var c in checkpoints)
             {
                 c.validLeaves.Should().Be(c.liveCount);
-                var expected = PrimitiveHarness<Capsule, CapsuleOps>.BruteForce(c.caps, c.queries, pairs: false, nearest: false, ids: c.ids);
+                var expected = PrimitiveHarness<Capsule, CapsuleOps>.BruteForce(c.caps, c.queries, ids: c.ids);
                 c.actual.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
             }
         }
@@ -290,6 +290,8 @@ namespace SpanStructures.Tests
             dynamic.SphereHits.Should().BeEquivalentTo(expected.SphereHits, o => o.WithStrictOrdering());
             dynamic.PointHits.Should().BeEquivalentTo(expected.PointHits, o => o.WithStrictOrdering());
             dynamic.ClosestRay.Should().Equal(expected.ClosestRay);
+            dynamic.Nearest.Should().Equal(expected.Nearest);
+            dynamic.Pairs.Should().Equal(expected.Pairs);
             tree.Validate().Should().Be(caps.Length);
             origin.Should().Contain(40, "an infinite radius covers everything, as for spheres").And.NotContain(poison);
             actual.Pairs.Should().NotContain(p => poison.Contains(p.Item1) || poison.Contains(p.Item2));

@@ -88,11 +88,26 @@ namespace SpanStructures.Tests
                 r.PointHits.Add(BvhTestData.Sorted(v.Hits));
                 r.ClosestRay.Add(tree.RayCastClosest(q.X, q.Y, q.Z, q.DX, q.DY, q.DZ, double.PositiveInfinity, out var t));
                 r.ClosestRayT.Add(t);
+                r.Nearest.Add(tree.Nearest(q.X, q.Y, q.Z, out _));
             }
+            var pv = new Collect { Pairs = new List<(int, int)>() };
+            tree.ForEachOverlappingPair(ref pv);
+            r.Pairs = pv.Pairs.OrderBy(p => p).ToArray();
             return r;
         }
 
-        /// <summary>Brute-force oracle over the same predicates. Closest ray and nearest pick the lowest id on ties, as the trees do.</summary>
+        /// <summary>The k nearest proxies within <paramref name="maxDistance"/> as (user data, distance), nearest first.</summary>
+        public static (int, double)[] NearestK(DynamicPrimitiveTree<T, TOps> tree, double x, double y, double z, int k, double maxDistance)
+        {
+            var hits = new BvhHit[k];
+            int count = tree.NearestK(x, y, z, hits, maxDistance);
+            return hits.Take(count).Select(h => (h.Index, h.Distance)).ToArray();
+        }
+
+        /// <summary>
+        /// Brute-force oracle over the same predicates. Closest ray and nearest pick the lowest id on ties, as the trees do.
+        /// <paramref name="ids"/> gives the id of each primitive, for dynamic trees whose user data is not the array index.
+        /// </summary>
         public static QueryResults BruteForce(T[] s, TestQuery[] queries, bool pairs = true, bool nearest = true, IList<int> ids = null)
         {
             var ops = new TOps();
@@ -129,7 +144,7 @@ namespace SpanStructures.Tests
                 var p = new List<(int, int)>();
                 for (int i = 0; i < s.Length; i++)
                     for (int j = i + 1; j < s.Length; j++)
-                        if (ops.Overlaps(s[i], s[j])) p.Add((i, j));
+                        if (ops.Overlaps(s[i], s[j])) p.Add(Id(i) < Id(j) ? (Id(i), Id(j)) : (Id(j), Id(i)));
                 r.Pairs = p.OrderBy(x => x).ToArray();
             }
             return r;
@@ -210,7 +225,7 @@ namespace SpanStructures.Tests
 
         /// <summary>
         /// Managed bytes allocated by one pass over every core operation (build, refit, all queries, pairs, and dynamic
-        /// create, move, query and destroy) after a warm-up pass. <paramref name="moved"/> replaces each primitive.
+        /// create, move, query, pairs and destroy) after a warm-up pass. <paramref name="moved"/> replaces each primitive.
         /// </summary>
         public static long AllocatedBytes(T[] s, T[] moved)
         {
@@ -267,7 +282,11 @@ namespace SpanStructures.Tests
                     DynamicTree<T, TOps>.RayCastClosest(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops, out _);
                     DynamicTree<T, TOps>.RayCastAny(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops);
                     DynamicTree<T, TOps>.RayCastClosest(state, dnodes, dprims, new RayQuery(x, y, z, 0, 1, 0), double.PositiveInfinity, ref ops, ref f, out _);
+                    DynamicTree<T, TOps>.Nearest(state, dnodes, dprims, x, y, z, ref ops, out _);
+                    DynamicTree<T, TOps>.Nearest(state, dnodes, dprims, x, y, z, 5e4, ref ops, out _);
+                    DynamicTree<T, TOps>.NearestK(state, dnodes, dprims, x, y, z, hits, 5e5, ref ops);
                 }
+                DynamicTree<T, TOps>.ForEachOverlappingPair(state, dnodes, dprims, ref ops, ref c);
                 for (int i = 0; i < n; i++) DynamicTree.DestroyProxy(ref state, dnodes, proxies[i]);
             }
         }

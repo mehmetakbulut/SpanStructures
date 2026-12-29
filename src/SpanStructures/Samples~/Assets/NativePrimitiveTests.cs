@@ -28,6 +28,9 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhUpdateJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
@@ -44,6 +47,9 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
@@ -59,6 +65,9 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
@@ -74,6 +83,9 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
@@ -297,7 +309,7 @@ namespace BurstSmokeTest.Tests
             {
                 p.AX += d.x; p.BX += d.x; p.CX += d.x; p.AY += d.y; p.BY += d.y; p.CY += d.y; p.AZ += d.z; p.BZ += d.z; p.CZ += d.z;
                 return p;
-            }, containsPoints: false);
+            }, containsPoints: false, pairs: false);
 
         [Test]
         public void DynamicTreeJobs_OverShapes_MatchDynamicPrimitiveTree() =>
@@ -498,9 +510,9 @@ namespace BurstSmokeTest.Tests
         /// <summary>
         /// Creates the first N primitives, moves all of them (odd ones by <paramref name="move"/>), destroys the first
         /// fifth and creates the rest, which reuses freed nodes, in Burst jobs and in a managed tree; then compares ids,
-        /// structure and the results of four query jobs that run at the same time.
+        /// structure and the results of seven query jobs that run at the same time.
         /// </summary>
-        private static void RunDynamic<T, TOps>(T[] prims, int querySeed, Func<T, double3, T> move, bool containsPoints)
+        private static void RunDynamic<T, TOps>(T[] prims, int querySeed, Func<T, double3, T> move, bool containsPoints, bool pairs = true)
             where T : unmanaged where TOps : struct, IPrimitiveOps<T>
         {
             // Arrange
@@ -527,6 +539,10 @@ namespace BurstSmokeTest.Tests
             for (int i = 0; i < userData.Length; i++) userData[i] = i;
             var ids = new NativeArray<int>(prims.Length, Allocator.TempJob);
             var results = new QueryOutputs(queries);
+            var nearest = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+            var nNearestQueries = new NativeArray<Sphere4>(NativeBvhTests.NearestKQueries(queries.Spheres), Allocator.TempJob);
+            var nearestK = new NativeArray<BvhHit>(QueryCount * KNearest, Allocator.TempJob);
+            var nPairs = new NativeList<int2>(1024, Allocator.TempJob);
             try
             {
                 // Act
@@ -535,11 +551,16 @@ namespace BurstSmokeTest.Tests
                 h = new DynamicTreeDestroyJob<T, ProbedOps<T, TOps>> { Tree = tree, Ids = ids.GetSubArray(0, N / 5) }.Schedule(h);
                 h = new DynamicTreeCreateJob<T, ProbedOps<T, TOps>> { Tree = tree, Primitives = second, UserData = userData.GetSubArray(N, extra), Ids = ids.GetSubArray(N, extra) }.Schedule(h);
                 JobHandle any = new DynamicTreeRayCastAnyJob<T, ProbedOps<T, TOps>> { Tree = tree, Rays = results.Rays, Results = results.RayAnyHits }.Schedule(QueryCount, 16, h);
+                JobHandle near = JobHandle.CombineDependencies(
+                    new DynamicTreeNearestJob<T, ProbedOps<T, TOps>> { Tree = tree, Points = results.Points, Results = nearest }.Schedule(QueryCount, 16, h),
+                    new DynamicTreeNearestKJob<T, ProbedOps<T, TOps>> { Tree = tree, Queries = nNearestQueries, K = KNearest, Results = nearestK }.Schedule(QueryCount, 16, h),
+                    new DynamicTreePairsJob<T, ProbedOps<T, TOps>> { Tree = tree, Pairs = nPairs }.Schedule(h));
                 JobHandle.CombineDependencies(
                     new DynamicTreeQuerySpheresJob<T, ProbedOps<T, TOps>> { Tree = tree, Queries = results.Spheres, Hits = results.SphereHits.AsWriter() }.Schedule(QueryCount, 16, h),
                     new DynamicTreeQueryPointsJob<T, ProbedOps<T, TOps>> { Tree = tree, Points = results.Points, Hits = results.PointHits.AsWriter() }.Schedule(QueryCount, 16, h),
                     new DynamicTreeRayCastJob<T, ProbedOps<T, TOps>> { Tree = tree, Rays = results.Rays, Results = results.RayHits }.Schedule(QueryCount, 16, h)).Complete();
                 any.Complete();
+                near.Complete();
                 AssertNoManagedCalls();
 
                 // Assert
@@ -553,10 +574,34 @@ namespace BurstSmokeTest.Tests
                 Assert.That(tree.NodeCount, Is.EqualTo(managed.NodeCount));
                 Assert.That(tree.Height, Is.EqualTo(managed.Height));
                 AssertSameDynamicResults(results, queries, new DynamicPrimitiveQueries<T, TOps> { Tree = managed }, containsPoints);
+
+                // Assert: nearest, k-nearest and pairs give the same answer
+                long nearestKTotal = 0;
+                var expectedK = new BvhHit[KNearest];
+                for (int q = 0; q < QueryCount; q++)
+                {
+                    double3 p = queries.Points[q];
+                    int hit = managed.Nearest(p.x, p.y, p.z, out double d);
+                    Assert.That(nearest[q].Index, Is.EqualTo(hit), $"nearest {q}");
+                    Assert.That(nearest[q].Distance.Equals(d), $"nearest {q} distance {nearest[q].Distance} != {d}");
+
+                    Sphere4 kq = nNearestQueries[q];
+                    int found = managed.NearestK(kq.X, kq.Y, kq.Z, expectedK, kq.R);
+                    nearestKTotal += NativeBvhTests.AssertSameNearestK(nearestK, q, KNearest, expectedK, found);
+                }
+                Assert.That(nearestKTotal, Is.GreaterThan(QueryCount), "k-nearest queries found too few finite distances; the comparison proves nothing");
+                var expectedPairs = new PairSetVisitor { Pairs = new HashSet<(int, int)>() };
+                managed.ForEachOverlappingPair(ref expectedPairs);
+                var actualPairs = new HashSet<(int, int)>();
+                for (int k = 0; k < nPairs.Length; k++)
+                    Assert.That(actualPairs.Add(Ordered(nPairs[k].x, nPairs[k].y)), $"pair {nPairs[k]} reported twice");
+                Assert.That(actualPairs.SetEquals(expectedPairs.Pairs), "overlapping pairs differ");
+                if (pairs) Assert.That(actualPairs.Count, Is.GreaterThan(0), "no overlapping pair; the comparison proves nothing");
             }
             finally
             {
                 tree.Dispose(); first.Dispose(); second.Dispose(); nMoves.Dispose(); userData.Dispose(); ids.Dispose(); results.Dispose();
+                nearest.Dispose(); nNearestQueries.Dispose(); nearestK.Dispose(); nPairs.Dispose();
             }
         }
 

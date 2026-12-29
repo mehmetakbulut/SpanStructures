@@ -261,14 +261,23 @@ namespace BurstSmokeTest.Tests
             var sphereHits = new NativeStream(QueryCount, Allocator.TempJob);
             var pointHits = new NativeStream(QueryCount, Allocator.TempJob);
             var rayHits = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+            var nearest = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+            var nNearestQueries = new NativeArray<Sphere4>(NearestKQueries(querySpheres), Allocator.TempJob);
+            var nearestK = new NativeArray<BvhHit>(QueryCount * KNearest, Allocator.TempJob);
+            var pairs = new NativeList<int2>(1024, Allocator.TempJob);
             try
             {
-                // Act: the same edits in a Burst job, then three query jobs that read the tree at the same time
+                // Act: the same edits in a Burst job, then six query jobs that read the tree at the same time
                 JobHandle edit = new DynamicSphereTreeEditJob { Tree = tree, Spheres = nSpheres, Moves = nMoves, Ids = ids }.Schedule();
-                JobHandle.CombineDependencies(
+                JobHandle queries = JobHandle.CombineDependencies(
                     new DynamicSphereTreeQuerySpheresJob { Tree = tree, Queries = nQueries, Hits = sphereHits.AsWriter() }.Schedule(QueryCount, 16, edit),
                     new DynamicSphereTreeQueryPointsJob { Tree = tree, Points = nPoints, Hits = pointHits.AsWriter() }.Schedule(QueryCount, 16, edit),
-                    new DynamicSphereTreeRayCastJob { Tree = tree, Rays = nRays, Results = rayHits }.Schedule(QueryCount, 16, edit)).Complete();
+                    new DynamicSphereTreeRayCastJob { Tree = tree, Rays = nRays, Results = rayHits }.Schedule(QueryCount, 16, edit));
+                JobHandle.CombineDependencies(
+                    new DynamicSphereTreeNearestJob { Tree = tree, Points = nPoints, Results = nearest }.Schedule(QueryCount, 16, edit),
+                    new DynamicSphereTreeNearestKJob { Tree = tree, Queries = nNearestQueries, K = KNearest, Results = nearestK }.Schedule(QueryCount, 16, edit),
+                    new DynamicSphereTreePairsJob { Tree = tree, Pairs = pairs }.Schedule(edit)).Complete();
+                queries.Complete();
 
                 // Assert: same ids and the same structure
                 for (int i = 0; i < N; i++) Assert.That(ids[i], Is.EqualTo(managedIds[i]), $"id of proxy {i}");
@@ -279,7 +288,8 @@ namespace BurstSmokeTest.Tests
                 Assert.That(tree.Height, Is.EqualTo(managed.Height));
 
                 // Assert: every query gives the same answer
-                long sphereTotal = 0, rayTotal = 0;
+                long sphereTotal = 0, rayTotal = 0, nearestKTotal = 0;
+                var expectedK = new BvhHit[KNearest];
                 NativeStream.Reader sphereReader = sphereHits.AsReader(), pointReader = pointHits.AsReader();
                 for (int q = 0; q < QueryCount; q++)
                 {
@@ -300,14 +310,32 @@ namespace BurstSmokeTest.Tests
                     Assert.That(rayHits[q].Index, Is.EqualTo(hit), $"ray {q}");
                     Assert.That(rayHits[q].Distance.Equals(t), $"ray {q} distance {rayHits[q].Distance} != {t}");
                     if (hit >= 0) rayTotal++;
+
+                    hit = managed.Nearest(p.x, p.y, p.z, out double d);
+                    Assert.That(nearest[q].Index, Is.EqualTo(hit), $"nearest {q}");
+                    Assert.That(nearest[q].Distance.Equals(d), $"nearest {q} distance {nearest[q].Distance} != {d}");
+
+                    Sphere4 kq = nNearestQueries[q];
+                    int found = managed.NearestK(kq.X, kq.Y, kq.Z, expectedK, kq.R);
+                    nearestKTotal += AssertSameNearestK(nearestK, q, KNearest, expectedK, found);
                 }
+                var expectedPairs = new PairSetVisitor { Pairs = new HashSet<(int, int)>() };
+                managed.ForEachOverlappingPair(ref expectedPairs);
+                var actualPairs = new HashSet<(int, int)>();
+                for (int k = 0; k < pairs.Length; k++)
+                    Assert.That(actualPairs.Add(Ordered(pairs[k].x, pairs[k].y)), $"pair {pairs[k]} reported twice");
+                Assert.That(actualPairs.SetEquals(expectedPairs.Pairs), "overlapping pairs differ");
+
                 Assert.That(sphereTotal, Is.GreaterThan(0), "no sphere query hit; the comparison proves nothing");
                 Assert.That(rayTotal, Is.GreaterThan(0), "no ray hit; the comparison proves nothing");
+                Assert.That(nearestKTotal, Is.GreaterThan(QueryCount), "k-nearest queries found too few finite distances; the comparison proves nothing");
+                Assert.That(actualPairs.Count, Is.GreaterThan(0), "no overlapping pair; the comparison proves nothing");
             }
             finally
             {
                 tree.Dispose(); nSpheres.Dispose(); nMoves.Dispose(); ids.Dispose(); nQueries.Dispose(); nPoints.Dispose(); nRays.Dispose();
                 sphereHits.Dispose(); pointHits.Dispose(); rayHits.Dispose();
+                nearest.Dispose(); nNearestQueries.Dispose(); nearestK.Dispose(); pairs.Dispose();
             }
         }
 
