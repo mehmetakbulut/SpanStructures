@@ -90,7 +90,7 @@ namespace SpanStructures.Tests
             int hits = AssertMatchesPairTest<Shape, ShapeOps>(shapes, queries);
 
             // Assert
-            queries.Select(r => r.Type).Distinct().Should().HaveCount(4);
+            queries.Select(r => r.Type).Distinct().Should().HaveCount(5);
             hits.Should().BeGreaterThan(200);
         }
 

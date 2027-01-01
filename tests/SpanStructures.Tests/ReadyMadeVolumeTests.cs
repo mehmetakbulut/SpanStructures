@@ -166,6 +166,7 @@ namespace SpanStructures.Tests
         private static Aabb[] Boxes(int n, int seed) => AabbTests.RandomBoxes(n, seed, Side);
         private static Capsule[] Capsules(int n, int seed) => CapsuleTests.RandomCapsules(n, seed, Side);
         private static Triangle[] Triangles(int n, int seed) => TriangleTests.RandomTriangles(n, seed, Side);
+        private static Obb[] TurnedBoxes(int n, int seed) => ObbTests.RandomObbs(n, seed, Side);
         private static Shape[] Shapes(int n, int seed) => ShapeTests.RandomShapes(n, seed, Side);
 
         // ---- oracles ----
@@ -239,6 +240,16 @@ namespace SpanStructures.Tests
             return Below(least, 0);
         }
 
+        private static bool? Expected(Field depth, Obb b)
+        {
+            b.AxisW(out double wx, out double wy, out double wz);
+            double At(double u, double v, double w) => depth(b.X + u * b.UX + v * b.VX + w * wx, b.Y + u * b.UY + v * b.VY + w * wy, b.Z + u * b.UZ + v * b.VZ + w * wz);
+            double middle = At(0, 0, 0), reach = Math.Sqrt(b.HU * b.HU + b.HV * b.HV + b.HW * b.HW);
+            if (middle < -Tolerance) return true;
+            if (middle - reach > Tolerance) return false;
+            return Below(Least(u => Least(v => Least(w => At((2 * u - 1) * b.HU, (2 * v - 1) * b.HV, (2 * w - 1) * b.HW), 30), 30), 30), 0);
+        }
+
         /// <summary>Compares the exact tests with the oracles and returns how many pairs the oracle called overlapping, apart and too close to call.</summary>
         private static (int, int, int) Compare<T>(T[] items, int volumes, Func<int, T, bool> actual, Func<int, T, bool?> expected)
         {
@@ -267,7 +278,7 @@ namespace SpanStructures.Tests
 
         /// <summary>Each volume on flat trees of three leaf sizes and a dynamic tree, over every primitive type.</summary>
         private static void AssertSameOnEveryTree<TQ>(TQ[] volumes, int seed)
-            where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+            where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Obb>, IVolumeQuery<Shape>
         {
             const int n = 1500;
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Sphere4, SphereOps, TQ>(Spheres(n, seed), volumes), n);
@@ -275,6 +286,7 @@ namespace SpanStructures.Tests
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Capsule, CapsuleOps, TQ>(Capsules(n, seed + 2), volumes), n);
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Triangle, TriangleOps, TQ>(Triangles(n, seed + 3), volumes), n);
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Shape, ShapeOps, TQ>(Shapes(n, seed + 4), volumes), n);
+            VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Obb, ObbOps, TQ>(TurnedBoxes(n, seed + 5), volumes), n);
         }
 
         [Fact]
@@ -358,14 +370,14 @@ namespace SpanStructures.Tests
 
         /// <summary>A shape gets the answer of the primitive it holds.</summary>
         private static void AssertShapeFollowsItsPrimitive<TQ>(TQ[] volumes, int seed)
-            where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+            where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Obb>, IVolumeQuery<Shape>
         {
             var shapes = Shapes(800, seed);
             foreach (TQ volume in volumes)
                 foreach (Shape s in shapes)
                 {
                     bool expected = s.Type == ShapeType.Sphere ? volume.Overlaps(s.Sphere) : s.Type == ShapeType.Aabb ? volume.Overlaps(s.Aabb)
-                        : s.Type == ShapeType.Capsule ? volume.Overlaps(s.Capsule) : volume.Overlaps(s.Triangle);
+                        : s.Type == ShapeType.Capsule ? volume.Overlaps(s.Capsule) : s.Type == ShapeType.Triangle ? volume.Overlaps(s.Triangle) : volume.Overlaps(s.Obb);
                     volume.Overlaps(s).Should().Be(expected);
                 }
         }
@@ -387,6 +399,8 @@ namespace SpanStructures.Tests
             new Aabb(1, 0, 0, -1, 1, 1), new Aabb(double.NaN, -1, -1, 1, 1, 1), new Aabb(-1, -1, -1, 1, 1, double.NaN),
             new Capsule(0, double.NaN, 0, 1, 1, 1, 10), new Capsule(0, 0, 0, 1, 1, 1, double.NaN), new Capsule(0, 0, 0, double.PositiveInfinity, 0, 0, 10),
             new Triangle(0, 0, double.NaN, 1, 0, 0, 0, 1, 0), new Triangle(0, 0, 0, 1, 1, 1, 2, 2, 2), new Triangle(0, 0, 0, 0, 0, 0, 0, 1, 0),
+            new Obb(0, 0, 0, 1, 1, 0, 0, 1, 1, 10, -1, 10), new Obb(0, double.NaN, 0, 1, 0, 0, 0, 1, 0, 1, 1, 1), new Obb(0, 0, 0, 1, 0, 0, 2, 0, 0, 1, 1, 1),
+            new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, double.PositiveInfinity, 1),
         };
 
         private static readonly Shape[] Matchable =
@@ -395,6 +409,7 @@ namespace SpanStructures.Tests
             new Aabb(-1, -1, -1, 1, 1, 1), new Aabb(-1, 0, -1, 1, 0, 1), new Aabb(2, 2, 2, 2, 2, 2),
             new Capsule(0, 0, 0, 1, 1, 1, 10), new Capsule(0, 0, 0, 1, 1, 1, 0), new Capsule(3, 3, 3, 3, 3, 3, -1),
             new Triangle(0, 0, 0, 1, 0, 0, 0, 1, 0),
+            new Obb(0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 2, 3), new Obb(1, 1, 1, 1, 2, 3, 0, 1, 1, 1, 0, 1), new Obb(2, 2, 2, 1, 0, 0, 0, 1, 0, 0, 0, 0),
         };
 
         private static int Count<TQ>(TQ volume, Shape[] shapes) where TQ : struct, IVolumeQuery<Shape>
@@ -438,6 +453,8 @@ namespace SpanStructures.Tests
                 new ObbVolume(nan, 0, 0, 1, 0, 0, 0, 1, 0, 100, 100, 100), new ObbVolume(0, 0, 0, 0, 0, 0, 0, 1, 0, 100, 100, 100),
                 new ObbVolume(0, 0, 0, 1, 0, 0, 2, 0, 0, 100, 100, 100), ObbVolume.FromRotation(0, 0, 0, 0, 0, 0, 0, 100, 100, 100),
                 ObbVolume.FromAabb(new Aabb(100, -100, -100, -100, 100, 100)), default,
+                // turned, so that the bounds are valid although a half extent is negative
+                new ObbVolume(0, 0, 0, 1, 1, 0, -1, 1, 0.5, 100, -1, 100), new ObbVolume(0, 0, 0, 1, 1, 0, -1, 1, 0.5, -1, 100, 100),
             };
             var cones = new[]
             {
@@ -550,6 +567,12 @@ namespace SpanStructures.Tests
             obb.Overlaps(new Aabb(-inf, -inf, 100, inf, inf, inf)).Should().BeFalse("touching is no overlap");
             obb.Overlaps(new Aabb(-inf, -inf, 99.999, inf, inf, inf)).Should().BeTrue();
             obb.Overlaps(new Aabb(-inf, -inf, -inf, inf, inf, -inf)).Should().BeFalse("the box is at infinity");
+            foreach (var flat in new[] { new Aabb(-1, 0, -1, 1, 0, 1), new Aabb(0, 0, 0, 0, 0, 0), new Aabb(7, 7, 7, 7, 7, 7) })
+            {
+                ObbVolume.FromAabb(flat).Overlaps(new Aabb(-inf, -5, -5, 9, 9, 9)).Should().BeTrue("a flat box that enters overlaps");
+                ObbVolume.FromAabb(flat).Overlaps(new Aabb(-inf, -inf, -inf, inf, inf, inf)).Should().BeTrue();
+                ObbVolume.FromAabb(flat).Overlaps(new Aabb(-inf, flat.MaxY, -5, 9, 9, 9)).Should().BeFalse("touching is no overlap");
+            }
         }
 
         [Fact]
@@ -587,6 +610,25 @@ namespace SpanStructures.Tests
             Compare(Boxes(500, 253), cases.Length, (q, b) => cases[q].Volume.Overlaps(b), (q, b) => reference[q].Overlaps(b)).Item1.Should().BeGreaterThan(100);
             Compare(Capsules(500, 254), cases.Length, (q, c) => cases[q].Volume.Overlaps(c), (q, c) => reference[q].Overlaps(c)).Item1.Should().BeGreaterThan(100);
             Compare(Triangles(500, 255), cases.Length, (q, t) => cases[q].Volume.Overlaps(t), (q, t) => reference[q].Overlaps(t)).Item1.Should().BeGreaterThan(100);
+            // for a box in any orientation: it has a corner inside every plane
+            AssertWellSpread(Compare(TurnedBoxes(500, 259), cases.Length, (q, b) => cases[q].Volume.Overlaps(b), (q, b) => NotOutsideAPlane(cases[q].Volume, b)));
+        }
+
+        private static bool? NotOutsideAPlane(FrustumVolume f, Obb b)
+        {
+            b.AxisW(out double wx, out double wy, out double wz);
+            double shallowest = double.PositiveInfinity;
+            foreach (HalfSpace p in new[] { f.Left, f.Right, f.Bottom, f.Top, f.Near, f.Far })
+            {
+                double deepest = double.NegativeInfinity;
+                for (int k = 0; k < 8; k++)
+                {
+                    double u = (k & 1) == 0 ? b.HU : -b.HU, v = (k & 2) == 0 ? b.HV : -b.HV, w = (k & 4) == 0 ? b.HW : -b.HW;
+                    deepest = Math.Max(deepest, p.Distance(b.X + u * b.UX + v * b.VX + w * wx, b.Y + u * b.UY + v * b.VY + w * wy, b.Z + u * b.UZ + v * b.VZ + w * wz));
+                }
+                shallowest = Math.Min(shallowest, deepest);
+            }
+            return Below(-shallowest, 0);
         }
 
         [Fact]
@@ -596,12 +638,19 @@ namespace SpanStructures.Tests
             var cases = RandomFrusta(30, 256);
             var boxes = Boxes(400, 257);
             var triangles = Triangles(400, 258);
+            var turned = TurnedBoxes(400, 260);
             int entering = 0, extra = 0;
 
             // Act + Assert: the oracle finds the items with a point inside; the frustum may report more, but not much more
             for (int q = 0; q < cases.Length; q++)
             {
                 foreach (Aabb b in boxes)
+                {
+                    bool? e = Expected(cases[q].Depth, b);
+                    if (e == true) { entering++; cases[q].Volume.Overlaps(b).Should().BeTrue(); }
+                    else if (e == false && cases[q].Volume.Overlaps(b)) extra++;
+                }
+                foreach (Obb b in turned)
                 {
                     bool? e = Expected(cases[q].Depth, b);
                     if (e == true) { entering++; cases[q].Volume.Overlaps(b).Should().BeTrue(); }
@@ -672,6 +721,7 @@ namespace SpanStructures.Tests
             AssertWellSpread(Compare(Capsules(400, 263), cases.Length, (q, c) => cases[q].Volume.Overlaps(c), (q, c) => Expected(cases[q].Distance, c)));
             AssertWellSpread(Compare(Triangles(400, 264), cases.Length, (q, t) => cases[q].Volume.Overlaps(t), (q, t) => Expected(cases[q].Depth, t)));
             AssertWellSpread(Compare(Boxes(400, 265), cases.Length, (q, b) => cases[q].Volume.Overlaps(b), (q, b) => Expected(cases[q].Depth, b)));
+            AssertWellSpread(Compare(TurnedBoxes(400, 266), cases.Length, (q, b) => cases[q].Volume.Overlaps(b), (q, b) => Expected(cases[q].Depth, b)));
         }
 
         [Fact]
@@ -767,6 +817,7 @@ namespace SpanStructures.Tests
             AssertWellSpread(Compare(Capsules(400, 273), cases.Length, (q, c) => cases[q].Volume.Overlaps(c), (q, c) => Expected(cases[q].Distance, c)));
             AssertWellSpread(Compare(Triangles(400, 274), cases.Length, (q, t) => cases[q].Volume.Overlaps(t), (q, t) => Expected(cases[q].Depth, t)));
             AssertWellSpread(Compare(Boxes(400, 275), cases.Length, (q, b) => cases[q].Volume.Overlaps(b), (q, b) => Expected(cases[q].Depth, b)));
+            AssertWellSpread(Compare(TurnedBoxes(400, 276), cases.Length, (q, b) => cases[q].Volume.Overlaps(b), (q, b) => Expected(cases[q].Depth, b)));
         }
 
         [Fact]
@@ -855,6 +906,39 @@ namespace SpanStructures.Tests
             cone.Overlaps(new Aabb(2, 3.001, -1, 3, 9, 1)).Should().BeFalse("its edge is just outside the side");
             cone.Overlaps(new Aabb(2, 2.999, -1, 3, 9, 1)).Should().BeTrue();
             cone.Overlaps(new Aabb(8, 8, 8, 10, 10, 10)).Should().BeFalse("it is inside the bounds and outside the cone");
+        }
+
+        [Fact]
+        public void Cone_TurnedBoxThatTouchesIt_IsNoOverlap()
+        {
+            // Arrange: large slabs under the base and against the side of cones in every direction
+            var rng = new Random(282);
+            int touching = 0, entering = 0;
+            for (int i = 0; i < 3000; i++)
+            {
+                double far = i % 4 < 2 ? 1e4 : 1;
+                double px = (rng.NextDouble() - 0.5) * far, py = (rng.NextDouble() - 0.5) * far, pz = (rng.NextDouble() - 0.5) * far;
+                double dx = rng.NextDouble() - 0.5, dy = rng.NextDouble() - 0.5, dz = rng.NextDouble() - 0.5;
+                double ex = rng.NextDouble() - 0.5, ey = rng.NextDouble() - 0.5, ez = rng.NextDouble() - 0.5;
+                Unit(ref dx, ref dy, ref dz);
+                double along = dx * ex + dy * ey + dz * ez, angle = 0.1 + rng.NextDouble() * 1.2, height = 1 + rng.NextDouble() * 50;
+                ex -= along * dx; ey -= along * dy; ez -= along * dz;
+                Unit(ref ex, ref ey, ref ez);
+                var cone = new ConeVolume(px, py, pz, dx, dy, dz, height, angle);
+                double size = Math.Pow(10, rng.NextDouble() * 6), thick = 1 + rng.NextDouble() * 10;
+                // the normal that points out of the cone, and a point where the slab touches it
+                double c = Math.Cos(angle), s = Math.Sin(angle), k = i % 2 == 0 ? height : 0;
+                double nx = i % 2 == 0 ? dx : c * ex - s * dx, ny = i % 2 == 0 ? dy : c * ey - s * dy, nz = i % 2 == 0 ? dz : c * ez - s * dz;
+                // the cone is up to half the size of the slab away from its middle
+                double fx = dy * ez - dz * ey, fy = dz * ex - dx * ez, fz = dx * ey - dy * ex, off = (rng.NextDouble() - 0.5) * size;
+                Obb Slab(double gap) => new Obb(px + k * dx + (thick + gap) * nx + off * fx, py + k * dy + (thick + gap) * ny + off * fy, pz + k * dz + (thick + gap) * nz + off * fz,
+                    nx, ny, nz, ny * dz - nz * dy + ex, nz * dx - nx * dz + ey, nx * dy - ny * dx + ez, thick, size, size);
+
+                // Act + Assert
+                if (!cone.Overlaps(Slab(0))) touching++;
+                if (cone.Overlaps(Slab(-1e-3))) entering++;
+            }
+            (touching, entering).Should().Be((3000, 3000));
         }
 
         [Fact]

@@ -196,7 +196,7 @@ namespace BurstSmokeTest.Tests
                 new ShapeLayoutJob { Shapes = shapes, Tags = tags, Last = last, Rebuilt = rebuilt, Size = size }.Schedule().Complete();
 
                 // Assert
-                Assert.That(size.Value, Is.EqualTo(80));
+                Assert.That(size.Value, Is.EqualTo(104));
                 var seen = new HashSet<ShapeType>();
                 for (int i = 0; i < input.Length; i++)
                 {
@@ -208,10 +208,11 @@ namespace BurstSmokeTest.Tests
                     bool same = s.Type == ShapeType.Sphere ? rebuilt[i].Sphere.Equals(s.Sphere)
                         : s.Type == ShapeType.Aabb ? rebuilt[i].Aabb.Equals(s.Aabb)
                         : s.Type == ShapeType.Capsule ? rebuilt[i].Capsule.Equals(s.Capsule)
+                        : s.Type == ShapeType.Obb ? rebuilt[i].Obb.Equals(s.Obb)
                         : s.Type != ShapeType.Triangle || rebuilt[i].Triangle.Equals(s.Triangle);
                     Assert.That(same, $"rebuilt shape {i}, a {s.Type}, differs");
                 }
-                Assert.That(seen.Count, Is.EqualTo(5), "the input lacks a type or a shape without one");
+                Assert.That(seen.Count, Is.EqualTo(6), "the input lacks a type or a shape without one");
             }
             finally
             {
@@ -362,6 +363,7 @@ namespace BurstSmokeTest.Tests
                         p.Triangle.AY += d.y; p.Triangle.BY += d.y; p.Triangle.CY += d.y;
                         p.Triangle.AZ += d.z; p.Triangle.BZ += d.z; p.Triangle.CZ += d.z;
                         break;
+                    case ShapeType.Obb: p.Obb.X += d.x; p.Obb.Y += d.y; p.Obb.Z += d.z; break;
                 }
                 return p;
             }, containsPoints: true);
@@ -755,22 +757,24 @@ namespace BurstSmokeTest.Tests
             return result;
         }
 
-        /// <summary>The four primitives in random order, with the special cases of their generators, and some shapes without a type.</summary>
+        /// <summary>The five primitives in random order, with the special cases of their generators, and some shapes without a type.</summary>
         private static Shape[] RandomShapes(Random rng, bool withInfinite)
         {
             Aabb[] boxes = RandomAabbs(rng);
             Capsule[] capsules = RandomCapsules(rng, withInfinite);
             Triangle[] triangles = RandomTriangles(rng);
+            Obb[] turned = RandomObbs(rng);
             var result = new Shape[N + N / 3];
             for (int i = 0; i < result.Length; i++)
             {
                 double3 c = RandomPoint(rng, Extent);
                 double r = 10 + rng.NextDouble() * 4_000;
-                switch (rng.Next(4))
+                switch (rng.Next(5))
                 {
                     case 0: result[i] = new Sphere4(i % 101 == 0 ? double.NaN : c.x, c.y, c.z, i % 97 == 0 ? -r : r); break;
                     case 1: result[i] = boxes[i]; break;
                     case 2: result[i] = capsules[i]; break;
+                    case 3: result[i] = turned[i]; break;
                     default: result[i] = triangles[i]; break;
                 }
                 if (i % 113 == 0) result[i] = default;
@@ -991,6 +995,7 @@ namespace BurstSmokeTest.Tests
                     case ShapeType.Aabb: Rebuilt[i] = new Shape(s.Aabb); break;
                     case ShapeType.Capsule: Rebuilt[i] = new Shape(s.Capsule); break;
                     case ShapeType.Triangle: Rebuilt[i] = new Shape(s.Triangle); break;
+                    case ShapeType.Obb: Rebuilt[i] = new Shape(s.Obb); break;
                     default: Rebuilt[i] = default; break;
                 }
             }
@@ -1005,6 +1010,7 @@ namespace BurstSmokeTest.Tests
                 case ShapeType.Aabb: return s.Aabb.MaxZ;
                 case ShapeType.Capsule: return s.Capsule.BZ;
                 case ShapeType.Triangle: return s.Triangle.CZ;
+                case ShapeType.Obb: return s.Obb.HW;
                 default: return double.NaN;
             }
         }

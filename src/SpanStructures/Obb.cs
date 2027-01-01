@@ -164,10 +164,99 @@ namespace SpanStructures
         /// the operands are put in a canonical order first. False if the bounds of the two do not meet, so pair queries
         /// cannot lose a pair to rounding.
         /// </summary>
-        public readonly bool Overlaps(in Obb o)
+        public readonly bool Overlaps(in Obb o) => IsValid && o.IsValid && EnterEachOther(this, o);
+
+        /// <summary>
+        /// Overlap with a box that has the axes of the world: the two enter each other, as in
+        /// <see cref="Overlaps(in Obb)"/>. <paramref name="box"/> can have infinite bounds.
+        /// </summary>
+        public readonly bool Overlaps(in Aabb box)
         {
-            if (!(IsValid && o.IsValid)) return false;
-            return Precedes(o, this) ? Enter(o, this) : Enter(this, o);
+            if (!IsValid) return false;
+            AxisW(out double wx, out double wy, out double wz);
+            Box3 b = WorldBounds(wx, wy, wz);
+            return Enters(wx, wy, wz, new Aabb(b.MinX, b.MinY, b.MinZ, b.MaxX, b.MaxY, b.MaxZ), box) && ReachMeets(box.ToBox3());
+        }
+
+        /// <summary>
+        /// Overlap with a capsule: <see cref="Capsule.Overlaps(in Aabb)"/> in the frame of this box. False if the bounds
+        /// of the two do not meet, so pair queries cannot lose a pair to rounding.
+        /// </summary>
+        public readonly bool Overlaps(in Capsule capsule)
+        {
+            if (!IsValid) return false;
+            Box3 other = new CapsuleOps().Bounds(capsule);
+            if (!ReachMeets(other)) return false;
+            AxisW(out double wx, out double wy, out double wz);
+            Box3 bounds = WorldBounds(wx, wy, wz);
+            return Meet(bounds, other) && new CapsuleOps().MayOverlap(capsule, bounds) && ToLocal(wx, wy, wz, capsule).Overlaps(Local);
+        }
+
+        /// <summary>
+        /// Overlap with a triangle: <see cref="Triangle.Overlaps(in Aabb)"/> in the frame of this box, so no triangle
+        /// overlaps a flat box. False if the bounds of the two do not meet, so pair queries cannot lose a pair to rounding.
+        /// </summary>
+        public readonly bool Overlaps(in Triangle triangle)
+        {
+            if (!IsValid) return false;
+            Box3 other = new TriangleOps().Bounds(triangle);
+            if (!ReachMeets(other)) return false;
+            AxisW(out double wx, out double wy, out double wz);
+            Box3 bounds = WorldBounds(wx, wy, wz);
+            // BoundsMeet is false for an invalid triangle
+            return Meet(bounds, other) && triangle.BoundsMeet(bounds) && ToLocal(wx, wy, wz, triangle).Overlaps(Local);
+        }
+
+        /// <summary>The separating axis test for two boxes that are valid, in an order that does not depend on the arguments.</summary>
+        internal static bool EnterEachOther(in Obb a, in Obb b) => Precedes(b, a) ? Enter(b, a) : Enter(a, b);
+
+        /// <summary>
+        /// The separating axis test with a box that has the axes of the world. (wx, wy, wz) is <see cref="AxisW"/> and
+        /// <paramref name="bounds"/> is <see cref="WorldBounds"/>. False if either box is invalid.
+        /// </summary>
+        internal readonly bool Enters(double wx, double wy, double wz, in Aabb bounds, in Aabb box)
+        {
+            // the axes of the world
+            if (!box.Overlaps(bounds)) return false;
+            double sum = box.MinX + box.MinY + box.MinZ + box.MaxX + box.MaxY + box.MaxZ;
+            if (sum - sum == 0) return EntersFinite(wx, wy, wz, box);
+            // only the part of the box inside the bounds of this one can enter it, so any bound past them can replace an
+            // infinite one. One on them cannot: where this box is flat, both would be flat and only touch.
+            return EntersFinite(wx, wy, wz, new Aabb(
+                Below(box.MinX, box.MaxX, bounds.MinX, bounds.MaxX), Below(box.MinY, box.MaxY, bounds.MinY, bounds.MaxY),
+                Below(box.MinZ, box.MaxZ, bounds.MinZ, bounds.MaxZ),
+                -Below(-box.MaxX, -box.MinX, -bounds.MaxX, -bounds.MinX), -Below(-box.MaxY, -box.MinY, -bounds.MaxY, -bounds.MinY),
+                -Below(-box.MaxZ, -box.MinZ, -bounds.MaxZ, -bounds.MinZ)));
+        }
+
+        /// <summary>
+        /// min, or a finite value below lo if min is -inf. It is lower by the extent of [lo, hi] and the magnitudes of lo
+        /// and max, so that rounding cannot put it back on lo.
+        /// </summary>
+        private static double Below(double min, double max, double lo, double hi) =>
+            min > double.NegativeInfinity ? min : lo - (hi - lo) - Abs(lo) - (max < double.PositiveInfinity ? Abs(max) : 0) - 1e-300;
+
+        private readonly bool EntersFinite(double wx, double wy, double wz, in Aabb item)
+        {
+            double ax = 0.5 * (item.MaxX - item.MinX), ay = 0.5 * (item.MaxY - item.MinY), az = 0.5 * (item.MaxZ - item.MinZ);
+            double tx = X - (0.5 * item.MinX + 0.5 * item.MaxX), ty = Y - (0.5 * item.MinY + 0.5 * item.MaxY), tz = Z - (0.5 * item.MinZ + 0.5 * item.MaxZ);
+            // the axes of the box
+            if (!(Abs(tx * UX + ty * UY + tz * UZ) < ax * Abs(UX) + ay * Abs(UY) + az * Abs(UZ) + HU)) return false;
+            if (!(Abs(tx * VX + ty * VY + tz * VZ) < ax * Abs(VX) + ay * Abs(VY) + az * Abs(VZ) + HV)) return false;
+            if (!(Abs(tx * wx + ty * wy + tz * wz) < ax * Abs(wx) + ay * Abs(wy) + az * Abs(wz) + HW)) return false;
+            // an axis of the world crossed with an axis of the box
+            double aux = Abs(UX) + Eps, auy = Abs(UY) + Eps, auz = Abs(UZ) + Eps;
+            double avx = Abs(VX) + Eps, avy = Abs(VY) + Eps, avz = Abs(VZ) + Eps;
+            double awx = Abs(wx) + Eps, awy = Abs(wy) + Eps, awz = Abs(wz) + Eps;
+            return Abs(tz * UY - ty * UZ) < ay * auz + az * auy + HV * awx + HW * avx &&
+                   Abs(tz * VY - ty * VZ) < ay * avz + az * avy + HU * awx + HW * aux &&
+                   Abs(tz * wy - ty * wz) < ay * awz + az * awy + HU * avx + HV * aux &&
+                   Abs(tx * UZ - tz * UX) < ax * auz + az * aux + HV * awy + HW * avy &&
+                   Abs(tx * VZ - tz * VX) < ax * avz + az * avx + HU * awy + HW * auy &&
+                   Abs(tx * wz - tz * wx) < ax * awz + az * awx + HU * avy + HV * auy &&
+                   Abs(ty * UX - tx * UY) < ax * auy + ay * aux + HV * awz + HW * avz &&
+                   Abs(ty * VX - tx * VY) < ax * avy + ay * avx + HU * awz + HW * auz &&
+                   Abs(ty * wx - tx * wy) < ax * awy + ay * awx + HU * avz + HV * auz;
         }
 
         /// <summary>The separating axis test for two valid boxes (Ericson, Real-Time Collision Detection 4.4.1), in the frame of a.</summary>
@@ -258,6 +347,23 @@ namespace SpanStructures
             u = dx * UX + dy * UY + dz * UZ;
             v = dx * VX + dy * VY + dz * VZ;
             w = dx * wx + dy * wy + dz * wz;
+        }
+
+        /// <summary>The capsule in the frame of <see cref="Local"/>. (wx, wy, wz) is <see cref="AxisW"/>.</summary>
+        internal readonly Capsule ToLocal(double wx, double wy, double wz, in Capsule c)
+        {
+            ToLocal(wx, wy, wz, c.AX, c.AY, c.AZ, out double ax, out double ay, out double az);
+            ToLocal(wx, wy, wz, c.BX, c.BY, c.BZ, out double bx, out double by, out double bz);
+            return new Capsule(ax, ay, az, bx, by, bz, c.R);
+        }
+
+        /// <summary>The triangle in the frame of <see cref="Local"/>. (wx, wy, wz) is <see cref="AxisW"/>.</summary>
+        internal readonly Triangle ToLocal(double wx, double wy, double wz, in Triangle t)
+        {
+            ToLocal(wx, wy, wz, t.AX, t.AY, t.AZ, out double ax, out double ay, out double az);
+            ToLocal(wx, wy, wz, t.BX, t.BY, t.BZ, out double bx, out double by, out double bz);
+            ToLocal(wx, wy, wz, t.CX, t.CY, t.CZ, out double cx, out double cy, out double cz);
+            return new Triangle(ax, ay, az, bx, by, bz, cx, cy, cz);
         }
 
         /// <summary>The bounds in the world, also of an invalid box. (wx, wy, wz) is <see cref="AxisW"/>.</summary>

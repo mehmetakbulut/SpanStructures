@@ -4,8 +4,8 @@ namespace SpanStructures
 {
     /// <summary>
     /// A ready-made <see cref="IVolumeQuery{T}"/>: the space inside six planes, such as a camera frustum. It works
-    /// on trees of <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Capsule"/>, <see cref="Triangle"/> and
-    /// <see cref="Shape"/>.
+    /// on trees of <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Obb"/>, <see cref="Capsule"/>,
+    /// <see cref="Triangle"/> and <see cref="Shape"/>.
     /// <para>
     /// The tests are those of frustum culling: a primitive is reported unless it lies outside one of the planes,
     /// touching included. So everything that enters the frustum is reported, and so can be a primitive that passes
@@ -15,10 +15,10 @@ namespace SpanStructures
     /// <para>
     /// Every normal must have length 1 and point inside, as <see cref="HalfSpace.Through"/> makes it. A sphere or
     /// capsule with a negative radius must be deeper inside each plane than |R|. An invalid primitive is not
-    /// reported, nor is anything if a plane has a NaN. A box can have infinite bounds.
+    /// reported, nor is anything if a plane has a NaN. An <see cref="Aabb"/> can have infinite bounds.
     /// </para>
     /// </summary>
-    public struct FrustumVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+    public struct FrustumVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
     {
         /// <summary>The six planes. The names are those of a camera frustum; the tests treat all six alike.</summary>
         public HalfSpace Left, Right, Bottom, Top, Near, Far;
@@ -81,6 +81,16 @@ namespace SpanStructures
             return Left.Deepest(b) > 0 && Right.Deepest(b) > 0 && Bottom.Deepest(b) > 0 && Top.Deepest(b) > 0 && Near.Deepest(b) > 0 && Far.Deepest(b) > 0;
         }
 
+        /// <summary>As for <see cref="Aabb"/>.</summary>
+        public bool Overlaps(in Obb item)
+        {
+            if (!item.IsValid) return false;
+            item.AxisW(out double wx, out double wy, out double wz);
+            return Within(Left, item, wx, wy, wz) && Within(Right, item, wx, wy, wz) && Within(Bottom, item, wx, wy, wz) &&
+                   Within(Top, item, wx, wy, wz) && Within(Near, item, wx, wy, wz) && Within(Far, item, wx, wy, wz) &&
+                   MayOverlap(item.WorldBounds(wx, wy, wz));
+        }
+
         /// <summary>An end of the segment is less than R outside every plane, not always the same end.</summary>
         public bool Overlaps(in Capsule item)
         {
@@ -105,6 +115,7 @@ namespace SpanStructures
                 case ShapeType.Aabb: return Overlaps(item.Aabb);
                 case ShapeType.Capsule: return Overlaps(item.Capsule);
                 case ShapeType.Triangle: return Overlaps(item.Triangle);
+                case ShapeType.Obb: return Overlaps(item.Obb);
                 default: return false;
             }
         }
@@ -119,6 +130,12 @@ namespace SpanStructures
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool Within(in HalfSpace p, in Sphere4 s) => p.Distance(s.X, s.Y, s.Z) > -s.R;
+
+        /// <summary>The corner deepest inside the plane is inside it. (wx, wy, wz) is the third axis of the box.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool Within(in HalfSpace p, in Obb b, double wx, double wy, double wz) =>
+            p.Distance(b.X, b.Y, b.Z) + b.HU * System.Math.Abs(p.NX * b.UX + p.NY * b.UY + p.NZ * b.UZ) +
+            b.HV * System.Math.Abs(p.NX * b.VX + p.NY * b.VY + p.NZ * b.VZ) + b.HW * System.Math.Abs(p.NX * wx + p.NY * wy + p.NZ * wz) > 0;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool Within(in HalfSpace p, in Capsule c)

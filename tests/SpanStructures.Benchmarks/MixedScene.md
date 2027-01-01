@@ -31,10 +31,12 @@ One `Shape` tree is faster for queries and pairs. A tree per type is faster to b
 
 - **Queries** are 1.3 to 4 times faster on one `Shape` tree. It searches one tree instead of four.
 - **Pairs** are 1.3 to 2 times faster on one `Shape` tree. Each shape searches one tree instead of up to four. The exception is 1,000 primitives on CoreCLR, where there is no difference.
-- **Flat build** is 1.5 to 2.3 times slower on one `Shape` tree, and **flat set + refit** is 1.2 to 2.6 times slower. `ShapeOps` checks the type of every primitive. A `Shape` is also larger, at 80 bytes.
+- **Flat build** is 1.5 to 2.3 times slower on one `Shape` tree, and **flat set + refit** is 1.2 to 2.6 times slower. `ShapeOps` checks the type of every primitive. A `Shape` is also larger than most of the primitives.
 - **Dynamic move** is 1.5 to 1.7 times slower on one `Shape` tree on CoreCLR. On Mono it is up to 1.15 times slower.
 
 Two triangles are never a pair. The `Shape` tree still visits neighbouring triangles and rejects them. A `Triangle` tree skips them.
+
+These results are from before `Shape` could hold an `Obb`, when it had 80 bytes. It now has 104. On CoreCLR with 10,000 and 100,000 primitives, that makes one `Shape` tree up to 13% slower relative to a tree per type. It is still faster for queries and pairs. Mono was not measured again. The scene has no `Obb`.
 
 BenchmarkDotNet 0.15.8, 5 warm-up and 15 measured iterations, on a 4-vCPU Intel Xeon cloud VM at 2.10 GHz (Ubuntu 24.04).
 

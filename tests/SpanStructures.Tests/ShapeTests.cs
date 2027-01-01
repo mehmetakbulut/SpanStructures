@@ -51,17 +51,28 @@ namespace SpanStructures.Tests
             return t;
         }
 
+        /// <summary>Random orientation, and the axes of the world for every 5th box. Every 7th box is flat.</summary>
+        private static Obb MakeObb(Random rng, int i, double side)
+        {
+            double R() => rng.NextDouble() - 0.5;
+            var b = Obb.FromRotation(U(rng, side), U(rng, side), U(rng, side), R(), R(), R(), R(),
+                100 + rng.NextDouble() * 20_000, i % 7 == 3 ? 0 : 100 + rng.NextDouble() * 20_000, 100 + rng.NextDouble() * 20_000);
+            if (i % 5 == 1) b.SetRotation(0, 0, 0, 1);
+            return b;
+        }
+
         private static double U(Random rng, double side) => (rng.NextDouble() - 0.5) * side;
 
-        /// <summary>Shapes of the four types in random order, with the special cases of the Make methods.</summary>
+        /// <summary>Shapes of the five types in random order, with the special cases of the Make methods.</summary>
         internal static Shape[] RandomShapes(int n, int seed, double side = DenseSide)
         {
             var rng = new Random(seed);
             var s = new Shape[n];
             for (int i = 0; i < n; i++)
-                switch (rng.Next(4))
+                switch (rng.Next(5))
                 {
                     case 0: s[i] = MakeSphere(rng, i, side); break;
+                    case 4: s[i] = MakeObb(rng, i, side); break;
                     case 1: s[i] = MakeBox(rng, i, side); break;
                     case 2: s[i] = MakeCapsule(rng, i, side); break;
                     default: s[i] = MakeTriangle(rng, i, side); break;
@@ -81,6 +92,8 @@ namespace SpanStructures.Tests
                 new Aabb(1, 0, 0, -1, 1e9, 1e9), new Aabb(double.NaN, -1e9, -1e9, 1e9, 1e9, 1e9),
                 new Capsule(0, double.NaN, 0, 1, 1, 1, 1e9), new Capsule(0, 0, 0, 1, 1, 1, double.NaN),
                 new Triangle(0, 0, 0, 1, 1, 1, 2, 2, 2), new Triangle(0, 0, 0, 1e9, 0, double.NaN, 0, 1e9, 0),
+                new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, 1e9, -1, 1e9), new Obb(0, double.NaN, 0, 1, 0, 0, 0, 1, 0, 1e9, 1e9, 1e9),
+                Obb.FromRotation(0, 0, 0, 0, 0, 0, 0, 1e9, 1e9, 1e9),
             };
         }
 
@@ -96,6 +109,10 @@ namespace SpanStructures.Tests
                 case ShapeType.Triangle:
                     var t = s.Triangle;
                     return new Triangle(t.AX * k, t.AY * k, t.AZ * k, t.BX * k, t.BY * k, t.BZ * k, t.CX * k, t.CY * k, t.CZ * k);
+                case ShapeType.Obb:
+                    var b = s.Obb;
+                    b.X *= k; b.Y *= k; b.Z *= k; b.HU *= k; b.HV *= k; b.HW *= k;
+                    return b;
                 default: return s;
             }
         }
@@ -116,6 +133,7 @@ namespace SpanStructures.Tests
                     return new Sphere4(0.5 * b.MinX + 0.5 * b.MaxX, 0.5 * b.MinY + 0.5 * b.MaxY, 0.5 * b.MinZ + 0.5 * b.MaxZ, Math.Min(hx, Math.Min(hy, hz)));
                 case ShapeType.Capsule: return new Sphere4(s.Capsule.AX, s.Capsule.AY, s.Capsule.AZ, s.Capsule.R);
                 case ShapeType.Triangle: return new Sphere4(s.Triangle.AX, s.Triangle.AY, s.Triangle.AZ, 1000);
+                case ShapeType.Obb: return new Sphere4(s.Obb.X, s.Obb.Y, s.Obb.Z, Math.Min(s.Obb.HU, Math.Min(s.Obb.HV, s.Obb.HW)));
                 default: return new Sphere4(0, 0, 0, 1);
             }
         }
@@ -131,6 +149,7 @@ namespace SpanStructures.Tests
         {
             "Sphere-Sphere", "Sphere-Aabb", "Sphere-Capsule", "Aabb-Aabb", "Aabb-Capsule", "Capsule-Capsule",
             "Sphere-Triangle", "Aabb-Triangle", "Capsule-Triangle",
+            "Sphere-Obb", "Aabb-Obb", "Capsule-Obb", "Triangle-Obb", "Obb-Obb",
         };
 
         /// <summary>Closed overlap of two boxes.</summary>
@@ -180,7 +199,7 @@ namespace SpanStructures.Tests
             // Assert: the comparison with brute force in the other tests covers every kind of result
             pairCombinations.Should().BeEquivalentTo(PairCombinations);
             throughTheBodyOnly.Should().BeGreaterThan(5);
-            pointHitTypes.Should().BeEquivalentTo(new[] { ShapeType.Sphere, ShapeType.Aabb, ShapeType.Capsule });
+            pointHitTypes.Should().BeEquivalentTo(new[] { ShapeType.Sphere, ShapeType.Aabb, ShapeType.Capsule, ShapeType.Obb });
         }
 
         [Theory]
@@ -253,6 +272,7 @@ namespace SpanStructures.Tests
                 case ShapeType.Aabb: s.Aabb.MinX += dx; s.Aabb.MaxX += dx; break;
                 case ShapeType.Capsule: s.Capsule.AX += dx; s.Capsule.BX += dx; break;
                 case ShapeType.Triangle: s.Triangle.AX += dx; s.Triangle.BX += dx; s.Triangle.CX += dx; break;
+                case ShapeType.Obb: s.Obb.X += dx; break;
             }
             return s;
         }
@@ -311,7 +331,7 @@ namespace SpanStructures.Tests
                 var expected = PrimitiveHarness<Shape, ShapeOps>.BruteForce(c.shapes, c.queries, ids: c.ids);
                 c.actual.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
             }
-            checkpoints.SelectMany(c => c.shapes).Select(s => s.Type).Distinct().Should().HaveCountGreaterThan(5, "the scenes hold every type, none and an unknown tag");
+            checkpoints.SelectMany(c => c.shapes).Select(s => s.Type).Distinct().Should().HaveCountGreaterThan(6, "the scenes hold every type, none and an unknown tag");
             checkpoints.SelectMany(c => c.actual.PointHits).Should().Contain(h => h.Length > 0);
         }
 
@@ -336,7 +356,7 @@ namespace SpanStructures.Tests
         }
 
         [Fact]
-        public void Shape_Is80BytesWithTheTagFirstAndDoesNotAllocate()
+        public void Shape_Is104BytesWithTheTagFirstAndDoesNotAllocate()
         {
             // Arrange: every type, plus slots without a type and with an unknown tag
             var shapes = RandomShapes(3000, 71);
@@ -354,12 +374,13 @@ namespace SpanStructures.Tests
                 Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Aabb, byte>(ref shape.Aabb)).ToInt64(),
                 Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Capsule, byte>(ref shape.Capsule)).ToInt64(),
                 Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Triangle, byte>(ref shape.Triangle)).ToInt64(),
+                Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Obb, byte>(ref shape.Obb)).ToInt64(),
             };
 
             // Assert
             RuntimeHelpers.IsReferenceOrContainsReferences<Shape>().Should().BeFalse();
             RuntimeHelpers.IsReferenceOrContainsReferences<ShapeOps>().Should().BeFalse();
-            Unsafe.SizeOf<Shape>().Should().Be(80);
+            Unsafe.SizeOf<Shape>().Should().Be(104);
             Unsafe.SizeOf<ShapeType>().Should().Be(4);
             tagOffset.Should().Be(0);
             payloadOffsets.Should().OnlyContain(o => o == 8);
@@ -374,9 +395,10 @@ namespace SpanStructures.Tests
             var box = new Aabb(1, 2, 3, 4, 5, 6);
             var capsule = new Capsule(1, 2, 3, 4, 5, 6, 7);
             var triangle = new Triangle(1, 2, 3, 4, 5, 6, 7, 8, 10);
+            var turned = Obb.FromRotation(1, 2, 3, 0.1, 0.2, 0.3, 0.4, 5, 6, 7);
 
             // Act
-            Shape fromSphere = sphere, fromBox = box, fromCapsule = capsule, fromTriangle = triangle;
+            Shape fromSphere = sphere, fromBox = box, fromCapsule = capsule, fromTriangle = triangle, fromTurned = turned;
             var forgotten = new Shape { Sphere = sphere };
 
             // Assert
@@ -384,10 +406,12 @@ namespace SpanStructures.Tests
             (fromBox.Type, fromBox.Aabb).Should().Be((ShapeType.Aabb, box));
             (fromCapsule.Type, fromCapsule.Capsule).Should().Be((ShapeType.Capsule, capsule));
             (fromTriangle.Type, fromTriangle.Triangle).Should().Be((ShapeType.Triangle, triangle));
+            (fromTurned.Type, fromTurned.Obb).Should().Be((ShapeType.Obb, turned));
             new Shape(sphere).Should().Be(fromSphere);
             new Shape(box).Should().Be(fromBox);
             new Shape(capsule).Should().Be(fromCapsule);
             new Shape(triangle).Should().Be(fromTriangle);
+            new Shape(turned).Should().Be(fromTurned);
             default(Shape).Type.Should().Be(ShapeType.None);
             forgotten.Type.Should().Be(ShapeType.None, "assigning a primitive field does not set the tag");
         }
@@ -451,6 +475,11 @@ namespace SpanStructures.Tests
                 new Triangle(NaN, 0, 0, 1, 0, 0, 0, 1, 0), new Triangle(0, 0, 0, 1, 1, 1, 2, 2, 2), new Triangle(0, 0, 0, 0, 0, 0, 0, 0, 0),
                 new Triangle(0, 0, 0, Inf, 0, 0, 0, 1, 0),
             }).ToArray();
+            var turned = Enumerable.Range(0, 80).Select(i => MakeObb(rng, i, DenseSide)).Concat(new[]
+            {
+                new Obb(NaN, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 1), new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -1, 1), new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0),
+                new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, Inf, 1, 1), new Obb(0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1), default,
+            }).ToArray();
             var queries = Queries(RandomShapes(200, 32), 40, 33, minR: -2e4)
                 .Append(new TestQuery(NaN, 0, 0, 100, 0, NaN, 0, 1, 0, 0))
                 .Append(new TestQuery(0, 0, 0, Inf, 0, 0, 0, 0, 0, 1))
@@ -460,6 +489,7 @@ namespace SpanStructures.Tests
             var errors = DifferencesFromOwnOps<Sphere4, SphereOps>(spheres, s => s, queries)
                 .Concat(DifferencesFromOwnOps<Aabb, AabbOps>(boxes, b => b, queries))
                 .Concat(DifferencesFromOwnOps<Capsule, CapsuleOps>(capsules, c => c, queries))
+                .Concat(DifferencesFromOwnOps<Obb, ObbOps>(turned, b => b, queries))
                 .Concat(DifferencesFromOwnOps<Triangle, TriangleOps>(triangles, t => t, queries,
                     // TriangleOps skips every node; a shape's triangle pairs with solids, so its node test is its bounds
                     (t, node) => t.IsValid && Meet(new TriangleOps().Bounds(t), node))).ToList();
@@ -535,6 +565,7 @@ namespace SpanStructures.Tests
             var boxes = Enumerable.Range(0, 600).Select(i => MakeBox(rng, i, DenseSide)).ToArray();
             var capsules = Enumerable.Range(0, 600).Select(i => MakeCapsule(rng, i, DenseSide)).ToArray();
             var triangles = Enumerable.Range(0, 600).Select(i => MakeTriangle(rng, i, DenseSide)).ToArray();
+            var turned = Enumerable.Range(0, 600).Select(i => MakeObb(rng, i, DenseSide)).ToArray();
             spheres[17] = new Sphere4(double.NaN, 0, 0, 100);
             capsules[17] = new Capsule(0, 0, 0, 1, double.NaN, 1, 100);
 
@@ -546,7 +577,8 @@ namespace SpanStructures.Tests
                 t => new Triangle(t.AX + 3e3, t.AY, t.AZ, t.BX + 3e3, t.BY, t.BZ, t.CX + 3e3, t.CY, t.CZ));
 
             // Assert
-            (sameSpheres, sameBoxes, sameCapsules, sameTriangles).Should().Be((true, true, true, true));
+            bool sameTurned = SameNodes<Obb, ObbOps>(turned, b => b, b => { b.X += 3e3; return b; });
+            (sameSpheres, sameBoxes, sameCapsules, sameTriangles, sameTurned).Should().Be((true, true, true, true, true));
         }
 
         private static bool SameNodes<T, TOps>(T[] prims, Func<T, Shape> wrap, Func<T, T> move)
@@ -585,8 +617,9 @@ namespace SpanStructures.Tests
             var sphereOps = new SphereOps();
             var capsuleOps = new CapsuleOps();
             var triangleOps = new TriangleOps();
+            var obbOps = new ObbOps();
             var errors = new List<string>();
-            int overlapping = 0, withTriangle = 0;
+            int overlapping = 0, withTriangle = 0, withObb = 0;
 
             // Act
             for (int i = 0; i < shapes.Length; i++)
@@ -602,6 +635,11 @@ namespace SpanStructures.Tests
                                    sphereOps.MayOverlap(a.Sphere, capsuleOps.Bounds(b.Capsule)) && capsuleOps.MayOverlap(b.Capsule, sphereOps.Bounds(a.Sphere));
                     else if (a.Type == ShapeType.Aabb && b.Type == ShapeType.Capsule)
                         expected = b.Capsule.Overlaps(a.Aabb);
+                    else if (a.Type == ShapeType.Sphere && b.Type == ShapeType.Obb)
+                        expected = b.Obb.OverlapsSphere(a.Sphere.X, a.Sphere.Y, a.Sphere.Z, a.Sphere.R) &&
+                                   sphereOps.MayOverlap(a.Sphere, obbOps.Bounds(b.Obb)) && obbOps.MayOverlap(b.Obb, sphereOps.Bounds(a.Sphere));
+                    else if (b.Type == ShapeType.Obb)
+                        expected = a.Type == ShapeType.Aabb ? b.Obb.Overlaps(a.Aabb) : a.Type == ShapeType.Capsule ? b.Obb.Overlaps(a.Capsule) : b.Obb.Overlaps(a.Triangle);
                     else if (a.Type == ShapeType.Sphere)
                         expected = b.Triangle.OverlapsSphere(a.Sphere.X, a.Sphere.Y, a.Sphere.Z, a.Sphere.R) &&
                                    sphereOps.MayOverlap(a.Sphere, triangleOps.Bounds(b.Triangle)) && Meet(triangleOps.Bounds(b.Triangle), sphereOps.Bounds(a.Sphere));
@@ -609,6 +647,7 @@ namespace SpanStructures.Tests
                     else expected = b.Triangle.Overlaps(a.Capsule);
                     if (expected) overlapping++;
                     if (expected && b.Type == ShapeType.Triangle) withTriangle++;
+                    if (expected && b.Type == ShapeType.Obb) withObb++;
                     if (ops.Overlaps(a, b) != expected || ops.Overlaps(b, a) != expected) errors.Add($"#{i} {a.Type} with #{j} {b.Type}");
                 }
 
@@ -616,6 +655,144 @@ namespace SpanStructures.Tests
             errors.Should().BeEmpty();
             overlapping.Should().BeGreaterThan(100);
             withTriangle.Should().BeGreaterThan(100);
+            withObb.Should().BeGreaterThan(100);
+        }
+
+        /// <summary>The shape turned about the origin by a box's axes and moved. An <see cref="Aabb"/> becomes an <see cref="Obb"/>.</summary>
+        private static Shape Turn(Shape s, Obb frame)
+        {
+            double wx = frame.UY * frame.VZ - frame.UZ * frame.VY, wy = frame.UZ * frame.VX - frame.UX * frame.VZ, wz = frame.UX * frame.VY - frame.UY * frame.VX;
+            (double, double, double) At(double x, double y, double z) =>
+                (frame.X + x * frame.UX + y * frame.VX + z * wx, frame.Y + x * frame.UY + y * frame.VY + z * wy, frame.Z + x * frame.UZ + y * frame.VZ + z * wz);
+            switch (s.Type)
+            {
+                case ShapeType.Sphere:
+                    var c = At(s.Sphere.X, s.Sphere.Y, s.Sphere.Z);
+                    return new Sphere4(c.Item1, c.Item2, c.Item3, s.Sphere.R);
+                case ShapeType.Aabb:
+                    var m = At(0.5 * (s.Aabb.MinX + s.Aabb.MaxX), 0.5 * (s.Aabb.MinY + s.Aabb.MaxY), 0.5 * (s.Aabb.MinZ + s.Aabb.MaxZ));
+                    return new Obb(m.Item1, m.Item2, m.Item3, frame.UX, frame.UY, frame.UZ, frame.VX, frame.VY, frame.VZ,
+                        0.5 * (s.Aabb.MaxX - s.Aabb.MinX), 0.5 * (s.Aabb.MaxY - s.Aabb.MinY), 0.5 * (s.Aabb.MaxZ - s.Aabb.MinZ));
+                case ShapeType.Capsule:
+                    var (a, b) = (At(s.Capsule.AX, s.Capsule.AY, s.Capsule.AZ), At(s.Capsule.BX, s.Capsule.BY, s.Capsule.BZ));
+                    return new Capsule(a.Item1, a.Item2, a.Item3, b.Item1, b.Item2, b.Item3, s.Capsule.R);
+                default:
+                    var (p, q, r) = (At(s.Triangle.AX, s.Triangle.AY, s.Triangle.AZ), At(s.Triangle.BX, s.Triangle.BY, s.Triangle.BZ), At(s.Triangle.CX, s.Triangle.CY, s.Triangle.CZ));
+                    return new Triangle(p.Item1, p.Item2, p.Item3, q.Item1, q.Item2, q.Item3, r.Item1, r.Item2, r.Item3);
+            }
+        }
+
+        [Fact]
+        public void Overlaps_OfObb_IsThatOfTheAabbWhenTheSceneIsTurned()
+        {
+            // Arrange: a box and a partner; the same two turned together, where the box is an Obb
+            var rng = new Random(54);
+            var ops = new ShapeOps();
+            var overlapping = new int[6];
+            var errors = new List<string>();
+
+            // Act
+            for (int i = 0; i < 100_000; i++)
+            {
+                Shape box = MakeBox(rng, i, 6e4);
+                Shape partner = (i % 4) switch { 0 => MakeSphere(rng, i, 6e4), 1 => MakeBox(rng, i + 1, 6e4), 2 => MakeCapsule(rng, i, 6e4), _ => MakeTriangle(rng, i, 6e4) };
+                Shape turnedBox, turnedPartner;
+                Obb frame = Obb.FromRotation(U(rng, 1e5), U(rng, 1e5), U(rng, 1e5), U(rng, 1), U(rng, 1), U(rng, 1), U(rng, 1), 0, 0, 0);
+                turnedBox = Turn(box, frame);
+                turnedPartner = Turn(partner, frame);
+                bool expected = ops.Overlaps(box, partner);
+                if (expected) overlapping[(int)partner.Type]++;
+                if (ops.Overlaps(turnedBox, turnedPartner) != expected || ops.Overlaps(turnedPartner, turnedBox) != expected)
+                    if (errors.Count < 10) errors.Add($"#{i} with a {partner.Type}: expected {expected}");
+            }
+
+            // Assert
+            errors.Should().BeEmpty();
+            new[] { ShapeType.Sphere, ShapeType.Aabb, ShapeType.Capsule, ShapeType.Triangle }.Select(t => overlapping[(int)t]).Should().OnlyContain(c => c > 1_000);
+        }
+
+        [Fact]
+        public void Overlaps_OfObbWithAabb_IsThatOfTwoObbs_AndAllowsInfiniteBounds()
+        {
+            // Arrange
+            const double Inf = double.PositiveInfinity, Far = 1e8;
+            var rng = new Random(55);
+            var ops = new ShapeOps();
+            int wrong = 0, overlapping = 0, wrongInfinite = 0, overlappingInfinite = 0;
+
+            // Act
+            for (int i = 0; i < 50_000; i++)
+            {
+                Obb turned = MakeObb(rng, i, 6e4);
+                Aabb box = MakeBox(rng, i + 1, 6e4), far = box, infinite = box;
+                bool expected = turned.Overlaps(Obb.FromAabb(box));
+                if (expected) overlapping++;
+                if (turned.Overlaps(box) != expected) wrong++;
+                if (i % 20 == 0) turned.HU = turned.HV = turned.HW = 0;
+                int bounds = 1 + rng.Next(63);
+                if ((bounds & 1) != 0) { far.MinX = -Far; infinite.MinX = -Inf; }
+                if ((bounds & 2) != 0) { far.MinY = -Far; infinite.MinY = -Inf; }
+                if ((bounds & 4) != 0) { far.MinZ = -Far; infinite.MinZ = -Inf; }
+                if ((bounds & 8) != 0) { far.MaxX = Far; infinite.MaxX = Inf; }
+                if ((bounds & 16) != 0) { far.MaxY = Far; infinite.MaxY = Inf; }
+                if ((bounds & 32) != 0) { far.MaxZ = Far; infinite.MaxZ = Inf; }
+                expected = turned.Overlaps(far);
+                if (expected) overlappingInfinite++;
+                if (ops.Overlaps(turned, infinite) != expected || ops.Overlaps(infinite, turned) != expected) wrongInfinite++;
+            }
+
+            // Assert
+            (wrong, wrongInfinite).Should().Be((0, 0));
+            overlapping.Should().BeInRange(5_000, 45_000);
+            overlappingInfinite.Should().BeInRange(5_000, 48_000);
+        }
+
+        [Fact]
+        public void Overlaps_OfObbTouchingItsPartner_PassesTheNodeTestInBothDirections()
+        {
+            // Arrange: partners that touch a face of a cube along X to within rounding. The cube is turned by a quarter turn
+            // that is not exact, and about X, so the exact test and the bounds round differently.
+            var rng = new Random(56);
+            var ops = new ShapeOps();
+            var overlapping = new int[6];
+            var apart = new int[6];
+            int lost = 0;
+            double h = Math.Sqrt(0.5);
+
+            // Act
+            for (int i = 0; i < 200_000; i++)
+            {
+                double x = rng.NextDouble(), half = 0.1 + rng.NextDouble(), r = 0.1 + rng.NextDouble(), angle = rng.NextDouble() * Math.PI;
+                double s = Math.Sin(angle), c = Math.Cos(angle);
+                // a turn about X by any angle, after a quarter turn about Z
+                Obb cube = i % 3 == 0 ? Obb.FromRotation(x, 0, 0, s, 0, 0, c, half, half, half) : Obb.FromRotation(x, 0, 0, s * h, -s * h, c * h, c * h, half, half, half);
+                if (i % 5 == 0)
+                {
+                    // axes written to the fields, whose length is 1 only to within rounding of a longer computation
+                    const double k = 1 - 1e-13;
+                    cube.UX *= k; cube.UY *= k; cube.UZ *= k; cube.VX *= k; cube.VY *= k; cube.VZ *= k;
+                }
+                double face = x + half, py = (rng.NextDouble() - 0.5) * half, pz = (rng.NextDouble() - 0.5) * half;
+                for (int ulps = rng.Next(3); ulps > 0; ulps--) face = Math.BitDecrement(face);
+                Shape partner = (i % 4) switch
+                {
+                    0 => new Sphere4(face + r, 0.1, 0.1, r),
+                    1 => new Aabb(face, -1, -1, face + r, 1, 1),
+                    2 => new Capsule(face + r, -0.05, 0, face + r, 0.05, 0.02, r),
+                    _ => new Triangle(face, py, pz, face + 1, py + 1, pz, face + 1, py, pz + 1),
+                };
+                bool actual = ops.Overlaps(cube, partner);
+                if (actual) overlapping[(int)partner.Type]++; else apart[(int)partner.Type]++;
+                if (actual && !(ops.MayOverlap(cube, ops.Bounds(partner)) && ops.MayOverlap(partner, ops.Bounds(cube)))) lost++;
+            }
+
+            // Assert
+            lost.Should().Be(0);
+            foreach (var t in new[] { ShapeType.Sphere, ShapeType.Aabb, ShapeType.Capsule, ShapeType.Triangle })
+            {
+                overlapping[(int)t].Should().BeGreaterThan(1_000);
+                apart[(int)t].Should().BeGreaterThan(1_000);
+            }
         }
 
         [Fact]
@@ -1294,7 +1471,7 @@ namespace SpanStructures.Tests
         public void FlatBvh_TrianglesAndSolids_ReportsEveryTriangleASphereQueryFindsAndNoTrianglePair()
         {
             // Arrange
-            var shapes = RandomShapes(3000, 57);
+            var shapes = RandomShapes(3750, 57);
             var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
             bvh.Build(shapes);
 

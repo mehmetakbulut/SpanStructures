@@ -7,8 +7,8 @@ namespace SpanStructures
     /// then visits what overlaps <see cref="Primitive"/> by the pair test of <typeparamref name="TOps"/>, so it follows
     /// that type's rules: touching is no overlap, and an invalid primitive matches nothing.
     /// <para>
-    /// With <see cref="Shape"/> and <see cref="ShapeOps"/> the volume can be a sphere, a box or a capsule over a
-    /// mixed scene. A <see cref="Triangle"/> volume reports no triangles, because two triangles never overlap.
+    /// With <see cref="Shape"/> and <see cref="ShapeOps"/> the volume can be a sphere, a box, an oriented box
+    /// or a capsule over a mixed scene. A <see cref="Triangle"/> volume reports no triangles, because two triangles never overlap.
     /// </para>
     /// </summary>
     public struct PrimitiveVolume<T, TOps> : IVolumeQuery<T> where T : unmanaged where TOps : struct, IPrimitiveOps<T>

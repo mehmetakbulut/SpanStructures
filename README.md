@@ -206,7 +206,7 @@ The sphere jobs are not generic and need no registration.
 | `Obb` | `ObbOps` | 96 B | a box in specified orientation, with the rules of `Aabb`; see [Oriented boxes](#oriented-boxes) |
 | `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B is a sphere; DynamicTree margins are relative to R |
 | `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never overlaps another triangle; watertight closed rays; a zero normal is invalid |
-| `Shape` | `ShapeOps` | 80 B | a `Sphere4`, `Aabb`, `Capsule` or `Triangle` behind a type tag, for [mixed scenes](#mixed-scenes); `default(Shape)` matches nothing |
+| `Shape` | `ShapeOps` | 104 B | a `Sphere4`, `Aabb`, `Obb`, `Capsule` or `Triangle` behind a type tag, for [mixed scenes](#mixed-scenes); `default(Shape)` matches nothing |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
@@ -232,11 +232,11 @@ bvh.Build(new[] { box });
 
 - The quaternion and the directions need no particular length. A zero quaternion, or parallel directions, give an invalid box, which matches nothing.
 - Axes written to the fields are used as they are. Keep them perpendicular and of length 1, or use `SetRotation`.
-- `Shape` cannot hold an `Obb`. To query other primitives with one, use `new ObbVolume(box)`.
+- To query a tree of another primitive with an `Obb`, use `new ObbVolume(box)`.
 
 ### Mixed scenes
 
-A tree holds one primitive type. To keep spheres, boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
+A tree holds one primitive type. To keep spheres, boxes, oriented boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
 
 ```csharp
 var shapes = new Shape[]
@@ -260,9 +260,9 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 - Creating a shape from a primitive sets `Type`: `new Shape(sphere)` or `Shape s = sphere;`.
 - `default(Shape)` is empty: no query or pair reports it. Use it for an unused slot, so the other shapes keep their indices.
 - Pairs are reported between any two shapes except two triangles. Two shapes overlap when one enters the other; touching is not enough.
-- A triangle is a surface with no inside. It overlaps a sphere, box or capsule that it enters. Two triangles never overlap, even when they cross.
+- A triangle is a surface with no inside. It overlaps a sphere, box, oriented box or capsule that it enters. Two triangles never overlap, even when they cross.
 - A flat box has no inside either: no triangle overlaps it, and no capsule with `R <= 0`.
-- One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.3 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
+- One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.4 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
 
 ## Volume queries
 
