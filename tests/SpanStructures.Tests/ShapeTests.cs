@@ -685,7 +685,7 @@ namespace SpanStructures.Tests
         [Fact]
         public void Overlaps_OfObb_IsThatOfTheAabbWhenTheSceneIsTurned()
         {
-            // Arrange: a box and a partner; the same two turned together, where the box is an Obb
+            // Arrange: an axis-aligned box and a partner; the same two turned together, where the box is an Obb
             var rng = new Random(54);
             var ops = new ShapeOps();
             var overlapping = new int[6];

@@ -203,7 +203,7 @@ The sphere jobs are not generic and need no registration.
 |---|---|---|---|
 | `Sphere4` | `SphereOps` | 32 B | `R <= 0` contains no point; a negative R shrinks every match by \|R\|. A point set is a set of spheres with `R = 0` |
 | `Aabb` | `AabbOps` | 48 B | open predicates, unlike the node box `Box3`; Min > Max on any axis is invalid; a flat box contains no point but is hit by rays and overlaps what it penetrates |
-| `Obb` | `ObbOps` | 96 B | a box in specified orientation, with the rules of `Aabb`; see [Oriented boxes](#oriented-boxes) |
+| `Obb` | `ObbOps` | 96 B | an oriented box with the rules of `Aabb`; created from a quaternion, two axes or an `Aabb`; axes written to the fields must be perpendicular and have length 1 |
 | `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B is a sphere; DynamicTree margins are relative to R |
 | `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never overlaps another triangle; watertight closed rays; a zero normal is invalid |
 | `Shape` | `ShapeOps` | 104 B | a `Sphere4`, `Aabb`, `Obb`, `Capsule` or `Triangle` behind a type tag, for [mixed scenes](#mixed-scenes); `default(Shape)` matches nothing |
@@ -215,28 +215,9 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 - NaN or invalid primitives never match. Pair tests are symmetric.
 - `QuerySphere`, `RayCastClosest`, `RayCastAny`, `Nearest` and `NearestK` widen node pruning by `FlatBvh.Slack` (1 + 2^-40), so a primitive whose exact distance rounds a few ulps below its box is still found and still competes for ties. `Nearest` and `NearestK` also widen it by 2^-40 of the magnitude of the coordinates, because a distance that is small next to the coordinates rounds at their scale. Primitives are compared exactly.
 
-### Oriented boxes
-
-`Obb` stores a center, two perpendicular axes of length 1 and three half extents. Create it from a quaternion, two axes or an `Aabb`:
-
-```csharp
-double s = Math.Sin(Math.PI / 8), c = Math.Cos(Math.PI / 8);
-var box = Obb.FromRotation(5, 0, 0, 0, 0, s, c, 2, 1, 1); // center, quaternion (x, y, z, w), half extents: 45 degrees about Z
-box = new Obb(5, 0, 0, 1, 1, 0, -1, 1, 0, 2, 1, 1);       // the same box from the directions of its axes U and V
-box.SetRotation(0, 0, 0, 1);                              // new orientation, same center and half extents
-box = Obb.FromAabb(new Aabb(3, -1, -1, 7, 1, 1));         // the same box again
-
-var bvh = new FlatPrimitiveBvh<Obb, ObbOps>();
-bvh.Build(new[] { box });
-```
-
-- The quaternion and the directions need no particular length. A zero quaternion, or parallel directions, give an invalid box, which matches nothing.
-- Axes written to the fields are used as they are. Keep them perpendicular and of length 1, or use `SetRotation`.
-- To query a tree of another primitive with an `Obb`, use `new ObbVolume(box)`.
-
 ### Mixed scenes
 
-A tree holds one primitive type. To keep spheres, boxes, oriented boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
+A tree holds one primitive type. To keep spheres, axis-aligned boxes, oriented boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
 
 ```csharp
 var shapes = new Shape[]
@@ -260,7 +241,7 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 - Creating a shape from a primitive sets `Type`: `new Shape(sphere)` or `Shape s = sphere;`.
 - `default(Shape)` is empty: no query or pair reports it. Use it for an unused slot, so the other shapes keep their indices.
 - Pairs are reported between any two shapes except two triangles. Two shapes overlap when one enters the other; touching is not enough.
-- A triangle is a surface with no inside. It overlaps a sphere, box, oriented box or capsule that it enters. Two triangles never overlap, even when they cross.
+- A triangle is a surface with no inside. It overlaps a sphere, axis-aligned box, oriented box or capsule that it enters. Two triangles never overlap, even when they cross.
 - A flat box has no inside either: no triangle overlaps it, and no capsule with `R <= 0`.
 - One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.4 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
 
@@ -326,7 +307,7 @@ bvh.Query(ref volume, ref count);                                            // 
 
 - "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
 - `Shape` follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
-- `Obb` is not in the rows for bounds and for the node test of pairs. On .NET both are scalar. Its Burst code has not been examined.
+- The table leaves out two operations of `Obb`. On .NET, its bounds in build and refit are "Partial", and its node test in pairs is "Scalar". Their Burst machine code has not been checked.
 - `Query` runs the node test of the caller's volume, so it is as vectorized as that code.
 - .NET on x86-64 needs AVX2 and is scalar without it. Rays parallel to an axis plane use the scalar node test everywhere.
 - The Burst columns come from the machine code of Burst 1.8.31 for AVX2 and ARMv8-A. Its SSE2 code has narrower vectors and leaves more of the partial rows scalar. Another version can choose differently.

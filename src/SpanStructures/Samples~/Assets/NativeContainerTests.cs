@@ -565,7 +565,7 @@ namespace BurstSmokeTest.Tests
         [Test]
         public void ReadyMadeVolumeJob_MatchesManagedQueries()
         {
-            // Arrange: a flat tree of spheres, boxes, oriented boxes and capsules as shapes
+            // Arrange: a flat tree of spheres, axis-aligned boxes, oriented boxes and capsules as shapes
             var rng = new Random(Seed + 8);
             Aabb[] boxes = RandomAabbs(rng, 1500);
             Capsule[] capsules = RandomCapsules(rng, 1500);

@@ -20,8 +20,8 @@ namespace SpanStructures
     }
 
     /// <summary>
-    /// A sphere, box, oriented box, capsule or triangle, so that one tree can hold all five. Only the primitive
-    /// specified by <see cref="Type"/> is valid. Creating a shape from a primitive, with a constructor or a conversion, sets
+    /// A sphere, axis-aligned box, oriented box, capsule or triangle, so that one tree can hold all five. Only the
+    /// primitive specified by <see cref="Type"/> is valid. Creating a shape from a primitive, with a constructor or a conversion, sets
     /// <see cref="Type"/>; setting a primitive field directly does not. A shape whose <see cref="Type"/> is
     /// <see cref="ShapeType.None"/>, or no <see cref="ShapeType"/> value, is empty: no query or pair reports it.
     /// 104 bytes: <see cref="Type"/>, then the primitives in the same 96 bytes.
@@ -89,7 +89,7 @@ namespace SpanStructures
     /// <item>Triangle and capsule: <see cref="Triangle.Overlaps(in Capsule)"/>.</item>
     /// <item>Oriented box and sphere: <see cref="Obb.OverlapsSphere"/>, and the bounds of the two meet, as for sphere
     /// and capsule.</item>
-    /// <item>Oriented box and box, capsule or triangle: <see cref="Obb.Overlaps(in Aabb)"/>,
+    /// <item>Oriented box and axis-aligned box, capsule or triangle: <see cref="Obb.Overlaps(in Aabb)"/>,
     /// <see cref="Obb.Overlaps(in Capsule)"/> and <see cref="Obb.Overlaps(in Triangle)"/>.</item>
     /// <item>Two triangles never overlap, as in <see cref="TriangleOps"/>.</item>
     /// </list>

@@ -167,7 +167,7 @@ namespace SpanStructures
         public readonly bool Overlaps(in Obb o) => IsValid && o.IsValid && EnterEachOther(this, o);
 
         /// <summary>
-        /// Overlap with a box that has the axes of the world: the two enter each other, as in
+        /// Overlap with an axis-aligned box: the two enter each other, as in
         /// <see cref="Overlaps(in Obb)"/>. <paramref name="box"/> can have infinite bounds.
         /// </summary>
         public readonly bool Overlaps(in Aabb box)
@@ -211,7 +211,7 @@ namespace SpanStructures
         internal static bool EnterEachOther(in Obb a, in Obb b) => Precedes(b, a) ? Enter(b, a) : Enter(a, b);
 
         /// <summary>
-        /// The separating axis test with a box that has the axes of the world. (wx, wy, wz) is <see cref="AxisW"/> and
+        /// The separating axis test with an axis-aligned box. (wx, wy, wz) is <see cref="AxisW"/> and
         /// <paramref name="bounds"/> is <see cref="WorldBounds"/>. False if either box is invalid.
         /// </summary>
         internal readonly bool Enters(double wx, double wy, double wz, in Aabb bounds, in Aabb box)
