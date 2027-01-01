@@ -19,6 +19,7 @@
 - `FrustumVolume`: a ready-made volume `Query`. Use `FrustumVolume.Perspective` to build one from a camera's parameters.
 - `ObbVolume`: a ready-made volume `Query`. A box in specified orientation, from two axes, a quaternion or an `Aabb`.
 - Added: `Obb` primitive with `ObbOps`, a box in specified orientation (96 bytes), from a quaternion, two axes or an `Aabb`.
+- On .NET 10 with AVX2 and NEON, and in Burst code on x64 and ARM64, `Grow` and `MayOverlap` of `ObbOps` and the bounds test at the start of `Obb.Overlaps(in Obb)` use vector instructions, with the same results.
 - Added: `ObbVolume` has a constructor that takes an `Obb`.
 - Added: `FrustumVolume`, `ObbVolume` and `ConeVolume` also work on trees of `Obb`.
 - Fixed: `ObbVolume.FromRotation` with a quaternion whose squared length overflows reports nothing instead of using no rotation.

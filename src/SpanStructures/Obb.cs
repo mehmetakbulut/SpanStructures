@@ -1,4 +1,8 @@
 using System.Runtime.CompilerServices;
+#if NET7_0_OR_GREATER
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
+#endif
 
 namespace SpanStructures
 {
@@ -164,7 +168,17 @@ namespace SpanStructures
         /// the operands are put in a canonical order first. False if the bounds of the two do not meet, so pair queries
         /// cannot lose a pair to rounding.
         /// </summary>
-        public readonly bool Overlaps(in Obb o) => IsValid && o.IsValid && EnterEachOther(this, o);
+        public readonly bool Overlaps(in Obb o)
+        {
+            // rejects most pairs of a pair query; without vectors, EnterEachOther does the same as its first step
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported && !Box3Avx.BoundsMeet(this, o)) return false;
+            if (AdvSimd.Arm64.IsSupported && !Box3Neon.BoundsMeet(this, o)) return false;
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported && !Box3Burst.BoundsMeet(this, o)) return false;
+#endif
+            return IsValid && o.IsValid && EnterEachOther(this, o);
+        }
 
         /// <summary>
         /// Overlap with an axis-aligned box: the two enter each other, as in
@@ -411,7 +425,16 @@ namespace SpanStructures
     {
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Grow(in Obb p, ref Box3 box) => box.Encapsulate(Bounds(p));
+        public void Grow(in Obb p, ref Box3 box)
+        {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) { Box3Avx.Grow(p, ref box); return; }
+            if (AdvSimd.Arm64.IsSupported) { Box3Neon.Grow(p, ref box); return; }
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported) { Box3Burst.Grow(p, ref box); return; }
+#endif
+            box.Encapsulate(Bounds(p));
+        }
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -457,7 +480,16 @@ namespace SpanStructures
 
         /// <summary>Closed overlap of the bounds of the box with the node box.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool MayOverlap(in Obb p, in Box3 box) => p.BoundsMeet(box);
+        public bool MayOverlap(in Obb p, in Box3 box)
+        {
+#if NET7_0_OR_GREATER
+            if (Avx2.IsSupported) return Box3Avx.MayOverlap(p, box);
+            if (AdvSimd.Arm64.IsSupported) return Box3Neon.MayOverlap(p, box);
+#elif UNITY_6000_7_OR_NEWER
+            if (Box3Burst.IsSupported) return Box3Burst.MayOverlap(p, box);
+#endif
+            return p.BoundsMeet(box);
+        }
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

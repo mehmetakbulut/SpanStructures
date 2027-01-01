@@ -78,8 +78,28 @@ namespace BurstSmokeTest.Tests
             Capsule = new Capsule(Next(rng), Next(rng), Next(rng), Next(rng), Next(rng), Next(rng), Next(rng)),
             Sphere = new Sphere4(Next(rng), Next(rng), Next(rng), Next(rng)),
             Ray = new RayQuery(Next(rng), Next(rng), Next(rng), Next(rng), Next(rng), Next(rng)),
+            Obb = NextObb(rng),
+            OtherObb = NextObb(rng),
             MaxT = rng.Next(2) == 0 ? double.PositiveInfinity : Next(rng),
         };
+
+        /// <summary>In one box in four, one field is replaced.</summary>
+        private static Obb NextObb(Random rng)
+        {
+            double Ordinary() => (rng.NextDouble() - 0.5) * 20;
+            var p = Obb.FromRotation(Ordinary(), Ordinary(), Ordinary(), Ordinary(), Ordinary(), Ordinary(), Ordinary(),
+                                     rng.NextDouble() * 5, rng.NextDouble() * 5, rng.NextDouble() * 5);
+            if (rng.Next(4) != 0) return p;
+            switch (rng.Next(5))
+            {
+                case 0: p.X = Next(rng); break;
+                case 1: p.UY = Next(rng); break;
+                case 2: p.VZ = Next(rng); break;
+                case 3: p.HU = Next(rng); break;
+                default: p.HW = Next(rng); break;
+            }
+            return p;
+        }
 
         /// <summary>Mostly ordinary values, so that queries also hit, with a special value in about one of eight.</summary>
         private static double Next(Random rng) => rng.Next(8) == 0 ? Special[rng.Next(Special.Length)] : (rng.NextDouble() - 0.5) * 20;
@@ -101,6 +121,7 @@ namespace BurstSmokeTest.Tests
     {
         public Box3 Box, Other;
         public Capsule Capsule;
+        public Obb Obb, OtherObb;
         /// <summary>Also the query point.</summary>
         public Sphere4 Sphere;
         public RayQuery Ray;
@@ -110,8 +131,8 @@ namespace BurstSmokeTest.Tests
     /// <summary>Doubles only, so the test can compare the bits; true is 1.</summary>
     public struct BoxOutput
     {
-        public Box3 Union, EncapsulateSphere, EncapsulateBox, AabbGrow, CapsuleGrow;
-        public double ContainsPoint, DistanceSq, RayEnter, AabbMayOverlap, CapsuleMayOverlap;
+        public Box3 Union, EncapsulateSphere, EncapsulateBox, AabbGrow, CapsuleGrow, ObbGrow;
+        public double ContainsPoint, DistanceSq, RayEnter, AabbMayOverlap, CapsuleMayOverlap, ObbMayOverlap, ObbOverlaps;
     }
 
     [BurstCompile(FloatMode = FloatMode.Strict)]
@@ -130,20 +151,24 @@ namespace BurstSmokeTest.Tests
 
         public static BoxOutput Run(in BoxInput c)
         {
-            var o = new BoxOutput { EncapsulateSphere = c.Box, EncapsulateBox = c.Box, AabbGrow = c.Box, CapsuleGrow = c.Box };
+            var o = new BoxOutput { EncapsulateSphere = c.Box, EncapsulateBox = c.Box, AabbGrow = c.Box, CapsuleGrow = c.Box, ObbGrow = c.Box };
             var aabb = new Aabb(c.Other.MinX, c.Other.MinY, c.Other.MinZ, c.Other.MaxX, c.Other.MaxY, c.Other.MaxZ);
             var aabbOps = new AabbOps();
             var capsuleOps = new CapsuleOps();
+            var obbOps = new ObbOps();
             o.Union = Box3.Union(c.Box, c.Other);
             o.EncapsulateSphere.Encapsulate(c.Sphere);
             o.EncapsulateBox.Encapsulate(c.Other);
             aabbOps.Grow(aabb, ref o.AabbGrow);
             capsuleOps.Grow(c.Capsule, ref o.CapsuleGrow);
+            obbOps.Grow(c.Obb, ref o.ObbGrow);
             o.ContainsPoint = c.Box.ContainsPoint(c.Sphere.X, c.Sphere.Y, c.Sphere.Z) ? 1 : 0;
             o.DistanceSq = c.Box.DistanceSq(c.Sphere.X, c.Sphere.Y, c.Sphere.Z);
             o.RayEnter = c.Box.RayEnter(c.Ray.OX, c.Ray.OY, c.Ray.OZ, c.Ray.IX, c.Ray.IY, c.Ray.IZ, c.MaxT);
             o.AabbMayOverlap = aabbOps.MayOverlap(aabb, c.Box) ? 1 : 0;
             o.CapsuleMayOverlap = capsuleOps.MayOverlap(c.Capsule, c.Box) ? 1 : 0;
+            o.ObbMayOverlap = obbOps.MayOverlap(c.Obb, c.Box) ? 1 : 0;
+            o.ObbOverlaps = obbOps.Overlaps(c.Obb, c.OtherObb) ? 1 : 0;
             return o;
         }
     }

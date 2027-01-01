@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using FluentAssertions;
 using Xunit;
 
@@ -116,6 +117,38 @@ namespace SpanStructures.Tests
             return (Bits(new CapsuleOps().MayOverlap(p, box) ? 1 : 0), Bits(ScalarTouches(ScalarBounds(p), box) ? 1 : 0), $"{Text(box)} | {Text(p)}");
         });
 
+        [Fact]
+        public void ObbGrow_EqualsScalar() => Check((rng, _) =>
+        {
+            Box3 box = NextBox(rng), actual = box;
+            var p = NextObb(rng);
+            new ObbOps().Grow(p, ref actual);
+            return (Bits(actual), Bits(p.IsValid ? ScalarUnion(ScalarBounds(p), box) : box), $"{Text(box)} | {Text(p)}");
+        });
+
+        [Fact]
+        public void ObbMayOverlap_EqualsScalar() => Check((rng, i) =>
+        {
+            var box = NextBox(rng);
+            var p = NextObb(rng);
+            Box3 bounds = ScalarBounds(p);
+            if (i % 4 == 0) { box.MinY = bounds.MaxY; box.MaxY = bounds.MaxY + 1; } // touches
+            double h = p.HU + p.HV + p.HW;
+            var cube = new Box3 { MinX = p.X - h, MinY = p.Y - h, MinZ = p.Z - h, MaxX = p.X + h, MaxY = p.Y + h, MaxZ = p.Z + h };
+            bool expected = ScalarTouches(bounds, box) && ScalarTouches(cube, box);
+            return (Bits(new ObbOps().MayOverlap(p, box) ? 1 : 0), Bits(expected ? 1 : 0), $"{Text(box)} | {Text(p)}");
+        });
+
+        /// <summary>The vector code only rejects pairs early; the scalar test behind it has the same result without it.</summary>
+        [Fact]
+        public void ObbOverlaps_EqualsScalar() => Check((rng, i) =>
+        {
+            Obb a = NextObb(rng), b = NextObb(rng);
+            if (i % 4 == 0) b = new Obb { X = a.X + a.HU + b.HU, Y = a.Y, Z = a.Z, UX = 1, VY = 1, HU = b.HU, HV = b.HV, HW = b.HW };
+            bool expected = a.IsValid && b.IsValid && ScalarTouches(ScalarBounds(a), ScalarBounds(b)) && Obb.EnterEachOther(a, b);
+            return (Bits(a.Overlaps(b) ? 1 : 0), Bits(expected ? 1 : 0), $"{Text(a)} | {Text(b)}");
+        });
+
         private static void Check(Func<Random, int, (long[] Actual, long[] Expected, string Input)> run)
         {
             // Arrange
@@ -166,6 +199,27 @@ namespace SpanStructures.Tests
             };
         }
 
+        /// <summary>One box in two has every field ordinary, the others mostly.</summary>
+        private static Obb NextObb(Random rng)
+        {
+            double Ordinary() => (rng.NextDouble() - 0.5) * 20;
+            var p = Obb.FromRotation(Ordinary(), Ordinary(), Ordinary(), Ordinary(), Ordinary(), Ordinary(), Ordinary(),
+                                     rng.NextDouble() * 5, rng.NextDouble() * 5, rng.NextDouble() * 5);
+            if (rng.Next(2) == 0) return p;
+            Span<double> fields = MemoryMarshal.Cast<Obb, double>(MemoryMarshal.CreateSpan(ref p, 1));
+            for (int i = 0; i < fields.Length; i++) if (rng.Next(6) == 0) fields[i] = Next(rng);
+            return p;
+        }
+
+        private static Box3 ScalarBounds(in Obb p)
+        {
+            double wx = p.UY * p.VZ - p.UZ * p.VY, wy = p.UZ * p.VX - p.UX * p.VZ, wz = p.UX * p.VY - p.UY * p.VX;
+            double ex = p.HU * Math.Abs(p.UX) + p.HV * Math.Abs(p.VX) + p.HW * Math.Abs(wx);
+            double ey = p.HU * Math.Abs(p.UY) + p.HV * Math.Abs(p.VY) + p.HW * Math.Abs(wy);
+            double ez = p.HU * Math.Abs(p.UZ) + p.HV * Math.Abs(p.VZ) + p.HW * Math.Abs(wz);
+            return new Box3 { MinX = p.X - ex, MinY = p.Y - ey, MinZ = p.Z - ez, MaxX = p.X + ex, MaxY = p.Y + ey, MaxZ = p.Z + ez };
+        }
+
         private static bool IsValid(in Box3 b) => b.MinX <= b.MaxX && b.MinY <= b.MaxY && b.MinZ <= b.MaxZ;
 
         private static bool ScalarTouches(in Box3 a, in Box3 b) =>
@@ -195,6 +249,9 @@ namespace SpanStructures.Tests
             new[] { b.MinX, b.MinY, b.MinZ, b.MaxX, b.MaxY, b.MaxZ }.Select(BitConverter.DoubleToInt64Bits).ToArray();
 
         private static string Text(in Capsule p) => $"{p.AX:R} {p.AY:R} {p.AZ:R} {p.BX:R} {p.BY:R} {p.BZ:R} {p.R:R}";
+
+        private static string Text(in Obb p) =>
+            $"{p.X:R} {p.Y:R} {p.Z:R} {p.UX:R} {p.UY:R} {p.UZ:R} {p.VX:R} {p.VY:R} {p.VZ:R} {p.HU:R} {p.HV:R} {p.HW:R}";
 
         private static string Text(in Box3 b) => $"{b.MinX:R} {b.MinY:R} {b.MinZ:R} {b.MaxX:R} {b.MaxY:R} {b.MaxZ:R}";
     }

@@ -292,7 +292,7 @@ bvh.Query(ref volume, ref count);                                            // 
 | Operation | Tree | Primitives | .NET 10 x86-64 | .NET 10 ARM64 | Burst x86-64 | Burst ARM64 |
 |:--|:--|:--|:--|:--|:--|:--|
 | Build and refit: bounds of primitives | flat | `Sphere4`, `Aabb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
-| Build and refit: bounds of primitives | flat | `Triangle` | Partial | Partial | Partial | Partial |
+| Build and refit: bounds of primitives | flat | `Obb`, `Triangle` | Partial | Partial | Partial | Partial |
 | Build and refit: merging node boxes | flat | all | SIMD | SIMD | SIMD | SIMD |
 | Insert, remove, reinsert: merging node boxes | dynamic | all | SIMD | SIMD | SIMD | SIMD |
 | Move within the margin | dynamic | all | Scalar | Scalar | Scalar | Scalar |
@@ -301,13 +301,13 @@ bvh.Query(ref volume, ref count);                                            // 
 | Sphere query: node test | both | all | SIMD | SIMD | Partial | Partial |
 | Point query: node test | both | all | SIMD | SIMD | Partial | Partial |
 | Nearest and k-nearest: node test | flat | all | SIMD | SIMD | SIMD | SIMD |
-| Pairs: node test | flat | `Aabb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
+| Pairs: node test | flat | `Aabb`, `Obb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
 | Pairs: node test | flat | `Sphere4` | SIMD | SIMD | Partial | Partial |
 | Exact tests on primitives, in every query | both | all | Scalar | Scalar | Scalar | Scalar |
 
 - "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
 - `Shape` follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
-- The table leaves out two operations of `Obb`. On .NET, its bounds in build and refit are "Partial", and its node test in pairs is "Scalar". Their Burst machine code has not been checked.
+- The exact pair test of two `Obb` starts with a SIMD test of their bounds, which rejects most pairs.
 - `Query` runs the node test of the caller's volume, so it is as vectorized as that code.
 - .NET on x86-64 needs AVX2 and is scalar without it. Rays parallel to an axis plane use the scalar node test everywhere.
 - The Burst columns come from the machine code of Burst 1.8.31 for AVX2 and ARMv8-A. Its SSE2 code has narrower vectors and leaves more of the partial rows scalar. Another version can choose differently.

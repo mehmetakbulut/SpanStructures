@@ -6,8 +6,8 @@ using System.Runtime.Intrinsics.X86;
 namespace SpanStructures
 {
     /// <summary>
-    /// AVX2 versions of the <see cref="Box3"/>, <see cref="AabbOps"/> and <see cref="CapsuleOps"/> methods of the same
-    /// names, for callers that checked Avx2.IsSupported.
+    /// AVX2 versions of the <see cref="Box3"/>, <see cref="AabbOps"/>, <see cref="CapsuleOps"/> and <see cref="ObbOps"/>
+    /// methods of the same names, for callers that checked Avx2.IsSupported.
     /// MINPD(a, b) is a &lt; b ? a : b and MAXPD(a, b) is a &gt; b ? a : b, as in the scalar code: both return b if
     /// either operand is NaN or both are zero. Operand order therefore matters. Vector256.Min and Max propagate NaN and
     /// order the zeros, so they are not equivalent.
@@ -63,6 +63,14 @@ namespace SpanStructures
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void Grow(in Obb p, ref Box3 box)
+        {
+            if (!p.IsValid) return;
+            ObbBounds(p, out var min, out var max);
+            Encapsulate(ref box, min, max);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static bool MayOverlap(in Aabb p, in Box3 box)
         {
             ref var b = ref Unsafe.As<Aabb, Box3>(ref Unsafe.AsRef(in p));
@@ -76,6 +84,26 @@ namespace SpanStructures
         {
             CapsuleBounds(p, out var min, out var max);
             return AllXyz(Touches(min, max, box));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool MayOverlap(in Obb p, in Box3 box)
+        {
+            // not the cheap test first, as in the scalar code: most nodes pass it, and its branch is hard to predict
+            ObbBounds(p, out var min, out var max);
+            if (!AllXyz(Touches(min, max, box))) return false;
+            var c = Vector256.LoadUnsafe(ref Unsafe.As<Obb, double>(ref Unsafe.AsRef(in p)));
+            var h = Vector256.Create(p.HU + p.HV + p.HW);
+            return AllXyz(Touches(Avx.Subtract(c, h), Avx.Add(c, h), box));
+        }
+
+        /// <summary>The bounds of the two meet; touching counts. Never true for a NaN bound.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool BoundsMeet(in Obb a, in Obb b)
+        {
+            ObbBounds(a, out var minA, out var maxA);
+            ObbBounds(b, out var minB, out var maxB);
+            return AllXyz(Avx.And(Avx.CompareLessThanOrEqual(minA, maxB), Avx.CompareLessThanOrEqual(minB, maxA)));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -135,6 +163,25 @@ namespace SpanStructures
             var r = Vector256.Create(p.R < 0 ? -p.R : p.R);
             min = Avx.Subtract(Avx.Min(a, b), r);
             max = Avx.Add(Avx.Max(a, b), r);
+        }
+
+        /// <summary><see cref="Obb.WorldBounds"/> in the X, Y and Z lanes; the fourth lanes are ignored.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void ObbBounds(in Obb p, out Vector256<double> min, out Vector256<double> max)
+        {
+            // X, Y, Z, UX and UX, UY, UZ, VX and VX, VY, VZ, HU
+            ref var first = ref Unsafe.As<Obb, double>(ref Unsafe.AsRef(in p));
+            var c = Vector256.LoadUnsafe(ref first);
+            var u = Vector256.LoadUnsafe(ref first, 3);
+            var v = Vector256.LoadUnsafe(ref first, 6);
+            // W = U x V, first as Z, X, Y
+            var w = Avx.Subtract(Avx.Multiply(u, Avx2.Permute4x64(v, 0b11_00_10_01)), Avx.Multiply(Avx2.Permute4x64(u, 0b11_00_10_01), v));
+            w = Avx2.Permute4x64(w, 0b11_00_10_01);
+            var sign = Vector256.Create(-0.0);
+            var e = Avx.Add(Avx.Add(Avx.Multiply(Vector256.Create(p.HU), Avx.AndNot(sign, u)), Avx.Multiply(Vector256.Create(p.HV), Avx.AndNot(sign, v))),
+                            Avx.Multiply(Vector256.Create(p.HW), Avx.AndNot(sign, w)));
+            min = Avx.Subtract(c, e);
+            max = Avx.Add(c, e);
         }
 
         /// <summary>Encapsulates the bounds in the X, Y and Z lanes; NaN bounds are skipped.</summary>
