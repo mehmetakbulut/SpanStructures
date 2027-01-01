@@ -4,7 +4,8 @@ namespace SpanStructures
 {
     /// <summary>
     /// A ready-made <see cref="IVolumeQuery{T}"/>: a box in specified orientation. It works on trees of
-    /// <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Capsule"/>, <see cref="Triangle"/> and <see cref="Shape"/>.
+    /// <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Obb"/>, <see cref="Capsule"/>, <see cref="Triangle"/> and
+    /// <see cref="Shape"/>.
     /// <para>
     /// The tests are exact up to rounding and follow the rules of <see cref="Aabb"/> as a volume: a primitive
     /// overlaps when it enters the box, and touching is not enough. Spheres, capsules and triangles are moved into the
@@ -13,24 +14,40 @@ namespace SpanStructures
     /// the separating axis test.
     /// </para>
     /// <para>
-    /// An invalid primitive is not reported. A box can have infinite bounds. A volume with a negative or NaN
+    /// An invalid primitive is not reported. An <see cref="Aabb"/> can have infinite bounds. A volume with a negative or NaN
     /// half extent, a NaN center or axes that cannot be normalized reports nothing, and so does <c>default</c>.
     /// </para>
     /// </summary>
-    public struct ObbVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+    public struct ObbVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
     {
-        /// <summary>Widens the edge-edge axes, so that rounding in a nearly parallel pair of edges cannot separate two boxes.</summary>
-        private const double Eps = 1e-12;
-
-        private double _cx, _cy, _cz;
-        private double _ux, _uy, _uz, _vx, _vy, _vz, _wx, _wy, _wz;
-        private double _hu, _hv, _hw;
-        /// <summary>1 once the box is set, so that <c>default</c>, which has no axes, reports nothing.</summary>
+        /// <summary>The box, and its third axis.</summary>
+        private Obb _box;
+        private double _wx, _wy, _wz;
+        /// <summary>1 if the box has axes and no half extent is negative or NaN; otherwise 0, and the volume reports nothing.</summary>
         private double _set;
         /// <summary>The box in its own frame, and its bounds in the world.</summary>
         private Aabb _local, _bounds;
         /// <summary>The six faces, for the node test.</summary>
         private HalfSpace _u0, _u1, _v0, _v1, _w0, _w1;
+
+        /// <summary>The volume of <paramref name="box"/>.</summary>
+        public ObbVolume(in Obb box)
+        {
+            this = default;
+            _box = box;
+            box.AxisW(out _wx, out _wy, out _wz);
+            _local = box.Local;
+            _set = box.HasAxes && _local.IsValid ? 1 : 0;
+            Box3 b = box.WorldBounds(_wx, _wy, _wz);
+            _bounds = new Aabb(b.MinX, b.MinY, b.MinZ, b.MaxX, b.MaxY, b.MaxZ);
+            double cu = box.X * box.UX + box.Y * box.UY + box.Z * box.UZ, cv = box.X * box.VX + box.Y * box.VY + box.Z * box.VZ, cw = box.X * _wx + box.Y * _wy + box.Z * _wz;
+            _u0 = new HalfSpace(box.UX, box.UY, box.UZ, box.HU - cu);
+            _u1 = new HalfSpace(-box.UX, -box.UY, -box.UZ, box.HU + cu);
+            _v0 = new HalfSpace(box.VX, box.VY, box.VZ, box.HV - cv);
+            _v1 = new HalfSpace(-box.VX, -box.VY, -box.VZ, box.HV + cv);
+            _w0 = new HalfSpace(_wx, _wy, _wz, box.HW - cw);
+            _w1 = new HalfSpace(-_wx, -_wy, -_wz, box.HW + cw);
+        }
 
         /// <summary>
         /// The box around the center (cx, cy, cz) with half extents <paramref name="halfU"/>, <paramref name="halfV"/>
@@ -39,67 +56,21 @@ namespace SpanStructures
         /// </summary>
         public ObbVolume(double cx, double cy, double cz, double ux, double uy, double uz, double vx, double vy, double vz,
                          double halfU, double halfV, double halfW)
-        {
-            double l = System.Math.Sqrt(ux * ux + uy * uy + uz * uz);
-            ux /= l; uy /= l; uz /= l;
-            double d = vx * ux + vy * uy + vz * uz;
-            vx -= d * ux; vy -= d * uy; vz -= d * uz;
-            l = System.Math.Sqrt(vx * vx + vy * vy + vz * vz);
-            vx /= l; vy /= l; vz /= l;
-            this = default;
-            Set(cx, cy, cz, ux, uy, uz, vx, vy, vz, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx, halfU, halfV, halfW);
-        }
+            : this(new Obb(cx, cy, cz, ux, uy, uz, vx, vy, vz, halfU, halfV, halfW)) { }
 
         /// <summary>
         /// The box around the center (cx, cy, cz) with half extents (halfX, halfY, halfZ), turned about its center by
         /// the quaternion (qx, qy, qz, qw), which needs no particular length.
         /// </summary>
         public static ObbVolume FromRotation(double cx, double cy, double cz, double qx, double qy, double qz, double qw,
-                                             double halfX, double halfY, double halfZ)
-        {
-            double l = System.Math.Sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
-            double x = qx / l, y = qy / l, z = qz / l, w = qw / l;
-            var obb = default(ObbVolume);
-            obb.Set(cx, cy, cz,
-                    1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y),
-                    2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x),
-                    2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y),
-                    halfX, halfY, halfZ);
-            return obb;
-        }
+                                             double halfX, double halfY, double halfZ) =>
+            new ObbVolume(Obb.FromRotation(cx, cy, cz, qx, qy, qz, qw, halfX, halfY, halfZ));
 
         /// <summary>The same box as <paramref name="box"/>, with the axes of the world.</summary>
-        public static ObbVolume FromAabb(in Aabb box)
-        {
-            var obb = default(ObbVolume);
-            obb.Set(0.5 * box.MinX + 0.5 * box.MaxX, 0.5 * box.MinY + 0.5 * box.MaxY, 0.5 * box.MinZ + 0.5 * box.MaxZ, 1, 0, 0, 0, 1, 0, 0, 0, 1,
-                    0.5 * (box.MaxX - box.MinX), 0.5 * (box.MaxY - box.MinY), 0.5 * (box.MaxZ - box.MinZ));
-            return obb;
-        }
+        public static ObbVolume FromAabb(in Aabb box) => new ObbVolume(Obb.FromAabb(box));
 
         /// <summary>The bounds of the box in the world. Invalid if the volume is.</summary>
         public readonly Aabb Bounds => _bounds;
-
-        private void Set(double cx, double cy, double cz, double ux, double uy, double uz, double vx, double vy, double vz,
-                         double wx, double wy, double wz, double hu, double hv, double hw)
-        {
-            _cx = cx; _cy = cy; _cz = cz;
-            _ux = ux; _uy = uy; _uz = uz; _vx = vx; _vy = vy; _vz = vz; _wx = wx; _wy = wy; _wz = wz;
-            _hu = hu; _hv = hv; _hw = hw;
-            _set = 1;
-            _local = new Aabb(-hu, -hv, -hw, hu, hv, hw);
-            double ex = hu * Abs(ux) + hv * Abs(vx) + hw * Abs(wx);
-            double ey = hu * Abs(uy) + hv * Abs(vy) + hw * Abs(wy);
-            double ez = hu * Abs(uz) + hv * Abs(vz) + hw * Abs(wz);
-            _bounds = new Aabb(cx - ex, cy - ey, cz - ez, cx + ex, cy + ey, cz + ez);
-            double cu = cx * ux + cy * uy + cz * uz, cv = cx * vx + cy * vy + cz * vz, cw = cx * wx + cy * wy + cz * wz;
-            _u0 = new HalfSpace(ux, uy, uz, hu - cu);
-            _u1 = new HalfSpace(-ux, -uy, -uz, hu + cu);
-            _v0 = new HalfSpace(vx, vy, vz, hv - cv);
-            _v1 = new HalfSpace(-vx, -vy, -vz, hv + cv);
-            _w0 = new HalfSpace(wx, wy, wz, hw - cw);
-            _w1 = new HalfSpace(-wx, -wy, -wz, hw + cw);
-        }
 
         /// <summary>False only for a node box that misses the bounds of the box or lies outside one of its faces.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -118,56 +89,18 @@ namespace SpanStructures
         }
 
         /// <summary>The two boxes enter each other: no axis of the separating axis test has them apart or touching.</summary>
-        public bool Overlaps(in Aabb item)
-        {
-            // the axes of the world, and false for an invalid item or volume
-            if (!(_set > 0 && item.Overlaps(_bounds))) return false;
-            double sum = item.MinX + item.MinY + item.MinZ + item.MaxX + item.MaxY + item.MaxZ;
-            // only the part of the item inside the bounds of the volume can enter it, and that part is finite
-            return OverlapsFinite(sum - sum == 0 ? item : item.Clip(_bounds));
-        }
+        public bool Overlaps(in Aabb item) => _box.Enters(_wx, _wy, _wz, _bounds, item) && MayOverlap(item.ToBox3());
 
-        private bool OverlapsFinite(in Aabb item)
-        {
-            double ax = 0.5 * (item.MaxX - item.MinX), ay = 0.5 * (item.MaxY - item.MinY), az = 0.5 * (item.MaxZ - item.MinZ);
-            double tx = _cx - (0.5 * item.MinX + 0.5 * item.MaxX), ty = _cy - (0.5 * item.MinY + 0.5 * item.MaxY), tz = _cz - (0.5 * item.MinZ + 0.5 * item.MaxZ);
-            // the axes of the box
-            if (!(Abs(tx * _ux + ty * _uy + tz * _uz) < ax * Abs(_ux) + ay * Abs(_uy) + az * Abs(_uz) + _hu)) return false;
-            if (!(Abs(tx * _vx + ty * _vy + tz * _vz) < ax * Abs(_vx) + ay * Abs(_vy) + az * Abs(_vz) + _hv)) return false;
-            if (!(Abs(tx * _wx + ty * _wy + tz * _wz) < ax * Abs(_wx) + ay * Abs(_wy) + az * Abs(_wz) + _hw)) return false;
-            // an axis of the world crossed with an axis of the box
-            double aux = Abs(_ux) + Eps, auy = Abs(_uy) + Eps, auz = Abs(_uz) + Eps;
-            double avx = Abs(_vx) + Eps, avy = Abs(_vy) + Eps, avz = Abs(_vz) + Eps;
-            double awx = Abs(_wx) + Eps, awy = Abs(_wy) + Eps, awz = Abs(_wz) + Eps;
-            return Abs(tz * _uy - ty * _uz) < ay * auz + az * auy + _hv * awx + _hw * avx &&
-                   Abs(tz * _vy - ty * _vz) < ay * avz + az * avy + _hu * awx + _hw * aux &&
-                   Abs(tz * _wy - ty * _wz) < ay * awz + az * awy + _hu * avx + _hv * aux &&
-                   Abs(tx * _uz - tz * _ux) < ax * auz + az * aux + _hv * awy + _hw * avy &&
-                   Abs(tx * _vz - tz * _vx) < ax * avz + az * avx + _hu * awy + _hw * auy &&
-                   Abs(tx * _wz - tz * _wx) < ax * awz + az * awx + _hu * avy + _hv * auy &&
-                   Abs(ty * _ux - tx * _uy) < ax * auy + ay * aux + _hv * awz + _hw * avz &&
-                   Abs(ty * _vx - tx * _vy) < ax * avy + ay * avx + _hu * awz + _hw * auz &&
-                   Abs(ty * _wx - tx * _wy) < ax * awy + ay * awx + _hu * avz + _hv * auz &&
-                   MayOverlap(item.ToBox3());
-        }
+        /// <summary>As for <see cref="Aabb"/>.</summary>
+        public bool Overlaps(in Obb item) => item.IsValid && MayOverlap(new ObbOps().Bounds(item)) && Obb.EnterEachOther(_box, item);
 
         /// <summary><see cref="Capsule.Overlaps(in Aabb)"/> in the frame of the box.</summary>
-        public bool Overlaps(in Capsule item)
-        {
-            ToLocal(item.AX, item.AY, item.AZ, out double ax, out double ay, out double az);
-            ToLocal(item.BX, item.BY, item.BZ, out double bx, out double by, out double bz);
-            return new Capsule(ax, ay, az, bx, by, bz, item.R).Overlaps(_local) && MayOverlap(new CapsuleOps().Bounds(item));
-        }
+        public bool Overlaps(in Capsule item) =>
+            _box.ToLocal(_wx, _wy, _wz, item).Overlaps(_local) && MayOverlap(new CapsuleOps().Bounds(item));
 
         /// <summary><see cref="Triangle.Overlaps(in Aabb)"/> in the frame of the box.</summary>
-        public bool Overlaps(in Triangle item)
-        {
-            if (!item.IsValid) return false;
-            ToLocal(item.AX, item.AY, item.AZ, out double ax, out double ay, out double az);
-            ToLocal(item.BX, item.BY, item.BZ, out double bx, out double by, out double bz);
-            ToLocal(item.CX, item.CY, item.CZ, out double cx, out double cy, out double cz);
-            return new Triangle(ax, ay, az, bx, by, bz, cx, cy, cz).Overlaps(_local) && MayOverlap(new TriangleOps().Bounds(item));
-        }
+        public bool Overlaps(in Triangle item) =>
+            item.IsValid && _box.ToLocal(_wx, _wy, _wz, item).Overlaps(_local) && MayOverlap(new TriangleOps().Bounds(item));
 
         /// <summary>The test of the primitive the shape holds; false for an empty shape.</summary>
         public bool Overlaps(in Shape item)
@@ -178,21 +111,14 @@ namespace SpanStructures
                 case ShapeType.Aabb: return Overlaps(item.Aabb);
                 case ShapeType.Capsule: return Overlaps(item.Capsule);
                 case ShapeType.Triangle: return Overlaps(item.Triangle);
+                case ShapeType.Obb: return Overlaps(item.Obb);
                 default: return false;
             }
         }
 
         /// <summary>The point in the frame of the box: its center is the origin and U, V and W are the axes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private readonly void ToLocal(double px, double py, double pz, out double x, out double y, out double z)
-        {
-            double dx = px - _cx, dy = py - _cy, dz = pz - _cz;
-            x = dx * _ux + dy * _uy + dz * _uz;
-            y = dx * _vx + dy * _vy + dz * _vz;
-            z = dx * _wx + dy * _wy + dz * _wz;
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static double Abs(double v) => v < 0 ? -v : v;
+        private readonly void ToLocal(double px, double py, double pz, out double x, out double y, out double z) =>
+            _box.ToLocal(_wx, _wy, _wz, px, py, pz, out x, out y, out z);
     }
 }

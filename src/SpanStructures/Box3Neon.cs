@@ -6,8 +6,8 @@ using System.Runtime.Intrinsics.Arm;
 namespace SpanStructures
 {
     /// <summary>
-    /// ARM64 versions of the <see cref="Box3"/>, <see cref="AabbOps"/> and <see cref="CapsuleOps"/> methods of the same
-    /// names, for callers that checked AdvSimd.Arm64.IsSupported. A box is three vectors: MinX MinY, MinZ MaxX and
+    /// ARM64 versions of the <see cref="Box3"/>, <see cref="AabbOps"/>, <see cref="CapsuleOps"/> and <see cref="ObbOps"/>
+    /// methods of the same names, for callers that checked AdvSimd.Arm64.IsSupported. A box is three vectors: MinX MinY, MinZ MaxX and
     /// MaxY MaxZ. A value in Z alone is in both lanes.
     /// The comparisons are those of the scalar code, so operand order matters: a &lt; b ? a : b returns b if either
     /// operand is NaN or both are zero. FMIN, FMAX and Vector128.Min and Max propagate NaN and order the zeros, so they
@@ -57,6 +57,14 @@ namespace SpanStructures
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void Grow(in Obb p, ref Box3 box)
+        {
+            if (!p.IsValid) return;
+            ObbBounds(p, out var minXy, out var minZ, out var maxXy, out var maxZ);
+            Encapsulate(ref box, minXy, minZ, maxXy, maxZ);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static bool MayOverlap(in Aabb p, in Box3 box)
         {
             ref var b = ref Unsafe.As<Aabb, Box3>(ref Unsafe.AsRef(in p));
@@ -70,6 +78,28 @@ namespace SpanStructures
         {
             CapsuleBounds(p, out var minXy, out var minZ, out var maxXy, out var maxZ);
             return All(Touches(minXy, minZ, maxXy, maxZ, box));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool MayOverlap(in Obb p, in Box3 box)
+        {
+            // not the cheap test first, as in the scalar code: most nodes pass it, and its branch is hard to predict
+            ObbBounds(p, out var minXy, out var minZ, out var maxXy, out var maxZ);
+            if (!All(Touches(minXy, minZ, maxXy, maxZ, box))) return false;
+            var cXy = Vector128.LoadUnsafe(ref Unsafe.As<Obb, double>(ref Unsafe.AsRef(in p)));
+            var cZ = Vector128.Create(p.Z);
+            var h = Vector128.Create(p.HU + p.HV + p.HW);
+            return All(Touches(cXy - h, cZ - h, cXy + h, cZ + h, box));
+        }
+
+        /// <summary>The bounds of the two meet; touching counts. Never true for a NaN bound.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool BoundsMeet(in Obb a, in Obb b)
+        {
+            ObbBounds(a, out var minXyA, out var minZA, out var maxXyA, out var maxZA);
+            ObbBounds(b, out var minXyB, out var minZB, out var maxXyB, out var maxZB);
+            return All(Vector128.LessThanOrEqual(minXyA, maxXyB) & Vector128.LessThanOrEqual(minXyB, maxXyA) &
+                       Vector128.LessThanOrEqual(AdvSimd.Arm64.ZipLow(minZA, minZB), AdvSimd.Arm64.ZipLow(maxZB, maxZA)));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -134,6 +164,29 @@ namespace SpanStructures
             minZ = Less(aZ, bZ) - r;
             maxXy = Greater(aXy, bXy) + r;
             maxZ = Greater(aZ, bZ) + r;
+        }
+
+        /// <summary><see cref="Obb.WorldBounds"/>.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void ObbBounds(in Obb p, out Vector128<double> minXy, out Vector128<double> minZ, out Vector128<double> maxXy, out Vector128<double> maxZ)
+        {
+            ref var first = ref Unsafe.As<Obb, double>(ref Unsafe.AsRef(in p));
+            Vector128<double> uXy = Vector128.LoadUnsafe(ref first, 3), vXy = Vector128.LoadUnsafe(ref first, 6);
+            Vector128<double> uYz = Vector128.LoadUnsafe(ref first, 4), vYz = Vector128.LoadUnsafe(ref first, 7);
+            Vector128<double> uZx = AdvSimd.Arm64.InsertSelectedScalar(Vector128.Create(p.UZ), 1, uXy, 0);
+            Vector128<double> vZx = AdvSimd.Arm64.InsertSelectedScalar(Vector128.Create(p.VZ), 1, vXy, 0);
+            // W = U x V
+            var wXy = uYz * vZx - uZx * vYz;
+            var wZ = Vector128.Create(p.UX * p.VY - p.UY * p.VX);
+            Vector128<double> hu = Vector128.Create(p.HU), hv = Vector128.Create(p.HV), hw = Vector128.Create(p.HW);
+            var eXy = hu * Vector128.Abs(uXy) + hv * Vector128.Abs(vXy) + hw * Vector128.Abs(wXy);
+            var eZ = hu * Vector128.Abs(Vector128.Create(p.UZ)) + hv * Vector128.Abs(Vector128.Create(p.VZ)) + hw * Vector128.Abs(wZ);
+            var cXy = Vector128.LoadUnsafe(ref first);
+            var cZ = Vector128.Create(p.Z);
+            minXy = cXy - eXy;
+            minZ = cZ - eZ;
+            maxXy = cXy + eXy;
+            maxZ = cZ + eZ;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

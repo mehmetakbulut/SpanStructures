@@ -38,6 +38,23 @@ namespace SpanStructures.Benchmarks
         public Aabb Shift(in Aabb p, double dx, double dy) => new Aabb(p.MinX + dx, p.MinY + dy, p.MinZ, p.MaxX + dx, p.MaxY + dy, p.MaxZ);
     }
 
+    public struct ObbGenerator : IPrimitiveGenerator<Obb>
+    {
+        public Obb Make(Random rng, double x, double y, double z, double size)
+        {
+            double R() => rng.NextDouble() - 0.5;
+            double hx = size * (1 + R()), hy = size * (1 + R()), hz = size * (1 + R());
+            return Obb.FromRotation(x, y, z, R(), R(), R(), R(), hx, hy, hz);
+        }
+
+        public Obb Shift(in Obb p, double dx, double dy)
+        {
+            Obb q = p;
+            q.X += dx; q.Y += dy;
+            return q;
+        }
+    }
+
     public struct CapsuleGenerator : IPrimitiveGenerator<Capsule>
     {
         public Capsule Make(Random rng, double x, double y, double z, double size)

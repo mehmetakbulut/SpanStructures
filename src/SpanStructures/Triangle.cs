@@ -5,8 +5,8 @@ namespace SpanStructures
     /// <summary>
     /// Triangle ABC (72 bytes), two-sided and without interior. Its distance is unsigned, so it contains no point
     /// and matches a query sphere only when r &gt; 0. Nothing can penetrate it, so two triangles never overlap. A
-    /// triangle does overlap a sphere, box or capsule that it enters; a tree of <see cref="Shape"/> reports those
-    /// pairs. A triangle with a zero cross product (B - A) x (C - A), or a NaN field, is degenerate and matches
+    /// triangle does overlap a sphere, axis-aligned box, oriented box or capsule that it enters; a tree of
+    /// <see cref="Shape"/> reports those pairs. A triangle with a zero cross product (B - A) x (C - A), or a NaN field, is degenerate and matches
     /// nothing, even if rounding would let a ray through it.
     /// </summary>
     public struct Triangle

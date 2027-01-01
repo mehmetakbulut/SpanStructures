@@ -6,8 +6,8 @@ using Unity.Mathematics;
 namespace SpanStructures
 {
     /// <summary>
-    /// Branch-free versions of the <see cref="Box3"/>, <see cref="AabbOps"/> and <see cref="CapsuleOps"/> methods of the
-    /// same names, for callers that checked <see cref="IsSupported"/>. Box3.Union has none: its scalar code has no
+    /// Branch-free versions of the <see cref="Box3"/>, <see cref="AabbOps"/>, <see cref="CapsuleOps"/> and
+    /// <see cref="ObbOps"/> methods of the same names, for callers that checked <see cref="IsSupported"/>. Box3.Union has none: its scalar code has no
     /// branches, and Burst vectorizes it better than a double4 version.
     /// The comparisons are those of the scalar code, so operand order matters: a &lt; b ? a : b returns b if either
     /// operand is NaN or both are zero. math.min and math.max treat NaN differently, so they are not equivalent.
@@ -50,6 +50,14 @@ namespace SpanStructures
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void Grow(in Obb p, ref Box3 box)
+        {
+            if (!p.IsValid) return;
+            ObbBounds(p, out var min, out var max);
+            Encapsulate(ref box, min, max);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static bool MayOverlap(in Aabb p, in Box3 box)
         {
             AabbBounds(p, out var min, out var max);
@@ -61,6 +69,26 @@ namespace SpanStructures
         {
             CapsuleBounds(p, out var min, out var max);
             return AllXyz(Touches(min, max, box));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool MayOverlap(in Obb p, in Box3 box)
+        {
+            // not the cheap test first, as in the scalar code: most nodes pass it, and its branch is hard to predict
+            ObbBounds(p, out var min, out var max);
+            if (!AllXyz(Touches(min, max, box))) return false;
+            var c = new double4(p.X, p.Y, p.Z, p.Z);
+            double4 h = p.HU + p.HV + p.HW;
+            return AllXyz(Touches(c - h, c + h, box));
+        }
+
+        /// <summary>The bounds of the two meet; touching counts. Never true for a NaN bound.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool BoundsMeet(in Obb a, in Obb b)
+        {
+            ObbBounds(a, out var minA, out var maxA);
+            ObbBounds(b, out var minB, out var maxB);
+            return AllXyz((minA <= maxB) & (minB <= maxA));
         }
 
         // The query tests below are plain C#, which runs faster than double4. How much of them Burst vectorizes depends on
@@ -128,6 +156,19 @@ namespace SpanStructures
             double4 r = p.R < 0 ? -p.R : p.R;
             min = math.select(b, a, a < b) - r;
             max = math.select(b, a, a > b) + r;
+        }
+
+        /// <summary><see cref="Obb.WorldBounds"/>.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void ObbBounds(in Obb p, out double4 min, out double4 max)
+        {
+            double4 u = new double4(p.UX, p.UY, p.UZ, p.UZ), v = new double4(p.VX, p.VY, p.VZ, p.VZ);
+            // W = U x V
+            double4 w = new double4(p.UY, p.UZ, p.UX, p.UX) * new double4(p.VZ, p.VX, p.VY, p.VY) -
+                        new double4(p.UZ, p.UX, p.UY, p.UY) * new double4(p.VY, p.VZ, p.VX, p.VX);
+            double4 c = new double4(p.X, p.Y, p.Z, p.Z), e = p.HU * math.abs(u) + p.HV * math.abs(v) + p.HW * math.abs(w);
+            min = c - e;
+            max = c + e;
         }
 
         /// <summary>Per axis: closed overlap of the bounds with the box.</summary>

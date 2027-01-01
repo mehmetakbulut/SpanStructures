@@ -2,8 +2,8 @@
 
 ## [Unreleased]
 
-- Added: `Shape`, a type tag plus a `Sphere4`, `Aabb`, `Capsule` or `Triangle` in the same storage (80 bytes), and `ShapeOps`, so one tree holds a mixed scene. Pairs are tested between any two types; a triangle overlaps a sphere, box or capsule that it enters, and never another triangle.
-- Added: `Capsule.Overlaps(in Aabb)`, `Triangle.Overlaps(in Aabb)` and `Triangle.Overlaps(in Capsule)`, the pair tests of two types.
+- Added: `Shape`, a type tag plus a `Sphere4`, `Aabb`, `Obb`, `Capsule` or `Triangle` in the same storage (104 bytes), and `ShapeOps`, so one tree holds a mixed scene. Pairs are tested between any two types; a triangle overlaps a sphere, axis-aligned box, oriented box or capsule that it enters, and never another triangle.
+- Added: `Capsule.Overlaps(in Aabb)`, `Triangle.Overlaps(in Aabb)`, `Triangle.Overlaps(in Capsule)`, `Obb.Overlaps(in Aabb)`, `Obb.Overlaps(in Capsule)` and `Obb.Overlaps(in Triangle)`, the pair tests of two types.
 - Fixed: a `Sphere4` with a NaN field, or with an infinite radius at relative margin 0, no longer hides other proxies from `DynamicTree` queries, and the infinite sphere is found. `SphereOps.FatBounds` returns `Box3.Empty` instead of a box with a NaN.
 - Fixed: an `Aabb` with a bound at infinity and a relative margin no longer hides other proxies from `DynamicTree` queries. The same holds for boxes and triangles with an infinite `marginAbsolute`. `AabbOps.FatBounds` and `TriangleOps.FatBounds` leave a bound as it is where the margin would turn it into NaN.
 - Changed: `SphereOps.Bounds` returns `Box3.Empty` instead of a box with a NaN, as the other primitives do. `MoveProxy` to a NaN sphere no longer reinserts it and returns false.
@@ -15,9 +15,15 @@
 - `IRayFilter`: overloads of `RayCastClosest` and `RayCastAny` that ask a struct which hits count, by index and distance.
 - Burst jobs `FlatBvhRayCastAnyJob<T, TOps>`, `DynamicTreeRayCastAnyJob<T, TOps>`, `FlatSphereBvhRayCastAnyJob` and `DynamicSphereTreeRayCastAnyJob`.
 - `Query` on every tree, owner and native container: visits the primitives in a volume the caller defines with `IVolumeQuery<T>`, a node test and an exact test. It reports to an `IHitVisitor` and works inside Burst jobs.
-- `PrimitiveVolume<T, TOps>`: a ready-made volume for `Query` that is a primitive of the tree's own type, tested with the pair tests of its ops. With `Shape`, the volume can be a sphere, a box or a capsule over a mixed scene.
+- `PrimitiveVolume<T, TOps>`: a ready-made volume for `Query` that is a primitive of the tree's own type, tested with the pair tests of its ops. With `Shape`, the volume can be a sphere, an axis-aligned box, an oriented box or a capsule over a mixed scene.
 - `FrustumVolume`: a ready-made volume `Query`. Use `FrustumVolume.Perspective` to build one from a camera's parameters.
 - `ObbVolume`: a ready-made volume `Query`. A box in specified orientation, from two axes, a quaternion or an `Aabb`.
+- Added: `Obb` primitive with `ObbOps`, a box in specified orientation (96 bytes), from a quaternion, two axes or an `Aabb`.
+- On .NET 10 with AVX2 and NEON, and in Burst code on x64 and ARM64, `Grow` and `MayOverlap` of `ObbOps` and the bounds test at the start of `Obb.Overlaps(in Obb)` use vector instructions, with the same results.
+- Added: `ObbVolume` has a constructor that takes an `Obb`.
+- Added: `FrustumVolume`, `ObbVolume` and `ConeVolume` also work on trees of `Obb`.
+- Fixed: `ObbVolume.FromRotation` with a quaternion whose squared length overflows reports nothing instead of using no rotation.
+- Fixed: a turned `ObbVolume` with a negative half extent reports nothing, and a flat one reports every `Aabb` with infinite bounds that it enters.
 - `ConeVolume`: a ready-made volume `Query`. A solid cone with a flat base, from an apex, a direction, a height and a half angle.
 - `NearestK` on `FlatBvh<T, TOps>`, its owners and the native containers: the k primitives nearest to a point, nearest first, written to a `Span<BvhHit>` whose length is k. An optional `maxDistance` limits the search, for example the 5 closest within 30 m. Equally far primitives are taken and ordered by input index.
 - `Nearest` has an overload with `maxDistance`: the nearest primitive within that distance, or -1.

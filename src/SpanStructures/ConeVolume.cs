@@ -4,8 +4,8 @@ namespace SpanStructures
 {
     /// <summary>
     /// A ready-made <see cref="IVolumeQuery{T}"/>: a solid cone with a flat base, such as the reach of a spot light
-    /// or a field of view. It works on trees of <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Capsule"/>,
-    /// <see cref="Triangle"/> and <see cref="Shape"/>.
+    /// or a field of view. It works on trees of <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Obb"/>,
+    /// <see cref="Capsule"/>, <see cref="Triangle"/> and <see cref="Shape"/>.
     /// <para>
     /// The tests are exact up to rounding: a primitive overlaps when it enters the cone, and touching is not enough.
     /// </para>
@@ -15,15 +15,16 @@ namespace SpanStructures
     /// <item>A capsule overlaps when the least such distance along its segment is below R. A search along the segment
     /// finds it, so a capsule within about 1e-13 of its length of touching can go either way.</item>
     /// <item>A triangle or a box, flat or not, overlaps when one of its points is inside the cone, deeper than
-    /// rounding can move it: about 1e-13 of the size of the cone and of its distance from the origin.</item>
+    /// rounding can move it: about 1e-13 of the size of the cone and of its distance from the origin, and for an
+    /// <see cref="Obb"/> also of the size and distance of the box.</item>
     /// </list>
     /// <para>
-    /// An invalid primitive is not reported. A box can have infinite bounds. A cone whose height is not positive,
+    /// An invalid primitive is not reported. An <see cref="Aabb"/> can have infinite bounds. A cone whose height is not positive,
     /// whose half angle is not between 0 and 90 degrees, or whose direction cannot be normalized reports nothing, and so
     /// does <c>default</c>.
     /// </para>
     /// </summary>
-    public struct ConeVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+    public struct ConeVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
     {
         private const double InvPhi = 0.6180339887498949;
         /// <summary>The search along a segment stops when its interval is 0.618^64 of the segment.</summary>
@@ -159,9 +160,34 @@ namespace SpanStructures
             return item.Overlaps(_bounds) && OverlapsFinite(item.Clip(_bounds));
         }
 
-        private bool OverlapsFinite(in Aabb item)
+        private bool OverlapsFinite(in Aabb item) => MayOverlap(item.ToBox3()) && Enters(item);
+
+        /// <summary>As for <see cref="Aabb"/>, in the frame of the box.</summary>
+        public bool Overlaps(in Obb item)
         {
-            if (!MayOverlap(item.ToBox3())) return false;
+            if (!item.IsValid) return false;
+            item.AxisW(out double wx, out double wy, out double wz);
+            if (!MayOverlap(item.WorldBounds(wx, wy, wz))) return false;
+            // only the fields that Enters reads are moved; the bounds and the planes stay in the world
+            ConeVolume cone = this;
+            item.ToLocal(wx, wy, wz, _px, _py, _pz, out cone._px, out cone._py, out cone._pz);
+            ToFrame(item, wx, wy, wz, _dx, _dy, _dz, out cone._dx, out cone._dy, out cone._dz);
+            ToFrame(item, wx, wy, wz, _ex, _ey, _ez, out cone._ex, out cone._ey, out cone._ez);
+            // moving the cone rounds at the scale of the box and of its distance from the origin
+            cone._margin = _margin + 1e-13 * (Abs(item.X) + Abs(item.Y) + Abs(item.Z) + item.HU + item.HV + item.HW);
+            return cone.Enters(item.Local);
+        }
+
+        /// <summary>The direction in the frame of the box, whose third axis is (wx, wy, wz).</summary>
+        private static void ToFrame(in Obb box, double wx, double wy, double wz, double x, double y, double z, out double u, out double v, out double w)
+        {
+            u = x * box.UX + y * box.UY + z * box.UZ;
+            v = x * box.VX + y * box.VY + z * box.VZ;
+            w = x * wx + y * wy + z * wz;
+        }
+
+        private readonly bool Enters(in Aabb item)
+        {
             double half = 0.5 * _h;
             if (item.ContainsPoint(_px + half * _dx, _py + half * _dy, _pz + half * _dz)) return true;
             double x0 = item.MinX, y0 = item.MinY, z0 = item.MinZ, x1 = item.MaxX, y1 = item.MaxY, z1 = item.MaxZ;
@@ -189,6 +215,7 @@ namespace SpanStructures
                 case ShapeType.Aabb: return Overlaps(item.Aabb);
                 case ShapeType.Capsule: return Overlaps(item.Capsule);
                 case ShapeType.Triangle: return Overlaps(item.Triangle);
+                case ShapeType.Obb: return Overlaps(item.Obb);
                 default: return false;
             }
         }

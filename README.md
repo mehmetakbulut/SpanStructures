@@ -106,7 +106,7 @@ or in `Packages/manifest.json`:
 The package needs Unity 6000.7 or later.
 
 - `src/SpanStructures/Unity` provides ready-made types for Burst and the Jobs system.
-- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Capsule`, `Triangle`, `Shape` and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
+- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Obb`, `Capsule`, `Triangle`, `Shape` and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
 
 ### Sample project
 
@@ -203,9 +203,10 @@ The sphere jobs are not generic and need no registration.
 |---|---|---|---|
 | `Sphere4` | `SphereOps` | 32 B | `R <= 0` contains no point; a negative R shrinks every match by \|R\|. A point set is a set of spheres with `R = 0` |
 | `Aabb` | `AabbOps` | 48 B | open predicates, unlike the node box `Box3`; Min > Max on any axis is invalid; a flat box contains no point but is hit by rays and overlaps what it penetrates |
+| `Obb` | `ObbOps` | 96 B | an oriented box with the rules of `Aabb`; created from a quaternion, two axes or an `Aabb`; axes written to the fields must be perpendicular and have length 1 |
 | `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B is a sphere; DynamicTree margins are relative to R |
 | `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never overlaps another triangle; watertight closed rays; a zero normal is invalid |
-| `Shape` | `ShapeOps` | 80 B | any one of the four above behind a type tag, for [mixed scenes](#mixed-scenes); `default(Shape)` matches nothing |
+| `Shape` | `ShapeOps` | 104 B | a `Sphere4`, `Aabb`, `Obb`, `Capsule` or `Triangle` behind a type tag, for [mixed scenes](#mixed-scenes); `default(Shape)` matches nothing |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
@@ -216,7 +217,7 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
 ### Mixed scenes
 
-A tree holds one primitive type. To keep spheres, boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
+A tree holds one primitive type. To keep spheres, axis-aligned boxes, oriented boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
 
 ```csharp
 var shapes = new Shape[]
@@ -240,9 +241,9 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 - Creating a shape from a primitive sets `Type`: `new Shape(sphere)` or `Shape s = sphere;`.
 - `default(Shape)` is empty: no query or pair reports it. Use it for an unused slot, so the other shapes keep their indices.
 - Pairs are reported between any two shapes except two triangles. Two shapes overlap when one enters the other; touching is not enough.
-- A triangle is a surface with no inside. It overlaps a sphere, box or capsule that it enters. Two triangles never overlap, even when they cross.
+- A triangle is a surface with no inside. It overlaps a sphere, axis-aligned box, oriented box or capsule that it enters. Two triangles never overlap, even when they cross.
 - A flat box has no inside either: no triangle overlaps it, and no capsule with `R <= 0`.
-- One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.3 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
+- One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.4 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
 
 ## Volume queries
 
@@ -291,7 +292,7 @@ bvh.Query(ref volume, ref count);                                            // 
 | Operation | Tree | Primitives | .NET 10 x86-64 | .NET 10 ARM64 | Burst x86-64 | Burst ARM64 |
 |:--|:--|:--|:--|:--|:--|:--|
 | Build and refit: bounds of primitives | flat | `Sphere4`, `Aabb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
-| Build and refit: bounds of primitives | flat | `Triangle` | Partial | Partial | Partial | Partial |
+| Build and refit: bounds of primitives | flat | `Obb`, `Triangle` | Partial | Partial | Partial | Partial |
 | Build and refit: merging node boxes | flat | all | SIMD | SIMD | SIMD | SIMD |
 | Insert, remove, reinsert: merging node boxes | dynamic | all | SIMD | SIMD | SIMD | SIMD |
 | Move within the margin | dynamic | all | Scalar | Scalar | Scalar | Scalar |
@@ -300,12 +301,13 @@ bvh.Query(ref volume, ref count);                                            // 
 | Sphere query: node test | both | all | SIMD | SIMD | Partial | Partial |
 | Point query: node test | both | all | SIMD | SIMD | Partial | Partial |
 | Nearest and k-nearest: node test | flat | all | SIMD | SIMD | SIMD | SIMD |
-| Pairs: node test | flat | `Aabb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
+| Pairs: node test | flat | `Aabb`, `Obb`, `Capsule` | SIMD | SIMD | SIMD | SIMD |
 | Pairs: node test | flat | `Sphere4` | SIMD | SIMD | Partial | Partial |
 | Exact tests on primitives, in every query | both | all | Scalar | Scalar | Scalar | Scalar |
 
 - "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
 - `Shape` follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
+- The exact pair test of two `Obb` starts with a SIMD test of their bounds, which rejects most pairs.
 - `Query` runs the node test of the caller's volume, so it is as vectorized as that code.
 - .NET on x86-64 needs AVX2 and is scalar without it. Rays parallel to an axis plane use the scalar node test everywhere.
 - The Burst columns come from the machine code of Burst 1.8.31 for AVX2 and ARMv8-A. Its SSE2 code has narrower vectors and leaves more of the partial rows scalar. Another version can choose differently.

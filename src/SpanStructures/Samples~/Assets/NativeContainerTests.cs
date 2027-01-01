@@ -565,15 +565,20 @@ namespace BurstSmokeTest.Tests
         [Test]
         public void ReadyMadeVolumeJob_MatchesManagedQueries()
         {
-            // Arrange: a flat tree of spheres, boxes and capsules as shapes
+            // Arrange: a flat tree of spheres, axis-aligned boxes, oriented boxes and capsules as shapes
             var rng = new Random(Seed + 8);
             Aabb[] boxes = RandomAabbs(rng, 1500);
             Capsule[] capsules = RandomCapsules(rng, 1500);
             var shapes = new Shape[boxes.Length];
             for (int i = 0; i < shapes.Length; i++)
             {
-                if (i % 3 == 0) shapes[i] = boxes[i];
-                else if (i % 3 == 1) shapes[i] = capsules[i];
+                if (i % 4 == 0) shapes[i] = boxes[i];
+                else if (i % 4 == 1) shapes[i] = capsules[i];
+                else if (i % 4 == 2)
+                {
+                    double3 c = RandomPoint(rng, Extent), u = RandomPoint(rng, 1), v = RandomPoint(rng, 1), h = 100.0 + (RandomPoint(rng, 1) + 1.0) * 3_000.0;
+                    shapes[i] = new Obb(c.x, c.y, c.z, u.x, u.y, u.z, v.x, v.y, v.z, h.x, h.y, h.z);
+                }
                 else shapes[i] = new Sphere4(capsules[i].AX, capsules[i].AY, capsules[i].AZ, capsules[i].R);
             }
             var frusta = new FrustumVolume[QueryCount];
