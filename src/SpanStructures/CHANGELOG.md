@@ -18,6 +18,9 @@
 - `PrimitiveVolume<T, TOps>`: a ready-made volume for `Query` that is a primitive of the tree's own type, tested with the pair tests of its ops. With `Shape`, the volume can be a sphere, a box or a capsule over a mixed scene.
 - `FrustumVolume`: a ready-made volume `Query`. Use `FrustumVolume.Perspective` to build one from a camera's parameters.
 - `ObbVolume`: a ready-made volume `Query`. A box in specified orientation, from two axes, a quaternion or an `Aabb`.
+- Added: `Obb` primitive with `ObbOps`, a box in specified orientation (96 bytes), from a quaternion, two axes or an `Aabb`. `Shape` cannot hold it.
+- Added: `ObbVolume` has a constructor that takes an `Obb`.
+- Fixed: `ObbVolume.FromRotation` with a quaternion whose squared length overflows reports nothing instead of using no rotation.
 - `ConeVolume`: a ready-made volume `Query`. A solid cone with a flat base, from an apex, a direction, a height and a half angle.
 - `NearestK` on `FlatBvh<T, TOps>`, its owners and the native containers: the k primitives nearest to a point, nearest first, written to a `Span<BvhHit>` whose length is k. An optional `maxDistance` limits the search, for example the 5 closest within 30 m. Equally far primitives are taken and ordered by input index.
 - `Nearest` has an overload with `maxDistance`: the nearest primitive within that distance, or -1.

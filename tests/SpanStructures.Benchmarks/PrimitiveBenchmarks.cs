@@ -10,6 +10,7 @@ namespace SpanStructures.Benchmarks
     [MemoryDiagnoser]
     [GenericTypeArguments(typeof(Sphere4), typeof(SphereOps), typeof(SphereGenerator))]
     [GenericTypeArguments(typeof(Aabb), typeof(AabbOps), typeof(AabbGenerator))]
+    [GenericTypeArguments(typeof(Obb), typeof(ObbOps), typeof(ObbGenerator))]
     [GenericTypeArguments(typeof(Capsule), typeof(CapsuleOps), typeof(CapsuleGenerator))]
     [GenericTypeArguments(typeof(Triangle), typeof(TriangleOps), typeof(TriangleGenerator))]
     [GenericTypeArguments(typeof(Shape), typeof(ShapeOps), typeof(SphereAsShapeGenerator))]

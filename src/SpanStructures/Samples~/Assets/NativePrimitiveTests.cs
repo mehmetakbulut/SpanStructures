@@ -31,6 +31,24 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Aabb, ProbedOps<Aabb, AabbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeMoveJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeDestroyJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeQuerySpheresJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Obb, ProbedOps<Obb, ObbOps>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Obb, ProbedOps<Obb, ObbOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhUpdateJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Capsule, ProbedOps<Capsule, CapsuleOps>>))]
@@ -98,7 +116,7 @@ using Random = System.Random;
 namespace BurstSmokeTest.Tests
 {
     /// <summary>
-    /// Runs the generic SpanStructures.Unity jobs over Aabb, Capsule, Triangle, Shape and an ops type with a vertex buffer as
+    /// Runs the generic SpanStructures.Unity jobs over Aabb, Obb, Capsule, Triangle, Shape and an ops type with a vertex buffer as
     /// Burst code, and compares every result with the managed FlatPrimitiveBvh and DynamicPrimitiveTree on the same
     /// input. The native trees use <see cref="ProbedOps{T, TOps}"/>, so each test also proves that no geometry call ran
     /// as managed code. The sphere edit jobs are compared with DynamicSphereTree; for them, as for the sphere jobs in
@@ -132,6 +150,13 @@ namespace BurstSmokeTest.Tests
         {
             Aabb[] input = RandomAabbs(new Random(Seed));
             RunFlat<Aabb, AabbOps, Aabb, AabbOps>(input, default, input, Seed + 10, containsPoints: true, pairs: true);
+        }
+
+        [Test]
+        public void FlatBvhJobs_OverObbs_MatchFlatPrimitiveBvh()
+        {
+            Obb[] input = RandomObbs(new Random(Seed + 30));
+            RunFlat<Obb, ObbOps, Obb, ObbOps>(input, default, input, Seed + 31, containsPoints: true, pairs: true);
         }
 
         [Test]
@@ -292,6 +317,14 @@ namespace BurstSmokeTest.Tests
             RunDynamic<Aabb, AabbOps>(RandomAabbs(new Random(Seed + 5)), Seed + 15, (p, d) =>
             {
                 p.MinX += d.x; p.MaxX += d.x; p.MinY += d.y; p.MaxY += d.y; p.MinZ += d.z; p.MaxZ += d.z;
+                return p;
+            }, containsPoints: true);
+
+        [Test]
+        public void DynamicTreeJobs_OverObbs_MatchDynamicPrimitiveTree() =>
+            RunDynamic<Obb, ObbOps>(RandomObbs(new Random(Seed + 32)), Seed + 33, (p, d) =>
+            {
+                p.X += d.x; p.Y += d.y; p.Z += d.z;
                 return p;
             }, containsPoints: true);
 
@@ -676,6 +709,21 @@ namespace BurstSmokeTest.Tests
                 result[i] = new Aabb(c.x - hx, c.y - hy, c.z - hz, c.x + hx, c.y + hy, c.z + hz);
                 if (i % 97 == 0) (result[i].MinX, result[i].MaxX) = (result[i].MaxX, result[i].MinX); // invalid
                 if (i % 101 == 0) result[i].MaxZ = double.NaN;
+            }
+            return result;
+        }
+
+        private static Obb[] RandomObbs(Random rng)
+        {
+            var result = new Obb[N + N / 3];
+            for (int i = 0; i < result.Length; i++)
+            {
+                double3 c = RandomPoint(rng, Extent);
+                double hx = 10 + rng.NextDouble() * 6_000, hy = 10 + rng.NextDouble() * 6_000, hz = 10 + rng.NextDouble() * 6_000;
+                if (i % 89 == 0) hy = 0;                                 // flat: contains no point
+                result[i] = Obb.FromRotation(c.x, c.y, c.z, rng.NextDouble() - 0.5, rng.NextDouble() - 0.5, rng.NextDouble() - 0.5, rng.NextDouble() - 0.5, hx, hy, hz);
+                if (i % 97 == 0) result[i].HU = -result[i].HU;           // invalid
+                if (i % 101 == 0) result[i].VZ = double.NaN;
             }
             return result;
         }
