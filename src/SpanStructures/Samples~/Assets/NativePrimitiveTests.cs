@@ -239,8 +239,15 @@ namespace BurstSmokeTest.Tests
                 return p;
             }, containsPoints: true);
 
-        /// <summary>The shape if it is a sphere or a box, and an empty one otherwise.</summary>
-        private static Shape56 To56(Shape s) => s.Type == ShapeType.Sphere ? s.Sphere : s.Type == ShapeType.Aabb ? s.Aabb : default(Shape56);
+        /// <summary>The shape if it is a sphere or a box, and its bounds otherwise.</summary>
+        private static Shape56 To56(Shape s)
+        {
+            if (s.Type == ShapeType.None) return default;
+            if (s.Type == ShapeType.Sphere) return s.Sphere;
+            if (s.Type == ShapeType.Aabb) return s.Aabb;
+            Box3 b = new ShapeOps().Bounds(s);
+            return new Aabb(b.MinX, b.MinY, b.MinZ, b.MaxX, b.MaxY, b.MaxZ);
+        }
 
         [Test]
         public void ShapeLayoutJob_ReadsAndBuildsShapesAsManagedCodeDoes()
