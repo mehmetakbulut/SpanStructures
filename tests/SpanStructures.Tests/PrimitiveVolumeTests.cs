@@ -4,6 +4,7 @@ using System.Linq;
 using FluentAssertions;
 using SpanStructures;
 using Xunit;
+using ShapeOps = SpanStructures.ShapeOps<SpanStructures.Shape, SpanStructures.ShapeLayout>;
 
 namespace SpanStructures.Tests
 {

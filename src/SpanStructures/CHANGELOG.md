@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Added: `Shape`, a type tag plus a `Sphere4`, `Aabb`, `Obb`, `Capsule` or `Triangle` in the same storage (104 bytes), and `ShapeOps`, so one tree holds a mixed scene. Pairs are tested between any two types; a triangle overlaps a sphere, axis-aligned box, oriented box or capsule that it enters, and never another triangle.
+- Changed: flat builds call the ops once per primitive and sort 80-byte `FlatBvhBuildItem`s instead. Trees are unchanged. `FlatBvh.Build` and `FlatBvh<T, TOps>.Build` take a span of them as scratch memory; the owners and native containers supply their own. Builds of `Obb`, `Triangle` and mixed scenes are faster.
+- Removed: `IPrimitiveOps<T>.Center`, which only the build used.
+- Added: `Shape56` (`Sphere4` or `Aabb`), `Shape72` (also `Capsule`), `Shape80` (also `Triangle`) and `Shape` (also `Obb`, 104 bytes), each a type tag plus one primitive, and `ShapeOps<TShape, TLayout>`, so one tree holds a mixed scene. `IShapeLayout<TShape>` describes a shape to the ops, and can describe a struct of your own. Pairs are tested between any two types; a triangle overlaps a sphere, axis-aligned box, oriented box or capsule that it enters, and never another triangle.
 - Added: `Capsule.Overlaps(in Aabb)`, `Triangle.Overlaps(in Aabb)`, `Triangle.Overlaps(in Capsule)`, `Obb.Overlaps(in Aabb)`, `Obb.Overlaps(in Capsule)` and `Obb.Overlaps(in Triangle)`, the pair tests of two types.
 - Fixed: a `Sphere4` with a NaN field, or with an infinite radius at relative margin 0, no longer hides other proxies from `DynamicTree` queries, and the infinite sphere is found. `SphereOps.FatBounds` returns `Box3.Empty` instead of a box with a NaN.
 - Fixed: an `Aabb` with a bound at infinity and a relative margin no longer hides other proxies from `DynamicTree` queries. The same holds for boxes and triangles with an infinite `marginAbsolute`. `AabbOps.FatBounds` and `TriangleOps.FatBounds` leave a bound as it is where the margin would turn it into NaN.
@@ -15,7 +17,7 @@
 - `IRayFilter`: overloads of `RayCastClosest` and `RayCastAny` that ask a struct which hits count, by index and distance.
 - Burst jobs `FlatBvhRayCastAnyJob<T, TOps>`, `DynamicTreeRayCastAnyJob<T, TOps>`, `FlatSphereBvhRayCastAnyJob` and `DynamicSphereTreeRayCastAnyJob`.
 - `Query` on every tree, owner and native container: visits the primitives in a volume the caller defines with `IVolumeQuery<T>`, a node test and an exact test. It reports to an `IHitVisitor` and works inside Burst jobs.
-- `PrimitiveVolume<T, TOps>`: a ready-made volume for `Query` that is a primitive of the tree's own type, tested with the pair tests of its ops. With `Shape`, the volume can be a sphere, an axis-aligned box, an oriented box or a capsule over a mixed scene.
+- `PrimitiveVolume<T, TOps>`: a ready-made volume for `Query` that is a primitive of the tree's own type, tested with the pair tests of its ops. With a shape, the volume can be a sphere, an axis-aligned box, an oriented box or a capsule over a mixed scene.
 - `FrustumVolume`: a ready-made volume `Query`. Use `FrustumVolume.Perspective` to build one from a camera's parameters.
 - `ObbVolume`: a ready-made volume `Query`. A box in specified orientation, from two axes, a quaternion or an `Aabb`.
 - Added: `Obb` primitive with `ObbOps`, a box in specified orientation (96 bytes), from a quaternion, two axes or an `Aabb`.

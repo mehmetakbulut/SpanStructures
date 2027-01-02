@@ -24,7 +24,8 @@ namespace SpanStructures
     /// does <c>default</c>.
     /// </para>
     /// </summary>
-    public struct ConeVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+    public struct ConeVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>,
+        IVolumeQuery<Shape>, IVolumeQuery<Shape56>, IVolumeQuery<Shape72>, IVolumeQuery<Shape80>
     {
         private const double InvPhi = 0.6180339887498949;
         /// <summary>The search along a segment stops when its interval is 0.618^64 of the segment.</summary>
@@ -207,18 +208,16 @@ namespace SpanStructures
         }
 
         /// <summary>The test of the primitive the shape holds; false for an empty shape.</summary>
-        public bool Overlaps(in Shape item)
-        {
-            switch (item.Type)
-            {
-                case ShapeType.Sphere: return Overlaps(item.Sphere);
-                case ShapeType.Aabb: return Overlaps(item.Aabb);
-                case ShapeType.Capsule: return Overlaps(item.Capsule);
-                case ShapeType.Triangle: return Overlaps(item.Triangle);
-                case ShapeType.Obb: return Overlaps(item.Obb);
-                default: return false;
-            }
-        }
+        public bool Overlaps(in Shape item) => ShapeVolumes.Overlaps<Shape, ShapeLayout, ConeVolume>(ref this, item);
+
+        /// <inheritdoc cref="Overlaps(in Shape)"/>
+        public bool Overlaps(in Shape56 item) => ShapeVolumes.Overlaps<Shape56, Shape56Layout, ConeVolume>(ref this, item);
+
+        /// <inheritdoc cref="Overlaps(in Shape)"/>
+        public bool Overlaps(in Shape72 item) => ShapeVolumes.Overlaps<Shape72, Shape72Layout, ConeVolume>(ref this, item);
+
+        /// <inheritdoc cref="Overlaps(in Shape)"/>
+        public bool Overlaps(in Shape80 item) => ShapeVolumes.Overlaps<Shape80, Shape80Layout, ConeVolume>(ref this, item);
 
         /// <summary>
         /// Distance from the point to the surface of the cone, negative inside. NaN for a NaN or infinite point and

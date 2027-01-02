@@ -267,10 +267,6 @@ namespace SpanStructures
             z = Mean(p.AZ, p.BZ, p.CZ);
         }
 
-        /// <inheritdoc/>
-        public double Center(in Triangle p, int axis) =>
-            axis == 0 ? Mean(p.AX, p.BX, p.CX) : axis == 1 ? Mean(p.AY, p.BY, p.CY) : Mean(p.AZ, p.BZ, p.CZ);
-
         /// <summary>
         /// Mean clamped to [min, max] of its inputs. Rounding rarely moves it outside, so the bounds are computed only then;
         /// &amp; instead of &amp;&amp; keeps the test free of mispredicted branches.

@@ -1,5 +1,6 @@
 using System;
 using BenchmarkDotNet.Attributes;
+using ShapeOps = SpanStructures.ShapeOps<SpanStructures.Shape, SpanStructures.ShapeLayout>;
 
 namespace SpanStructures.Benchmarks
 {

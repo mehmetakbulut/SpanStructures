@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using FluentAssertions;
 using SpanStructures;
 using Xunit;
+using ShapeOps = SpanStructures.ShapeOps<SpanStructures.Shape, SpanStructures.ShapeLayout>;
 
 namespace SpanStructures.Tests
 {
@@ -81,7 +82,7 @@ namespace SpanStructures.Tests
         }
 
         /// <summary>Shapes that match nothing: no type, an unknown tag, and a NaN or invalid primitive of each type.</summary>
-        private static Shape[] Unmatchable()
+        internal static Shape[] Unmatchable()
         {
             var unknown = new Shape(new Sphere4(0, 0, 0, 1e9)) { Type = (ShapeType)99 };
             var forgotten = new Shape { Sphere = new Sphere4(0, 0, 0, 1e9) };
@@ -138,7 +139,7 @@ namespace SpanStructures.Tests
             }
         }
 
-        private static TestQuery[] Queries(Shape[] shapes, int count, int seed, double minR = 0, double maxR = 1e5) =>
+        internal static TestQuery[] Queries(Shape[] shapes, int count, int seed, double minR = 0, double maxR = 1e5) =>
             BvhTestData.RandomQueries(shapes.Select(StandIn).ToArray(), count, seed, minR, maxR);
 
         /// <summary>The two types of a pair, in a fixed order.</summary>
@@ -436,7 +437,6 @@ namespace SpanStructures.Tests
                 if (!ops.Bounds(s).Equals(Box3.Empty)) errors.Add($"{s.Type}: Bounds");
                 if (!ops.FatBounds(s, 10, 0.5).Equals(Box3.Empty)) errors.Add($"{s.Type}: FatBounds");
                 if (!double.IsNaN(cx) || !double.IsNaN(cy) || !double.IsNaN(cz)) errors.Add($"{s.Type}: Centroid");
-                if (!double.IsNaN(ops.Center(s, 0)) || !double.IsNaN(ops.Center(s, 1)) || !double.IsNaN(ops.Center(s, 2))) errors.Add($"{s.Type}: Center");
                 if (ops.OverlapsSphere(s, 0, 0, 0, 1e9)) errors.Add($"{s.Type}: OverlapsSphere");
                 if (ops.ContainsPoint(s, 0, 0, 0)) errors.Add($"{s.Type}: ContainsPoint");
                 if (ops.Ray(s, ray) != double.PositiveInfinity) errors.Add($"{s.Type}: Ray");
@@ -524,7 +524,6 @@ namespace SpanStructures.Tests
                 own.Centroid(p, out double ax, out double ay, out double az);
                 ops.Centroid(s, out double bx, out double by, out double bz);
                 Check(SameBits(ax, bx) && SameBits(ay, by) && SameBits(az, bz), i, "Centroid");
-                for (int axis = 0; axis < 3; axis++) Check(SameBits(own.Center(p, axis), ops.Center(s, axis)), i, "Center");
                 foreach (var (ma, mr) in new[] { (0.0, 0.0), (10.0, 0.0), (0.0, 0.5), (3.0, 0.25), (double.PositiveInfinity, 0.0) })
                     Check(SameBits(own.FatBounds(p, ma, mr), ops.FatBounds(s, ma, mr)), i, $"FatBounds({ma}, {mr})");
 

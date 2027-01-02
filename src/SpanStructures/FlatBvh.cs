@@ -24,6 +24,17 @@ namespace SpanStructures
     }
 
     /// <summary>
+    /// One primitive during a flat build, 80 bytes: its bounds, its centroid and its input index. Scratch memory of
+    /// <see cref="FlatBvh{T, TOps}.Build"/>: its contents mean nothing before or after the build.
+    /// </summary>
+    public struct FlatBvhBuildItem
+    {
+        internal Box3 Box;
+        internal double X, Y, Z;
+        internal int Index;
+    }
+
+    /// <summary>
     /// Constants, metrics and the <see cref="Sphere4"/> overloads of <see cref="FlatBvh{T, TOps}"/>.
     /// <para>
     /// Linear BVH built in bulk with binned SAH. All methods are static, allocation-free and
@@ -31,8 +42,9 @@ namespace SpanStructures
     /// </para>
     /// <para>
     /// Storage per tree: nodes (<see cref="MaxNodes"/>), primitives in leaf order, and two index maps
-    /// (leafToInput, inputToLeaf) of the input length. Query visitors receive input indices, so callers keep
-    /// their own input-ordered payload (entities, ids) alongside.
+    /// (leafToInput, inputToLeaf) of the input length. A build also needs scratch memory, one
+    /// <see cref="FlatBvhBuildItem"/> per primitive, which trees can share. Query visitors receive input indices, so
+    /// callers keep their own input-ordered payload (entities, ids) alongside.
     /// </para>
     /// <para>
     /// Every method after Build expects <c>nodes</c> to be exactly the built nodes: slice the storage to the
@@ -80,12 +92,139 @@ namespace SpanStructures
             return f > 0 ? (f < Bins ? (int)f : Bins - 1) : 0;
         }
 
+        /// <summary>
+        /// The split of <paramref name="count"/> binned primitives with the lowest surface area cost: bins below the
+        /// returned index go left. -1 if all of them are in one bin. <paramref name="rightCost"/> is scratch.
+        /// </summary>
+        private static int BestSplit(ReadOnlySpan<int> binCount, ReadOnlySpan<Box3> binBox, Span<double> rightCost, int count)
+        {
+            var acc = Box3.Empty;
+            int accN = 0;
+            for (int b = Bins - 1; b > 0; b--)
+            {
+                acc = Box3.Union(acc, binBox[b]);
+                accN += binCount[b];
+                rightCost[b] = accN == 0 ? 0 : acc.HalfArea() * accN;
+            }
+            acc = Box3.Empty;
+            accN = 0;
+            double best = double.PositiveInfinity;
+            int bestBin = -1;
+            for (int b = 0; b < Bins - 1; b++)
+            {
+                acc = Box3.Union(acc, binBox[b]);
+                accN += binCount[b];
+                if (accN == 0 || accN == count) continue;
+                double cost = acc.HalfArea() * accN + rightCost[b + 1];
+                if (cost < best) { best = cost; bestBin = b + 1; }
+            }
+            if (bestBin < 0)
+            {
+                // every split had infinite cost (an unbounded sphere is present): split at the median bin so
+                // the partition stays spatial instead of halving the index range arbitrarily
+                int half = count / 2;
+                accN = 0;
+                for (int b = 0; b < Bins - 1 && bestBin < 0; b++)
+                {
+                    accN += binCount[b];
+                    if (accN >= half && accN > 0 && accN < count) bestBin = b + 1;
+                }
+            }
+            return bestBin;
+        }
+
+        private struct BuildTask
+        {
+            public int Start, End, Parent, Depth;
+        }
+
+        /// <summary>
+        /// Builds the nodes over <paramref name="items"/> and sorts the items into leaf order. Returns the node count.
+        /// </summary>
+        internal static int BuildNodes(Span<FlatBvhBuildItem> items, Span<FlatBvhNode> nodes, int leafSize)
+        {
+            Span<BuildTask> stack = stackalloc BuildTask[StackSize];
+            Span<int> binCount = stackalloc int[Bins];
+            Span<Box3> binBox = stackalloc Box3[Bins];
+            Span<double> rightCost = stackalloc double[Bins];
+            int sp = 0, nodeCount = 0;
+            stack[sp++] = new BuildTask { Start = 0, End = items.Length, Parent = -1, Depth = 0 };
+
+            while (sp > 0)
+            {
+                var task = stack[--sp];
+                int me = nodeCount++;
+                if (task.Parent >= 0) nodes[task.Parent].Start = me; // right child
+
+                var box = Box3.Empty;
+                double cminX = double.PositiveInfinity, cminY = cminX, cminZ = cminX;
+                double cmaxX = double.NegativeInfinity, cmaxY = cmaxX, cmaxZ = cmaxX;
+                for (int k = task.Start; k < task.End; k++)
+                {
+                    ref readonly var p = ref items[k];
+                    box.Encapsulate(p.Box);
+                    if (p.X < cminX) cminX = p.X; if (p.X > cmaxX) cmaxX = p.X;
+                    if (p.Y < cminY) cminY = p.Y; if (p.Y > cmaxY) cmaxY = p.Y;
+                    if (p.Z < cminZ) cminZ = p.Z; if (p.Z > cmaxZ) cmaxZ = p.Z;
+                }
+                nodes[me].Box = box;
+                nodes[me].BuildArea = box.HalfArea();
+
+                int count = task.End - task.Start;
+                if (count <= leafSize)
+                {
+                    nodes[me].Start = task.Start;
+                    nodes[me].Count = count;
+                    continue;
+                }
+                nodes[me].Count = 0;
+
+                double ex = cmaxX - cminX, ey = cmaxY - cminY, ez = cmaxZ - cminZ;
+                int axis = ex >= ey && ex >= ez ? 0 : (ey >= ez ? 1 : 2);
+                double cmin = axis == 0 ? cminX : axis == 1 ? cminY : cminZ;
+                double extent = axis == 0 ? ex : axis == 1 ? ey : ez;
+
+                int split = task.Start + (count >> 1);
+                if (extent > 0 && extent < double.PositiveInfinity && task.Depth < SahDepthLimit)
+                {
+                    for (int b = 0; b < Bins; b++) { binCount[b] = 0; binBox[b] = Box3.Empty; }
+                    double scale = Bins / extent * 0.999999;
+                    for (int k = task.Start; k < task.End; k++)
+                    {
+                        ref readonly var p = ref items[k];
+                        int b = Bin(Center(p, axis), cmin, scale);
+                        binCount[b]++;
+                        binBox[b].Encapsulate(p.Box);
+                    }
+                    int bestBin = BestSplit(binCount, binBox, rightCost, count);
+                    if (bestBin > 0)
+                    {
+                        int lo = task.Start, hi = task.End - 1;
+                        while (lo <= hi)
+                        {
+                            if (Bin(Center(items[lo], axis), cmin, scale) < bestBin) lo++;
+                            else { var t = items[lo]; items[lo] = items[hi]; items[hi] = t; hi--; }
+                        }
+                        if (lo > task.Start && lo < task.End) split = lo;
+                    }
+                }
+
+                // right first so that left is popped next and receives index me + 1
+                stack[sp++] = new BuildTask { Start = split, End = task.End, Parent = me, Depth = task.Depth + 1 };
+                stack[sp++] = new BuildTask { Start = task.Start, End = split, Parent = -1, Depth = task.Depth + 1 };
+            }
+            return nodeCount;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static double Center(in FlatBvhBuildItem p, int axis) => axis == 0 ? p.X : axis == 1 ? p.Y : p.Z;
+
         /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Build"/>.</summary>
-        public static int Build(ReadOnlySpan<Sphere4> input, Span<FlatBvhNode> nodes, Span<Sphere4> prims,
-                                Span<int> leafToInput, Span<int> inputToLeaf, int leafSize = DefaultLeafSize)
+        public static int Build(ReadOnlySpan<Sphere4> input, Span<FlatBvhNode> nodes, Span<Sphere4> prims, Span<int> leafToInput,
+                                Span<int> inputToLeaf, Span<FlatBvhBuildItem> items, int leafSize = DefaultLeafSize)
         {
             var ops = new SphereOps();
-            return FlatBvh<Sphere4, SphereOps>.Build(input, nodes, prims, leafToInput, inputToLeaf, ref ops, leafSize);
+            return FlatBvh<Sphere4, SphereOps>.Build(input, nodes, prims, leafToInput, inputToLeaf, items, ref ops, leafSize);
         }
 
         /// <summary>Sphere overload of <see cref="FlatBvh{T, TOps}.Refit"/>.</summary>
@@ -300,135 +439,39 @@ namespace SpanStructures
     /// </summary>
     public static class FlatBvh<T, TOps> where T : unmanaged where TOps : struct, IPrimitiveOps<T>
     {
-        private const int Bins = FlatBvh.Bins;
-
-        private struct BuildTask
-        {
-            public int Start, End, Parent, Depth;
-        }
-
         /// <summary>
         /// Builds a tree over <paramref name="input"/>. Writes nodes, leaf-ordered primitives and both index maps.
         /// Returns the node count (0 for empty input). Returns -1 and writes nothing if the input is longer than
         /// <see cref="FlatBvh.MaxCount"/>, <paramref name="nodes"/> is shorter than <see cref="FlatBvh.MaxNodes"/>, or
         /// another span is shorter than the input. <paramref name="input"/> must not overlap <paramref name="prims"/>.
+        /// <para>
+        /// <paramref name="items"/> is scratch memory for the build, free again when it returns. The ops are called once per
+        /// primitive, to fill it; the tree is then built from the items alone, whatever the primitive type.
+        /// </para>
         /// </summary>
-        public static int Build(ReadOnlySpan<T> input, Span<FlatBvhNode> nodes, Span<T> prims,
-                                Span<int> leafToInput, Span<int> inputToLeaf, ref TOps ops, int leafSize = FlatBvh.DefaultLeafSize)
+        public static int Build(ReadOnlySpan<T> input, Span<FlatBvhNode> nodes, Span<T> prims, Span<int> leafToInput, Span<int> inputToLeaf,
+                                Span<FlatBvhBuildItem> items, ref TOps ops, int leafSize = FlatBvh.DefaultLeafSize)
         {
             int n = input.Length;
             if (n == 0) return 0;
-            if (n > FlatBvh.MaxCount || nodes.Length < FlatBvh.MaxNodes(n) || prims.Length < n || leafToInput.Length < n || inputToLeaf.Length < n)
+            if (n > FlatBvh.MaxCount || nodes.Length < FlatBvh.MaxNodes(n) || prims.Length < n || leafToInput.Length < n || inputToLeaf.Length < n ||
+                items.Length < n)
                 return -1;
             if (leafSize < 1) leafSize = 1;
-            for (int i = 0; i < n; i++) leafToInput[i] = i;
-
-            Span<BuildTask> stack = stackalloc BuildTask[FlatBvh.StackSize];
-            Span<int> binCount = stackalloc int[Bins];
-            Span<Box3> binBox = stackalloc Box3[Bins];
-            Span<double> rightCost = stackalloc double[Bins];
-            int sp = 0, nodeCount = 0;
-            stack[sp++] = new BuildTask { Start = 0, End = n, Parent = -1, Depth = 0 };
-
-            while (sp > 0)
+            items = items.Slice(0, n);
+            for (int i = 0; i < n; i++)
             {
-                var task = stack[--sp];
-                int me = nodeCount++;
-                if (task.Parent >= 0) nodes[task.Parent].Start = me; // right child
-
-                var box = Box3.Empty;
-                double cminX = double.PositiveInfinity, cminY = cminX, cminZ = cminX;
-                double cmaxX = double.NegativeInfinity, cmaxY = cmaxX, cmaxZ = cmaxX;
-                for (int k = task.Start; k < task.End; k++)
-                {
-                    ref readonly var p = ref input[leafToInput[k]];
-                    ops.Grow(p, ref box);
-                    ops.Centroid(p, out double px, out double py, out double pz);
-                    if (px < cminX) cminX = px; if (px > cmaxX) cmaxX = px;
-                    if (py < cminY) cminY = py; if (py > cmaxY) cmaxY = py;
-                    if (pz < cminZ) cminZ = pz; if (pz > cmaxZ) cmaxZ = pz;
-                }
-                nodes[me].Box = box;
-                nodes[me].BuildArea = box.HalfArea();
-
-                int count = task.End - task.Start;
-                if (count <= leafSize)
-                {
-                    nodes[me].Start = task.Start;
-                    nodes[me].Count = count;
-                    continue;
-                }
-                nodes[me].Count = 0;
-
-                double ex = cmaxX - cminX, ey = cmaxY - cminY, ez = cmaxZ - cminZ;
-                int axis = ex >= ey && ex >= ez ? 0 : (ey >= ez ? 1 : 2);
-                double cmin = axis == 0 ? cminX : axis == 1 ? cminY : cminZ;
-                double extent = axis == 0 ? ex : axis == 1 ? ey : ez;
-
-                int split = task.Start + (count >> 1);
-                if (extent > 0 && extent < double.PositiveInfinity && task.Depth < FlatBvh.SahDepthLimit)
-                {
-                    for (int b = 0; b < Bins; b++) { binCount[b] = 0; binBox[b] = Box3.Empty; }
-                    double scale = Bins / extent * 0.999999;
-                    for (int k = task.Start; k < task.End; k++)
-                    {
-                        ref readonly var p = ref input[leafToInput[k]];
-                        int b = FlatBvh.Bin(ops.Center(p, axis), cmin, scale);
-                        binCount[b]++;
-                        ops.Grow(p, ref binBox[b]);
-                    }
-                    var acc = Box3.Empty;
-                    int accN = 0;
-                    for (int b = Bins - 1; b > 0; b--)
-                    {
-                        acc = Box3.Union(acc, binBox[b]);
-                        accN += binCount[b];
-                        rightCost[b] = accN == 0 ? 0 : acc.HalfArea() * accN;
-                    }
-                    acc = Box3.Empty;
-                    accN = 0;
-                    double best = double.PositiveInfinity;
-                    int bestBin = -1;
-                    for (int b = 0; b < Bins - 1; b++)
-                    {
-                        acc = Box3.Union(acc, binBox[b]);
-                        accN += binCount[b];
-                        if (accN == 0 || accN == count) continue;
-                        double cost = acc.HalfArea() * accN + rightCost[b + 1];
-                        if (cost < best) { best = cost; bestBin = b + 1; }
-                    }
-                    if (bestBin < 0)
-                    {
-                        // every split had infinite cost (an unbounded sphere is present): split at the median bin so
-                        // the partition stays spatial instead of halving the index range arbitrarily
-                        int half = count / 2;
-                        accN = 0;
-                        for (int b = 0; b < Bins - 1 && bestBin < 0; b++)
-                        {
-                            accN += binCount[b];
-                            if (accN >= half && accN > 0 && accN < count) bestBin = b + 1;
-                        }
-                    }
-                    if (bestBin > 0)
-                    {
-                        int lo = task.Start, hi = task.End - 1;
-                        while (lo <= hi)
-                        {
-                            if (FlatBvh.Bin(ops.Center(input[leafToInput[lo]], axis), cmin, scale) < bestBin) lo++;
-                            else { int t = leafToInput[lo]; leafToInput[lo] = leafToInput[hi]; leafToInput[hi] = t; hi--; }
-                        }
-                        if (lo > task.Start && lo < task.End) split = lo;
-                    }
-                }
-
-                // right first so that left is popped next and receives index me + 1
-                stack[sp++] = new BuildTask { Start = split, End = task.End, Parent = me, Depth = task.Depth + 1 };
-                stack[sp++] = new BuildTask { Start = task.Start, End = split, Parent = -1, Depth = task.Depth + 1 };
+                ref var item = ref items[i];
+                item.Box = Box3.Empty;
+                ops.Grow(input[i], ref item.Box);
+                ops.Centroid(input[i], out item.X, out item.Y, out item.Z);
+                item.Index = i;
             }
-
+            int nodeCount = FlatBvh.BuildNodes(items, nodes, leafSize);
             for (int k = 0; k < n; k++)
             {
-                int src = leafToInput[k];
+                int src = items[k].Index;
+                leafToInput[k] = src;
                 prims[k] = input[src];
                 inputToLeaf[src] = k;
             }

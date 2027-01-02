@@ -106,7 +106,7 @@ or in `Packages/manifest.json`:
 The package needs Unity 6000.7 or later.
 
 - `src/SpanStructures/Unity` provides ready-made types for Burst and the Jobs system.
-- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Obb`, `Capsule`, `Triangle`, `Shape` and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
+- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Obb`, `Capsule`, `Triangle`, the shapes and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
 
 ### Sample project
 
@@ -206,7 +206,10 @@ The sphere jobs are not generic and need no registration.
 | `Obb` | `ObbOps` | 96 B | an oriented box with the rules of `Aabb`; created from a quaternion, two axes or an `Aabb`; axes written to the fields must be perpendicular and have length 1 |
 | `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B is a sphere; DynamicTree margins are relative to R |
 | `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never overlaps another triangle; watertight closed rays; a zero normal is invalid |
-| `Shape` | `ShapeOps` | 104 B | a `Sphere4`, `Aabb`, `Obb`, `Capsule` or `Triangle` behind a type tag, for [mixed scenes](#mixed-scenes); `default(Shape)` matches nothing |
+| `Shape56` | `ShapeOps<Shape56, Shape56Layout>` | 56 B | a `Sphere4` or `Aabb` behind a type tag, for [mixed scenes](#mixed-scenes); `default` matches nothing |
+| `Shape72` | `ShapeOps<Shape72, Shape72Layout>` | 72 B | the same, or a `Capsule` |
+| `Shape80` | `ShapeOps<Shape80, Shape80Layout>` | 80 B | the same, or a `Triangle` |
+| `Shape` | `ShapeOps<Shape, ShapeLayout>` | 104 B | the same, or an `Obb` |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
@@ -217,17 +220,24 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
 ### Mixed scenes
 
-A tree holds one primitive type. To keep spheres, axis-aligned boxes, oriented boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
+A tree holds one primitive type. To keep several in one tree, store them as shapes. A shape holds one primitive and a `Type` that says which. Every shape in a tree takes the space of the largest primitive it has room for, so use the smallest one that holds your types:
+
+| Shape | `Sphere4` | `Aabb` | `Capsule` | `Triangle` | `Obb` |
+|:--|:-:|:-:|:-:|:-:|:-:|
+| `Shape56` | ✓ | ✓ | | | |
+| `Shape72` | ✓ | ✓ | ✓ | | |
+| `Shape80` | ✓ | ✓ | ✓ | ✓ | |
+| `Shape` | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 ```csharp
-var shapes = new Shape[]
+var shapes = new Shape80[]
 {
-    new Sphere4(0, 0, 0, 1),                // each primitive converts to a Shape
+    new Sphere4(0, 0, 0, 1),                // each primitive converts to a shape
     new Aabb(0.5, -1, -1, 3, 1, 1),
     new Capsule(2, 0, 0, 6, 0, 0, 0.5),
     new Triangle(5, -1, -1, 5, 1, -1, 5, 0, 1),
 };
-var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
+var bvh = new FlatPrimitiveBvh<Shape80, ShapeOps<Shape80, Shape80Layout>>();
 bvh.Build(shapes);
 
 int hit = bvh.RayCastClosest(9, 0, -0.8, -1, 0, 0, maxT: 100, out double t); // 3, at t = 4
@@ -238,12 +248,36 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 
 - Each shape behaves like its primitive in the table above.
 - Only the primitive specified by the `Type` field is valid: `shape.Sphere` when `Type` is `ShapeType.Sphere`.
-- Creating a shape from a primitive sets `Type`: `new Shape(sphere)` or `Shape s = sphere;`.
-- `default(Shape)` is empty: no query or pair reports it. Use it for an unused slot, so the other shapes keep their indices.
+- Creating a shape from a primitive sets `Type`: `new Shape80(sphere)` or `Shape80 s = sphere;`. A primitive the shape has no room for does not compile.
+- `default(Shape80)` is empty: no query or pair reports it. Use it for an unused slot, so the other shapes keep their indices.
 - Pairs are reported between any two shapes except two triangles. Two shapes overlap when one enters the other; touching is not enough.
 - A triangle is a surface with no inside. It overlaps a sphere, axis-aligned box, oriented box or capsule that it enters. Two triangles never overlap, even when they cross.
 - A flat box has no inside either: no triangle overlaps it, and no capsule with `R <= 0`.
 - One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.4 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
+
+For another set of types, or a shape that also carries an id, write your own struct and describe it with an `IShapeLayout<TShape>`. `ShapeOps<TShape, TLayout>` then supplies the geometry:
+
+```csharp
+[StructLayout(LayoutKind.Explicit, Size = 104)]
+struct SphereOrObb
+{
+    [FieldOffset(0)] public ShapeType Type;
+    [FieldOffset(4)] public int Id;
+    [FieldOffset(8)] public Sphere4 Sphere;
+    [FieldOffset(8)] public Obb Obb;
+}
+
+struct SphereOrObbLayout : IShapeLayout<SphereOrObb>
+{
+    public bool Has(ShapeType type) => type == ShapeType.Sphere || type == ShapeType.Obb;
+    public ShapeType Type(in SphereOrObb shape) => shape.Type;
+    public ref readonly Sphere4 Sphere(in SphereOrObb shape) => ref shape.Sphere;
+    public ref readonly Obb Obb(in SphereOrObb shape) => ref shape.Obb;
+    public ref readonly Aabb Aabb(in SphereOrObb shape) => ref AbsentPrimitive.Aabb; // types it has no room for
+    public ref readonly Capsule Capsule(in SphereOrObb shape) => ref AbsentPrimitive.Capsule;
+    public ref readonly Triangle Triangle(in SphereOrObb shape) => ref AbsentPrimitive.Triangle;
+}
+```
 
 ## Volume queries
 
@@ -279,10 +313,10 @@ var count = new CountVisitor();
 bvh.Query(ref frustum, ref count);
 ```
 
-`PrimitiveVolume<T, TOps>` follows the rules of the primitive type. Using `Shape`, it can work on any primitive:
+`PrimitiveVolume<T, TOps>` follows the rules of the primitive type. Using a shape, it can work on any primitive:
 
 ```csharp
-var volume = new PrimitiveVolume<Shape, ShapeOps>(new Aabb(4, -2, -2, 8, 2, 2));
+var volume = new PrimitiveVolume<Shape80, ShapeOps<Shape80, Shape80Layout>>(new Aabb(4, -2, -2, 8, 2, 2));
 var count = new CountVisitor();
 bvh.Query(ref volume, ref count);                                            // count.Count == 2
 ```
@@ -306,7 +340,7 @@ bvh.Query(ref volume, ref count);                                            // 
 | Exact tests on primitives, in every query | both | all | Scalar | Scalar | Scalar | Scalar |
 
 - "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
-- `Shape` follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
+- A shape follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
 - The exact pair test of two `Obb` starts with a SIMD test of their bounds, which rejects most pairs.
 - `Query` runs the node test of the caller's volume, so it is as vectorized as that code.
 - .NET on x86-64 needs AVX2 and is scalar without it. Rays parallel to an axis plane use the scalar node test everywhere.

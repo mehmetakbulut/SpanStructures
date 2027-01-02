@@ -148,11 +148,6 @@ namespace SpanStructures
             z = 0.5 * p.MinZ + 0.5 * p.MaxZ;
         }
 
-        /// <inheritdoc/>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public double Center(in Aabb p, int axis) =>
-            axis == 0 ? 0.5 * p.MinX + 0.5 * p.MaxX : axis == 1 ? 0.5 * p.MinY + 0.5 * p.MaxY : 0.5 * p.MinZ + 0.5 * p.MaxZ;
-
         /// <summary>
         /// The box grown by marginAbsolute plus marginRelative times half its longest extent. A bound at infinity
         /// that the margin would turn into NaN is not grown, so the result has no NaN and contains <see cref="Bounds"/>.

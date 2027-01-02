@@ -10,6 +10,7 @@ using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using Random = System.Random;
+using ShapeOps = SpanStructures.ShapeOps<SpanStructures.Shape, SpanStructures.ShapeLayout>;
 
 // The tests create the generic jobs inside generic methods, where Burst cannot see the type arguments; naming each
 // combination here lets Burst find them. ProbedOps fails the tests if a job runs as managed code.
@@ -104,6 +105,40 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeMoveJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeDestroyJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeQuerySpheresJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Shape56, ProbedOps<Shape56, ShapeOps<Shape56, Shape56Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Shape72, ProbedOps<Shape72, ShapeOps<Shape72, Shape72Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Shape72, ProbedOps<Shape72, ShapeOps<Shape72, Shape72Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Shape72, ProbedOps<Shape72, ShapeOps<Shape72, Shape72Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Shape72, ProbedOps<Shape72, ShapeOps<Shape72, Shape72Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Shape72, ProbedOps<Shape72, ShapeOps<Shape72, Shape72Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Shape72, ProbedOps<Shape72, ShapeOps<Shape72, Shape72Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Shape72, ProbedOps<Shape72, ShapeOps<Shape72, Shape72Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Shape72, ProbedOps<Shape72, ShapeOps<Shape72, Shape72Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Shape80, ProbedOps<Shape80, ShapeOps<Shape80, Shape80Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Shape80, ProbedOps<Shape80, ShapeOps<Shape80, Shape80Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Shape80, ProbedOps<Shape80, ShapeOps<Shape80, Shape80Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Shape80, ProbedOps<Shape80, ShapeOps<Shape80, Shape80Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Shape80, ProbedOps<Shape80, ShapeOps<Shape80, Shape80Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Shape80, ProbedOps<Shape80, ShapeOps<Shape80, Shape80Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Shape80, ProbedOps<Shape80, ShapeOps<Shape80, Shape80Layout>>>))]
+[assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Shape80, ProbedOps<Shape80, ShapeOps<Shape80, Shape80Layout>>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
@@ -179,6 +214,33 @@ namespace BurstSmokeTest.Tests
             Shape[] input = RandomShapes(new Random(Seed + 20), withInfinite: true);
             RunFlat<Shape, ShapeOps, Shape, ShapeOps>(input, default, input, Seed + 21, containsPoints: true, pairs: true);
         }
+
+        [Test]
+        public void FlatBvhJobs_OverSmallShapes_MatchFlatPrimitiveBvh()
+        {
+            Shape[] input = RandomShapes(new Random(Seed + 40), withInfinite: true);
+            Shape56[] s56 = Array.ConvertAll(input, To56);
+            Shape72[] s72 = Array.ConvertAll(input, s => s.Type == ShapeType.Sphere ? s.Sphere : s.Type == ShapeType.Aabb ? s.Aabb : s.Type == ShapeType.Capsule ? s.Capsule : default(Shape72));
+            Shape80[] s80 = Array.ConvertAll(input, s => s.Type == ShapeType.Sphere ? s.Sphere : s.Type == ShapeType.Aabb ? s.Aabb : s.Type == ShapeType.Capsule ? s.Capsule : s.Type == ShapeType.Triangle ? s.Triangle : default(Shape80));
+            RunFlat<Shape56, ShapeOps<Shape56, Shape56Layout>, Shape56, ShapeOps<Shape56, Shape56Layout>>(s56, default, s56, Seed + 41, containsPoints: true, pairs: true);
+            RunFlat<Shape72, ShapeOps<Shape72, Shape72Layout>, Shape72, ShapeOps<Shape72, Shape72Layout>>(s72, default, s72, Seed + 42, containsPoints: true, pairs: true);
+            RunFlat<Shape80, ShapeOps<Shape80, Shape80Layout>, Shape80, ShapeOps<Shape80, Shape80Layout>>(s80, default, s80, Seed + 43, containsPoints: true, pairs: true);
+        }
+
+        [Test]
+        public void DynamicTreeJobs_OverSmallShapes_MatchDynamicPrimitiveTree() =>
+            RunDynamic<Shape56, ShapeOps<Shape56, Shape56Layout>>(Array.ConvertAll(RandomShapes(new Random(Seed + 44), withInfinite: false), To56), Seed + 45, (p, d) =>
+            {
+                if (p.Type == ShapeType.Sphere) { p.Sphere.X += d.x; p.Sphere.Y += d.y; p.Sphere.Z += d.z; }
+                else if (p.Type == ShapeType.Aabb)
+                {
+                    p.Aabb.MinX += d.x; p.Aabb.MaxX += d.x; p.Aabb.MinY += d.y; p.Aabb.MaxY += d.y; p.Aabb.MinZ += d.z; p.Aabb.MaxZ += d.z;
+                }
+                return p;
+            }, containsPoints: true);
+
+        /// <summary>The shape if it is a sphere or a box, and an empty one otherwise.</summary>
+        private static Shape56 To56(Shape s) => s.Type == ShapeType.Sphere ? s.Sphere : s.Type == ShapeType.Aabb ? s.Aabb : default(Shape56);
 
         [Test]
         public void ShapeLayoutJob_ReadsAndBuildsShapesAsManagedCodeDoes()
@@ -931,7 +993,6 @@ namespace BurstSmokeTest.Tests
         public void Grow(in T p, ref Box3 box) { ManagedCallCounter.Increment(); Inner.Grow(p, ref box); }
         public Box3 Bounds(in T p) { ManagedCallCounter.Increment(); return Inner.Bounds(p); }
         public void Centroid(in T p, out double x, out double y, out double z) { ManagedCallCounter.Increment(); Inner.Centroid(p, out x, out y, out z); }
-        public double Center(in T p, int axis) { ManagedCallCounter.Increment(); return Inner.Center(p, axis); }
         public Box3 FatBounds(in T p, double marginAbsolute, double marginRelative) { ManagedCallCounter.Increment(); return Inner.FatBounds(p, marginAbsolute, marginRelative); }
         public bool OverlapsSphere(in T p, double x, double y, double z, double r) { ManagedCallCounter.Increment(); return Inner.OverlapsSphere(p, x, y, z, r); }
         public bool ContainsPoint(in T p, double x, double y, double z) { ManagedCallCounter.Increment(); return Inner.ContainsPoint(p, x, y, z); }
@@ -958,7 +1019,6 @@ namespace BurstSmokeTest.Tests
         public void Grow(in int3 p, ref Box3 box) => new TriangleOps().Grow(Get(p), ref box);
         public Box3 Bounds(in int3 p) => new TriangleOps().Bounds(Get(p));
         public void Centroid(in int3 p, out double x, out double y, out double z) => new TriangleOps().Centroid(Get(p), out x, out y, out z);
-        public double Center(in int3 p, int axis) => new TriangleOps().Center(Get(p), axis);
         public Box3 FatBounds(in int3 p, double marginAbsolute, double marginRelative) => new TriangleOps().FatBounds(Get(p), marginAbsolute, marginRelative);
         public bool OverlapsSphere(in int3 p, double x, double y, double z, double r) => new TriangleOps().OverlapsSphere(Get(p), x, y, z, r);
         public bool ContainsPoint(in int3 p, double x, double y, double z) => false;

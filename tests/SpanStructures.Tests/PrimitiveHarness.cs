@@ -172,7 +172,6 @@ namespace SpanStructures.Tests
                 bool finite = IsFinite(bounds);
                 if (finite && !Same(bounds, grown)) Fail(i, "Grow differs from Bounds");
                 ops.Centroid(p, out double cx, out double cy, out double cz);
-                if (!Bits(cx, ops.Center(p, 0)) || !Bits(cy, ops.Center(p, 1)) || !Bits(cz, ops.Center(p, 2))) Fail(i, "Center differs from Centroid");
                 if (finite && !bounds.ContainsPoint(cx, cy, cz)) Fail(i, "centroid outside bounds");
                 foreach (var (ma, mr) in new[] { (0.0, 0.0), (10.0, 0.0), (0.0, 0.5), (3.0, 0.25) })
                     if (finite && (fatExempt == null || !fatExempt(p)) && !ops.FatBounds(p, ma, mr).Contains(bounds)) Fail(i, $"FatBounds({ma}, {mr}) misses bounds");
@@ -235,6 +234,7 @@ namespace SpanStructures.Tests
             var prims = new T[n];
             var l2i = new int[n];
             var i2l = new int[n];
+            var items = new FlatBvhBuildItem[n];
             var dnodes = new DynamicTreeNode[2 * n + 2];
             var dprims = new T[2 * n + 2];
             var state = new DynamicTreeState();
@@ -246,7 +246,7 @@ namespace SpanStructures.Tests
 
             void RunEveryCoreOperation()
             {
-                int count = FlatBvh<T, TOps>.Build(s, nodes, prims, l2i, i2l, ref ops);
+                int count = FlatBvh<T, TOps>.Build(s, nodes, prims, l2i, i2l, items, ref ops);
                 var span = nodes.AsSpan(0, count);
                 FlatBvh<T, TOps>.Refit(span, prims, ref ops);
                 FlatBvh.Degradation(span);

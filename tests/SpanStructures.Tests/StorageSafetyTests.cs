@@ -147,11 +147,12 @@ namespace SpanStructures.Tests
         }
 
         [Theory]
-        [InlineData(1, 0, 0, 0)]
-        [InlineData(0, 1, 0, 0)]
-        [InlineData(0, 0, 1, 0)]
-        [InlineData(0, 0, 0, 1)]
-        public void Build_ShortSpan_ReturnsMinusOneAndWritesNothing(int nodesShort, int primsShort, int leafShort, int inputShort)
+        [InlineData(1, 0, 0, 0, 0)]
+        [InlineData(0, 1, 0, 0, 0)]
+        [InlineData(0, 0, 1, 0, 0)]
+        [InlineData(0, 0, 0, 1, 0)]
+        [InlineData(0, 0, 0, 0, 1)]
+        public void Build_ShortSpan_ReturnsMinusOneAndWritesNothing(int nodesShort, int primsShort, int leafShort, int inputShort, int itemsShort)
         {
             // Arrange
             var input = BvhTestData.RandomSpheres(100, 3);
@@ -161,7 +162,7 @@ namespace SpanStructures.Tests
             var inputToLeaf = new int[input.Length - inputShort];
 
             // Act
-            int count = FlatBvh.Build(input, nodes, prims, leafToInput, inputToLeaf);
+            int count = FlatBvh.Build(input, nodes, prims, leafToInput, inputToLeaf, new FlatBvhBuildItem[input.Length - itemsShort]);
 
             // Assert
             count.Should().Be(-1);
@@ -179,10 +180,29 @@ namespace SpanStructures.Tests
 
             // Act
             int count = FlatBvh.Build(input, new FlatBvhNode[FlatBvh.MaxNodes(input.Length)], new Sphere4[input.Length],
-                                      new int[input.Length], new int[input.Length]);
+                                      new int[input.Length], new int[input.Length], new FlatBvhBuildItem[input.Length]);
 
             // Assert
             count.Should().BeGreaterThan(0);
+        }
+
+        [Fact]
+        public void Build_ScratchOfALargerBuild_GivesTheSameTree()
+        {
+            // Arrange
+            var larger = BvhTestData.RandomSpheres(300, 4);
+            var input = BvhTestData.RandomSpheres(100, 3);
+            var items = new FlatBvhBuildItem[300];
+            FlatBvh.Build(larger, new FlatBvhNode[FlatBvh.MaxNodes(300)], new Sphere4[300], new int[300], new int[300], items);
+            var nodes = new FlatBvhNode[FlatBvh.MaxNodes(input.Length)];
+            var expected = new FlatSphereBvh();
+            expected.Build(input);
+
+            // Act
+            int count = FlatBvh.Build(input, nodes, new Sphere4[input.Length], new int[input.Length], new int[input.Length], items);
+
+            // Assert
+            nodes.AsSpan(0, count).ToArray().Should().Equal(expected.Nodes.ToArray());
         }
 
         [Theory]

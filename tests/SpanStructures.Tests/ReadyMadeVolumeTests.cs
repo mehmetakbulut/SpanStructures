@@ -4,6 +4,7 @@ using System.Linq;
 using FluentAssertions;
 using SpanStructures;
 using Xunit;
+using ShapeOps = SpanStructures.ShapeOps<SpanStructures.Shape, SpanStructures.ShapeLayout>;
 
 namespace SpanStructures.Tests
 {
@@ -370,7 +371,8 @@ namespace SpanStructures.Tests
 
         /// <summary>A shape gets the answer of the primitive it holds.</summary>
         private static void AssertShapeFollowsItsPrimitive<TQ>(TQ[] volumes, int seed)
-            where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Obb>, IVolumeQuery<Shape>
+            where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Obb>, IVolumeQuery<Shape>,
+            IVolumeQuery<Shape56>, IVolumeQuery<Shape72>, IVolumeQuery<Shape80>
         {
             var shapes = Shapes(800, seed);
             foreach (TQ volume in volumes)
@@ -379,6 +381,10 @@ namespace SpanStructures.Tests
                     bool expected = s.Type == ShapeType.Sphere ? volume.Overlaps(s.Sphere) : s.Type == ShapeType.Aabb ? volume.Overlaps(s.Aabb)
                         : s.Type == ShapeType.Capsule ? volume.Overlaps(s.Capsule) : s.Type == ShapeType.Triangle ? volume.Overlaps(s.Triangle) : volume.Overlaps(s.Obb);
                     volume.Overlaps(s).Should().Be(expected);
+                    // the smaller shapes get the same answer, and none for a type they have no room for
+                    volume.Overlaps(SmallShapeTests.To56(s)).Should().Be(expected && s.Type <= ShapeType.Aabb);
+                    volume.Overlaps(SmallShapeTests.To72(s)).Should().Be(expected && s.Type <= ShapeType.Capsule);
+                    volume.Overlaps(SmallShapeTests.To80(s)).Should().Be(expected && s.Type <= ShapeType.Triangle);
                 }
         }
 

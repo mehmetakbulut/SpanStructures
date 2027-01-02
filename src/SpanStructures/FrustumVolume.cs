@@ -18,7 +18,8 @@ namespace SpanStructures
     /// reported, nor is anything if a plane has a NaN. An <see cref="Aabb"/> can have infinite bounds.
     /// </para>
     /// </summary>
-    public struct FrustumVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+    public struct FrustumVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>,
+        IVolumeQuery<Shape>, IVolumeQuery<Shape56>, IVolumeQuery<Shape72>, IVolumeQuery<Shape80>
     {
         /// <summary>The six planes. The names are those of a camera frustum; the tests treat all six alike.</summary>
         public HalfSpace Left, Right, Bottom, Top, Near, Far;
@@ -107,18 +108,16 @@ namespace SpanStructures
             MayOverlap(new TriangleOps().Bounds(item));
 
         /// <summary>The test of the primitive the shape holds; false for an empty shape.</summary>
-        public bool Overlaps(in Shape item)
-        {
-            switch (item.Type)
-            {
-                case ShapeType.Sphere: return Overlaps(item.Sphere);
-                case ShapeType.Aabb: return Overlaps(item.Aabb);
-                case ShapeType.Capsule: return Overlaps(item.Capsule);
-                case ShapeType.Triangle: return Overlaps(item.Triangle);
-                case ShapeType.Obb: return Overlaps(item.Obb);
-                default: return false;
-            }
-        }
+        public bool Overlaps(in Shape item) => ShapeVolumes.Overlaps<Shape, ShapeLayout, FrustumVolume>(ref this, item);
+
+        /// <inheritdoc cref="Overlaps(in Shape)"/>
+        public bool Overlaps(in Shape56 item) => ShapeVolumes.Overlaps<Shape56, Shape56Layout, FrustumVolume>(ref this, item);
+
+        /// <inheritdoc cref="Overlaps(in Shape)"/>
+        public bool Overlaps(in Shape72 item) => ShapeVolumes.Overlaps<Shape72, Shape72Layout, FrustumVolume>(ref this, item);
+
+        /// <inheritdoc cref="Overlaps(in Shape)"/>
+        public bool Overlaps(in Shape80 item) => ShapeVolumes.Overlaps<Shape80, Shape80Layout, FrustumVolume>(ref this, item);
 
         /// <summary>
         /// <see cref="HalfSpace.Deepest"/> for a box with an infinite bound: an axis the plane runs along adds 0, where

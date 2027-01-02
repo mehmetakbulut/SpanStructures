@@ -298,11 +298,6 @@ namespace SpanStructures
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public double Center(in Capsule p, int axis) =>
-            axis == 0 ? 0.5 * p.AX + 0.5 * p.BX : axis == 1 ? 0.5 * p.AY + 0.5 * p.BY : 0.5 * p.AZ + 0.5 * p.BZ;
-
-        /// <inheritdoc/>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Box3 FatBounds(in Capsule p, double marginAbsolute, double marginRelative)
         {
             double r = p.R + marginAbsolute;
