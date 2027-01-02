@@ -1,15 +1,22 @@
 # Mixed scene benchmarks
 
-A mixed scene holds spheres, boxes, capsules and triangles. `MixedSceneBenchmarks` compares two ways to store it:
+`MixedSceneBenchmarks` compares three ways to store a scene with several primitive types:
 
-- **One `Shape` tree** holds all the primitives.
-- **A tree per type** uses four trees, one each for `Sphere4`, `Aabb`, `Capsule` and `Triangle`.
+- **One tree of the fitted shape** holds all the primitives in the smallest shape that has room for them.
+- **One tree of `Shape`** holds them in the 104-byte shape that has room for every type.
+- **A tree per type** uses one tree for each type.
 
-The scene has N primitives. The type of each one is random.
+There are three scenes. Each has N primitives, and the type of each one is random:
 
-Both sides must find the same results. The setup compares their hit counts, pair counts and total distances.
+| Scene | Fitted shape |
+|:--|:--|
+| sphere, box | `Shape56` |
+| sphere, box, capsule | `Shape72` |
+| sphere, box, capsule, triangle | `Shape80` |
 
-**Queries.** With a tree per type, every query runs on all four trees. A closest ray only searches each tree as far as the closest hit so far.
+All three ways must find the same results. The setup compares their hit counts, pair counts and total distances.
+
+**Queries.** With a tree per type, every query runs on all the trees. A closest ray or nearest query only searches each tree as far as the best result so far.
 
 **Pairs.** With a tree per type, each tree only knows its own type. It finds the pairs of that type. To find pairs of two types, you take each shape from one tree and query another tree with it:
 
@@ -17,88 +24,97 @@ Both sides must find the same results. The setup compares their hit counts, pair
 - Each capsule queries the box and triangle trees.
 - Each box queries the triangle tree.
 
-One `Shape` tree holds every type, so each shape only searches that tree.
+One tree of shapes holds every type, so each shape only searches that tree.
 
 Sphere and point queries are centred on primitives. Rays and nearest queries start anywhere in the scene.
 
 ```bash
-dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*MixedScene*' --runtimes net10.0 mono80
+dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --filter '*MixedScene*' --runtimes net10.0 mono80 --iterationTime 100 --warmupCount 3 --iterationCount 10
 ```
 
 ## Results
 
-One `Shape` tree is faster for queries and pairs. A tree per type is faster to build and update.
+BenchmarkDotNet 0.15.8, 3 warm-up and 10 measured iterations of 100 ms, on a 4-vCPU Intel Xeon cloud VM at 2.30 GHz (Ubuntu 24.04). CoreCLR is .NET 10.0.11 with AVX2, and Mono is .NET 8.0.30. Groups with a standard deviation above 10% were measured again, and the tables show the second run.
 
-- **Queries** are 1.3 to 4 times faster on one `Shape` tree. It searches one tree instead of four.
-- **Pairs** are 1.3 to 2 times faster on one `Shape` tree. Each shape searches one tree instead of up to four. The exception is 1,000 primitives on CoreCLR, where there is no difference.
-- **Flat build** is 1.5 to 2.3 times slower on one `Shape` tree, and **flat set + refit** is 1.2 to 2.6 times slower. `ShapeOps` checks the type of every primitive. A `Shape` is also larger than most of the primitives.
-- **Dynamic move** is 1.5 to 1.7 times slower on one `Shape` tree on CoreCLR. On Mono it is up to 1.15 times slower.
+A ratio within 10% of 1 means no clear difference.
 
-Two triangles are never a pair. The `Shape` tree still visits neighbouring triangles and rejects them. A `Triangle` tree skips them.
+### One tree of the fitted shape, or a tree per type
 
-These results are from before `Shape` could hold an `Obb`, when it had 80 bytes. It now has 104. On CoreCLR with 10,000 and 100,000 primitives, that makes one `Shape` tree up to 13% slower relative to a tree per type. It is still faster for queries and pairs. Mono was not measured again. The scene has no `Obb`.
+Each cell is the time of one tree of the fitted shape divided by the time of the tree per type. Below 1, one tree is faster.
 
-BenchmarkDotNet 0.15.8, 5 warm-up and 15 measured iterations, on a 4-vCPU Intel Xeon cloud VM at 2.10 GHz (Ubuntu 24.04).
+- **Queries** are 1.1 to 1.7 times faster on one tree with two types, and 1.4 to 3.3 times faster with four.
+- **Pairs** are 1.1 to 2.2 times faster on one tree from 10,000 primitives. With 1,000 there is little difference, and with two types one tree can be slower.
+- **Flat build** takes about the same time, at most 1.2 times as long.
+- **Flat set + refit** takes 1.4 to 2.7 times as long on one tree on CoreCLR, and 1.2 to 1.4 times on Mono.
+- **Dynamic move** takes up to 1.9 times as long on one tree on CoreCLR, and 1.1 to 1.3 times on Mono.
 
-Ratio is the time of one `Shape` tree divided by the time of the tree per type. Below 1, the `Shape` tree is faster. Above 1, it is slower. A ratio within 10% of 1 means no difference.
+Two triangles are never a pair. A tree of shapes still visits neighbouring triangles and rejects them. A `Triangle` tree skips them.
 
-.NET 10.0.16, CoreCLR with AVX2:
+CoreCLR:
 
-| Operation | N | One `Shape` tree | Tree per type | Ratio |
-|:--|--:|--:|--:|--:|
-| Flat build | 1,000 | 599 µs | 257 µs | 2.33 |
-| Flat build | 10,000 | 8.26 ms | 3.98 ms | 2.07 |
-| Flat build | 100,000 | 110 ms | 47.6 ms | 2.31 |
-| Flat set + refit | 1,000 | 9.96 µs | 7.56 µs | 1.32 |
-| Flat set + refit | 10,000 | 215 µs | 83.2 µs | 2.59 |
-| Flat set + refit | 100,000 | 3.10 ms | 1.60 ms | 1.93 |
-| Dynamic move | 1,000 | 13.1 µs | 8.70 µs | 1.50 |
-| Dynamic move | 10,000 | 172 µs | 102 µs | 1.69 |
-| Dynamic move | 100,000 | 1.97 ms | 1.35 ms | 1.46 |
-| Sphere query | 1,000 | 1.12 µs | 1.42 µs | 0.79 |
-| Sphere query | 10,000 | 1.40 µs | 2.00 µs | 0.70 |
-| Sphere query | 100,000 | 1.90 µs | 3.30 µs | 0.58 |
-| Point query | 1,000 | 0.12 µs | 0.19 µs | 0.64 |
-| Point query | 10,000 | 0.18 µs | 0.40 µs | 0.44 |
-| Point query | 100,000 | 0.30 µs | 0.78 µs | 0.39 |
-| Closest ray | 1,000 | 0.46 µs | 0.99 µs | 0.46 |
-| Closest ray | 10,000 | 1.00 µs | 2.29 µs | 0.44 |
-| Closest ray | 100,000 | 2.69 µs | 6.10 µs | 0.44 |
-| Nearest | 1,000 | 0.45 µs | 1.26 µs | 0.36 |
-| Nearest | 10,000 | 0.57 µs | 1.81 µs | 0.31 |
-| Nearest | 100,000 | 0.89 µs | 3.08 µs | 0.29 |
-| Pairs | 1,000 | 175 µs | 161 µs | 1.09 |
-| Pairs | 10,000 | 2.42 ms | 3.41 ms | 0.71 |
-| Pairs | 100,000 | 27.9 ms | 56.5 ms | 0.49 |
+| Scene | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| sphere, box | 1,000 | 1.09 | 2.69 | 1.58 | 0.88 | 0.78 | 0.64 | 0.64 | 1.19 |
+| sphere, box | 10,000 | 0.89 | 2.03 | 1.66 | 0.84 | 0.64 | 0.60 | 0.58 | 0.84 |
+| sphere, box | 100,000 | 1.06 | 1.54 | 1.29 | 0.81 | 0.67 | 0.62 | 0.58 | 0.75 |
+| sphere, box, capsule | 1,000 | 1.13 | 1.61 | 1.15 | 0.84 | 0.68 | 0.52 | 0.50 | 0.86 |
+| sphere, box, capsule | 10,000 | 1.10 | 1.97 | 1.77 | 0.73 | 0.52 | 0.49 | 0.46 | 0.67 |
+| sphere, box, capsule | 100,000 | 1.11 | 1.75 | 1.85 | 0.65 | 0.47 | 0.39 | 0.44 | 0.54 |
+| sphere, box, capsule, triangle | 1,000 | 1.10 | 1.37 | 0.88 | 0.68 | 0.58 | 0.43 | 0.45 | 1.00 |
+| sphere, box, capsule, triangle | 10,000 | 1.20 | 1.80 | 1.50 | 0.73 | 0.39 | 0.43 | 0.38 | 0.65 |
+| sphere, box, capsule, triangle | 100,000 | 0.91 | 2.08 | 1.55 | 0.55 | 0.41 | 0.40 | 0.34 | 0.46 |
 
-.NET 8.0.34, Mono:
+Mono:
 
-| Operation | N | One `Shape` tree | Tree per type | Ratio |
-|:--|--:|--:|--:|--:|
-| Flat build | 1,000 | 1.31 ms | 860 µs | 1.52 |
-| Flat build | 10,000 | 16.9 ms | 10.5 ms | 1.61 |
-| Flat build | 100,000 | 214 ms | 126 ms | 1.70 |
-| Flat set + refit | 1,000 | 27.4 µs | 21.2 µs | 1.29 |
-| Flat set + refit | 10,000 | 641 µs | 505 µs | 1.27 |
-| Flat set + refit | 100,000 | 7.29 ms | 6.08 ms | 1.20 |
-| Dynamic move | 1,000 | 46.9 µs | 43.3 µs | 1.08 |
-| Dynamic move | 10,000 | 556 µs | 493 µs | 1.13 |
-| Dynamic move | 100,000 | 5.91 ms | 5.13 ms | 1.15 |
-| Sphere query | 1,000 | 1.87 µs | 2.82 µs | 0.66 |
-| Sphere query | 10,000 | 2.31 µs | 3.86 µs | 0.60 |
-| Sphere query | 100,000 | 3.02 µs | 5.55 µs | 0.54 |
-| Point query | 1,000 | 0.19 µs | 0.47 µs | 0.42 |
-| Point query | 10,000 | 0.29 µs | 0.78 µs | 0.37 |
-| Point query | 100,000 | 0.44 µs | 1.25 µs | 0.35 |
-| Closest ray | 1,000 | 1.85 µs | 4.82 µs | 0.38 |
-| Closest ray | 10,000 | 3.81 µs | 10.2 µs | 0.37 |
-| Closest ray | 100,000 | 8.66 µs | 22.5 µs | 0.38 |
-| Nearest | 1,000 | 0.92 µs | 3.34 µs | 0.28 |
-| Nearest | 10,000 | 1.15 µs | 4.34 µs | 0.26 |
-| Nearest | 100,000 | 1.50 µs | 6.02 µs | 0.25 |
-| Pairs | 1,000 | 343 µs | 445 µs | 0.77 |
-| Pairs | 10,000 | 4.66 ms | 6.89 ms | 0.68 |
-| Pairs | 100,000 | 53.9 ms | 98.6 ms | 0.55 |
+| Scene | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| sphere, box | 1,000 | 1.11 | 1.33 | 1.12 | 0.83 | 0.61 | 0.61 | 0.64 | 1.08 |
+| sphere, box | 10,000 | 1.06 | 1.27 | 1.13 | 0.81 | 0.59 | 0.59 | 0.61 | 0.90 |
+| sphere, box | 100,000 | 1.07 | 1.30 | 1.10 | 0.77 | 0.58 | 0.58 | 0.59 | 0.81 |
+| sphere, box, capsule | 1,000 | 1.12 | 1.41 | 1.10 | 0.74 | 0.54 | 0.47 | 0.47 | 0.82 |
+| sphere, box, capsule | 10,000 | 1.04 | 1.32 | 1.12 | 0.69 | 0.44 | 0.45 | 0.44 | 0.79 |
+| sphere, box, capsule | 100,000 | 1.10 | 1.30 | 1.32 | 0.62 | 0.46 | 0.46 | 0.40 | 0.69 |
+| sphere, box, capsule, triangle | 1,000 | 1.11 | 1.34 | 1.11 | 0.68 | 0.42 | 0.38 | 0.39 | 0.89 |
+| sphere, box, capsule, triangle | 10,000 | 1.06 | 1.23 | 1.14 | 0.61 | 0.37 | 0.36 | 0.35 | 0.73 |
+| sphere, box, capsule, triangle | 100,000 | 1.13 | 1.24 | 1.24 | 0.53 | 0.35 | 0.42 | 0.30 | 0.60 |
+
+### The fitted shape, or `Shape`
+
+Each cell is the time of one tree of the fitted shape divided by the time of one tree of `Shape`. Below 1, the fitted shape is faster.
+
+- **Flat set + refit** is up to 1.5 times faster with the fitted shape on CoreCLR, and up to 1.25 times on Mono. The exception is two types with 1,000 primitives on CoreCLR.
+- **Dynamic move** is up to 2.2 times faster on CoreCLR and up to 1.4 times on Mono, mostly with 100,000 primitives.
+- **Builds, queries and pairs** mostly differ by less than 10%.
+
+Moves of 100,000 primitives on CoreCLR vary from run to run. With four types, one tree of `Shape` took 1.8 times as long as a tree per type in one run and 3.0 times in another, and the fitted shape 1.8 and 1.6 times.
+
+CoreCLR:
+
+| Scene | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| sphere, box | 1,000 | 0.99 | 1.19 | 0.91 | 0.97 | 0.98 | 1.01 | 0.92 | 0.99 |
+| sphere, box | 10,000 | 0.83 | 0.89 | 0.74 | 0.96 | 0.95 | 0.97 | 0.98 | 0.98 |
+| sphere, box | 100,000 | 0.97 | 0.66 | 0.46 | 0.95 | 0.94 | 0.94 | 0.85 | 0.97 |
+| sphere, box, capsule | 1,000 | 1.01 | 0.71 | 0.87 | 0.97 | 0.92 | 0.97 | 0.97 | 0.98 |
+| sphere, box, capsule | 10,000 | 0.99 | 0.72 | 0.97 | 0.99 | 1.01 | 1.01 | 0.99 | 0.99 |
+| sphere, box, capsule | 100,000 | 0.96 | 0.80 | 0.76 | 0.92 | 0.91 | 0.96 | 0.86 | 0.97 |
+| sphere, box, capsule, triangle | 1,000 | 1.02 | 0.70 | 0.88 | 1.06 | 0.97 | 0.95 | 0.98 | 0.97 |
+| sphere, box, capsule, triangle | 10,000 | 1.06 | 0.78 | 1.02 | 0.98 | 0.88 | 0.97 | 0.94 | 0.96 |
+| sphere, box, capsule, triangle | 100,000 | 0.98 | 0.94 | 0.51 | 0.98 | 1.01 | 0.92 | 0.92 | 0.98 |
+
+Mono:
+
+| Scene | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| sphere, box | 1,000 | 1.00 | 0.84 | 0.99 | 1.00 | 0.95 | 1.00 | 1.01 | 0.98 |
+| sphere, box | 10,000 | 0.99 | 0.89 | 0.99 | 0.99 | 0.99 | 0.99 | 0.99 | 0.97 |
+| sphere, box | 100,000 | 0.99 | 0.80 | 0.73 | 0.97 | 0.91 | 0.97 | 0.98 | 0.97 |
+| sphere, box, capsule | 1,000 | 1.01 | 0.98 | 0.97 | 0.99 | 1.04 | 1.00 | 0.99 | 1.00 |
+| sphere, box, capsule | 10,000 | 0.99 | 0.96 | 0.98 | 1.00 | 0.96 | 0.99 | 1.00 | 1.00 |
+| sphere, box, capsule | 100,000 | 0.99 | 0.88 | 0.88 | 0.95 | 1.01 | 1.01 | 0.96 | 1.01 |
+| sphere, box, capsule, triangle | 1,000 | 0.99 | 0.96 | 0.99 | 1.00 | 0.97 | 0.98 | 1.00 | 1.01 |
+| sphere, box, capsule, triangle | 10,000 | 0.95 | 0.93 | 0.98 | 1.02 | 1.01 | 0.97 | 0.96 | 0.98 |
+| sphere, box, capsule, triangle | 100,000 | 0.99 | 0.90 | 0.94 | 0.93 | 0.97 | 0.97 | 0.99 | 0.98 |
 
 ## Spheres as `Shape`
 
@@ -108,15 +124,16 @@ Each cell is the `Shape` time divided by the `Sphere4` time:
 
 | Runtime | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| CoreCLR | 1,000 | 1.35 | 2.16 | 1.34 | 1.16 | 1.20 | 1.03 | 1.15 | 1.42 |
-| CoreCLR | 10,000 | 1.29 | 1.57 | 1.48 | 1.10 | 1.12 | 1.01 | 1.10 | 1.17 |
-| CoreCLR | 100,000 | 1.32 | 1.88 | 1.61 | 1.13 | 1.26 | 0.99 | 1.09 | 1.25 |
-| Mono | 1,000 | 1.18 | 1.47 | 1.10 | 1.03 | 1.01 | 1.01 | 1.07 | 1.27 |
-| Mono | 10,000 | 1.22 | 1.23 | 1.14 | 1.04 | 0.95 | 1.01 | 1.00 | 1.15 |
-| Mono | 100,000 | 1.19 | 1.20 | 1.16 | 1.01 | 0.95 | 1.01 | 1.03 | 1.25 |
+| CoreCLR | 1,000 | 1.00 | 2.58 | 0.99 | 1.21 | 1.22 | 1.02 | 1.04 | 1.40 |
+| CoreCLR | 10,000 | 1.03 | 1.90 | 2.28 | 1.15 | 1.17 | 1.02 | 1.01 | 1.30 |
+| CoreCLR | 100,000 | 1.04 | 1.44 | 2.14 | 0.87 | 1.15 | 0.99 | 1.01 | 1.27 |
+| Mono | 1,000 | 1.02 | 1.57 | 1.10 | 1.03 | 1.10 | 1.03 | 1.07 | 1.44 |
+| Mono | 10,000 | 1.03 | 1.31 | 1.23 | 1.04 | 0.99 | 1.01 | 1.01 | 1.28 |
+| Mono | 100,000 | 1.02 | 1.42 | 1.35 | 1.02 | 1.00 | 1.04 | 1.04 | 1.37 |
 
-- Queries cost the same on Mono. On CoreCLR they take up to 1.3 times as long.
-- Builds, refits, moves and pairs are 1.1 to 2.2 times slower with `Shape`.
+- Builds cost the same.
+- Queries take up to 1.1 times as long on Mono and up to 1.2 times on CoreCLR.
+- Pairs take 1.3 to 1.4 times as long, refits 1.3 to 2.6 times and moves up to 2.3 times.
 
 If a scene has only one type, use a tree of that type.
 

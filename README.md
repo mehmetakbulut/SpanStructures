@@ -253,7 +253,7 @@ if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
 - Pairs are reported between any two shapes except two triangles. Two shapes overlap when one enters the other; touching is not enough.
 - A triangle is a surface with no inside. It overlaps a sphere, axis-aligned box, oriented box or capsule that it enters. Two triangles never overlap, even when they cross.
 - A flat box has no inside either: no triangle overlaps it, and no capsule with `R <= 0`.
-- One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.4 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
+- One tree of shapes answers queries 1.1 to 3.3 times faster than a tree per type, and more so the more types there are. It builds in about the same time. Refits take 1.2 to 2.7 times as long, and moves up to 1.9 times. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
 
 For another set of types, or a shape that also carries an id, write your own struct and describe it with an `IShapeLayout<TShape>`. `ShapeOps<TShape, TLayout>` then supplies the geometry:
 
@@ -359,41 +359,47 @@ dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --
 
 ### Results
 
-BenchmarkDotNet 0.15.8, 5 warm-up and 15 measured iterations, on a 4-vCPU Intel Xeon cloud VM at 2.10 GHz (Ubuntu 24.04).
+BenchmarkDotNet 0.15.8, 3 warm-up and 10 measured iterations of 100 ms, on a 4-vCPU Intel Xeon cloud VM at 2.30 GHz (Ubuntu 24.04).
 
 .NET 10.0.11, CoreCLR with AVX2:
 
 | Primitive | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sphere4 | 1,000 | 305 µs | 6.98 µs | 6.01 µs | 0.69 µs | 0.11 µs | 0.45 µs | 0.33 µs | 74.1 µs |
-| Sphere4 | 10,000 | 4.44 ms | 94.6 µs | 80.6 µs | 1.05 µs | 0.18 µs | 1.05 µs | 0.48 µs | 1.33 ms |
-| Sphere4 | 100,000 | 54.2 ms | 1.66 ms | 920 µs | 1.72 µs | 0.34 µs | 3.35 µs | 0.97 µs | 15.6 ms |
-| Aabb | 1,000 | 471 µs | 10.5 µs | 6.26 µs | 1.02 µs | 0.11 µs | 0.47 µs | 0.47 µs | 48.0 µs |
-| Aabb | 10,000 | 4.89 ms | 140 µs | 88.9 µs | 1.40 µs | 0.18 µs | 1.02 µs | 0.64 µs | 1.19 ms |
-| Aabb | 100,000 | 71.6 ms | 2.07 ms | 1.10 ms | 2.34 µs | 0.40 µs | 2.83 µs | 1.13 µs | 14.8 ms |
-| Capsule | 1,000 | 335 µs | 9.19 µs | 9.31 µs | 0.90 µs | 0.11 µs | 0.53 µs | 0.41 µs | 115 µs |
-| Capsule | 10,000 | 4.92 ms | 129 µs | 220 µs | 1.29 µs | 0.18 µs | 1.23 µs | 0.56 µs | 1.63 ms |
-| Capsule | 100,000 | 72.1 ms | 3.03 ms | 3.00 ms | 2.16 µs | 0.47 µs | 4.16 µs | 1.09 µs | 20.2 ms |
-| Triangle | 1,000 | 589 µs | 14.1 µs | 21.1 µs | 1.51 µs | 0.09 µs | 0.60 µs | 0.63 µs | 0.35 µs |
-| Triangle | 10,000 | 7.90 ms | 174 µs | 226 µs | 2.00 µs | 0.18 µs | 1.38 µs | 0.79 µs | 3.30 µs |
-| Triangle | 100,000 | 124 ms | 3.14 ms | 2.43 ms | 3.07 µs | 0.29 µs | 4.44 µs | 1.38 µs | 31.7 µs |
+| Sphere4 | 1,000 | 260 µs | 5.08 µs | 6.37 µs | 0.52 µs | 0.08 µs | 0.38 µs | 0.31 µs | 70.8 µs |
+| Sphere4 | 10,000 | 3.47 ms | 71.0 µs | 70.0 µs | 0.78 µs | 0.13 µs | 0.89 µs | 0.44 µs | 1.05 ms |
+| Sphere4 | 100,000 | 45.3 ms | 1.43 ms | 836 µs | 1.58 µs | 0.25 µs | 2.34 µs | 0.76 µs | 13.1 ms |
+| Aabb | 1,000 | 251 µs | 7.41 µs | 5.05 µs | 0.85 µs | 0.09 µs | 0.40 µs | 0.39 µs | 33.1 µs |
+| Aabb | 10,000 | 3.55 ms | 83.2 µs | 80.8 µs | 1.17 µs | 0.14 µs | 0.89 µs | 0.51 µs | 872 µs |
+| Aabb | 100,000 | 48.4 ms | 1.36 ms | 1.02 ms | 1.74 µs | 0.29 µs | 2.19 µs | 0.83 µs | 11.1 ms |
+| Capsule | 1,000 | 254 µs | 7.18 µs | 7.82 µs | 0.77 µs | 0.09 µs | 0.44 µs | 0.38 µs | 90.0 µs |
+| Capsule | 10,000 | 3.45 ms | 84.6 µs | 176 µs | 1.07 µs | 0.15 µs | 1.04 µs | 0.52 µs | 1.39 ms |
+| Capsule | 100,000 | 46.2 ms | 1.99 ms | 2.49 ms | 1.64 µs | 0.29 µs | 3.50 µs | 0.84 µs | 15.7 ms |
+| Triangle | 1,000 | 260 µs | 11.4 µs | 17.1 µs | 1.27 µs | 0.07 µs | 0.48 µs | 0.53 µs | 0.28 µs |
+| Triangle | 10,000 | 3.60 ms | 165 µs | 176 µs | 1.69 µs | 0.14 µs | 1.12 µs | 0.66 µs | 2.68 µs |
+| Triangle | 100,000 | 49.0 ms | 2.31 ms | 3.13 ms | 2.47 µs | 0.21 µs | 3.28 µs | 0.99 µs | 26.2 µs |
+| Obb | 1,000 | 265 µs | 12.5 µs | 15.2 µs | 1.23 µs | 0.12 µs | 0.50 µs | 0.50 µs | 93.8 µs |
+| Obb | 10,000 | 3.55 ms | 236 µs | 153 µs | 1.62 µs | 0.18 µs | 1.09 µs | 0.64 µs | 1.61 ms |
+| Obb | 100,000 | 46.8 ms | 2.55 ms | 2.15 ms | 2.13 µs | 0.32 µs | 2.92 µs | 0.99 µs | 19.9 ms |
 
 .NET 8.0.30, Mono:
 
 | Primitive | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sphere4 | 1,000 | 928 µs | 17.4 µs | 37.2 µs | 1.55 µs | 0.26 µs | 2.02 µs | 1.19 µs | 219 µs |
-| Sphere4 | 10,000 | 11.4 ms | 437 µs | 342 µs | 2.10 µs | 0.41 µs | 4.33 µs | 1.64 µs | 3.19 ms |
-| Sphere4 | 100,000 | 143 ms | 5.58 ms | 3.59 ms | 2.69 µs | 0.60 µs | 10.2 µs | 2.28 µs | 32.9 ms |
-| Aabb | 1,000 | 948 µs | 20.4 µs | 44.1 µs | 2.04 µs | 0.26 µs | 2.34 µs | 1.07 µs | 174 µs |
-| Aabb | 10,000 | 11.8 ms | 464 µs | 432 µs | 2.60 µs | 0.38 µs | 4.86 µs | 1.76 µs | 2.71 ms |
-| Aabb | 100,000 | 167 ms | 6.11 ms | 4.67 ms | 3.54 µs | 0.63 µs | 10.8 µs | 1.94 µs | 29.2 ms |
-| Capsule | 1,000 | 1.69 ms | 39.2 µs | 56.1 µs | 1.97 µs | 0.33 µs | 2.33 µs | 1.03 µs | 433 µs |
-| Capsule | 10,000 | 18.6 ms | 765 µs | 550 µs | 2.55 µs | 0.39 µs | 4.96 µs | 1.82 µs | 5.37 ms |
-| Capsule | 100,000 | 247 ms | 9.78 ms | 6.05 ms | 3.28 µs | 0.60 µs | 12.9 µs | 2.61 µs | 65.0 ms |
-| Triangle | 1,000 | 4.29 ms | 81.8 µs | 64.0 µs | 3.25 µs | 0.19 µs | 2.29 µs | 1.74 µs | 3.18 µs |
-| Triangle | 10,000 | 55.0 ms | 1.43 ms | 1.10 ms | 3.88 µs | 0.33 µs | 4.88 µs | 2.15 µs | 27.5 µs |
-| Triangle | 100,000 | 684 ms | 14.4 ms | 10.9 ms | 4.83 µs | 0.49 µs | 12.7 µs | 3.07 µs | 249 µs |
+| Sphere4 | 1,000 | 650 µs | 13.9 µs | 41.2 µs | 1.13 µs | 0.18 µs | 1.73 µs | 0.77 µs | 155 µs |
+| Sphere4 | 10,000 | 7.59 ms | 342 µs | 414 µs | 1.52 µs | 0.28 µs | 3.78 µs | 1.01 µs | 2.27 ms |
+| Sphere4 | 100,000 | 87.9 ms | 4.70 ms | 4.49 ms | 2.16 µs | 0.43 µs | 8.67 µs | 1.39 µs | 26.8 ms |
+| Aabb | 1,000 | 603 µs | 13.7 µs | 39.4 µs | 1.51 µs | 0.19 µs | 1.99 µs | 0.90 µs | 118 µs |
+| Aabb | 10,000 | 7.58 ms | 331 µs | 408 µs | 1.95 µs | 0.29 µs | 4.10 µs | 1.14 µs | 1.83 ms |
+| Aabb | 100,000 | 89.0 ms | 4.32 ms | 4.67 ms | 2.67 µs | 0.45 µs | 8.83 µs | 1.54 µs | 21.9 ms |
+| Capsule | 1,000 | 632 µs | 23.4 µs | 46.4 µs | 1.45 µs | 0.21 µs | 1.88 µs | 0.89 µs | 313 µs |
+| Capsule | 10,000 | 7.56 ms | 563 µs | 482 µs | 1.89 µs | 0.29 µs | 4.11 µs | 1.14 µs | 4.40 ms |
+| Capsule | 100,000 | 90.6 ms | 7.39 ms | 6.02 ms | 2.57 µs | 0.47 µs | 10.5 µs | 1.52 µs | 52.3 ms |
+| Triangle | 1,000 | 680 µs | 37.8 µs | 56.5 µs | 2.31 µs | 0.13 µs | 1.88 µs | 1.19 µs | 1.51 µs |
+| Triangle | 10,000 | 8.12 ms | 888 µs | 864 µs | 3.00 µs | 0.23 µs | 4.09 µs | 1.38 µs | 14.6 µs |
+| Triangle | 100,000 | 98.6 ms | 11.7 ms | 9.58 ms | 3.93 µs | 0.33 µs | 11.1 µs | 1.86 µs | 145 µs |
+| Obb | 1,000 | 632 µs | 29.1 µs | 43.8 µs | 2.22 µs | 0.24 µs | 2.29 µs | 1.09 µs | 271 µs |
+| Obb | 10,000 | 7.75 ms | 509 µs | 449 µs | 2.80 µs | 0.32 µs | 4.69 µs | 1.36 µs | 3.84 ms |
+| Obb | 100,000 | 92.2 ms | 7.32 ms | 5.02 ms | 3.63 µs | 0.49 µs | 10.2 µs | 1.77 µs | 47.9 ms |
 
 ## Continuous integration
 
