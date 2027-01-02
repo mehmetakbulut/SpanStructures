@@ -124,11 +124,10 @@ namespace SpanStructures.Tests
         }
 
         [Fact]
-        public void DynamicPairs_Shapes_MatchFlatTree()
+        public void DynamicPairs_MixedTypes_MatchFlatTree()
         {
-            var shapes = ShapeTests.RandomShapes(700, 85, side: 2e5);
-            var other = ShapeTests.RandomShapes(700, 86, side: 2e5);
-            MatchesFlatTree<Shape, ShapeOps>(shapes, shapes.Select((s, i) => i % 3 == 0 ? other[i] : s).ToArray(), 100, expectPairs: true);
+            var scene = MixedTestData.RandomPrimitives(700, 85, side: 2e5);
+            MatchesFlatTree<AnyPrimitive, AnyOps>(scene, Mix(scene, MixedTestData.RandomPrimitives(700, 86, side: 2e5)), 100, expectPairs: true);
         }
 
         [Fact]

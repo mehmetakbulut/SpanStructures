@@ -299,6 +299,15 @@ namespace SpanStructures
         bool Overlaps(in T item);
     }
 
+    /// <summary>
+    /// A volume for the <c>Query</c> methods of the mixed trees (<see cref="FlatMixedBvh"/>, <see cref="DynamicMixedTree"/>):
+    /// an <see cref="IVolumeQuery{T}"/> for every primitive type, with one <see cref="IVolumeQuery{T}.MayOverlap"/> for all
+    /// of them. A type that the volume should not report can return false from its <see cref="IVolumeQuery{T}.Overlaps"/>.
+    /// </summary>
+    public interface IMixedVolumeQuery : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Obb>
+    {
+    }
+
     /// <summary>Receives each overlapping pair once, a &lt; b not guaranteed.</summary>
     public interface IPairVisitor
     {

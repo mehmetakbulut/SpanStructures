@@ -86,24 +86,6 @@ using Random = System.Random;
 [assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Triangle, ProbedOps<Triangle, TriangleOps>>))]
-[assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(FlatBvhRayCastAnyJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(FlatBvhNearestJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(FlatBvhNearestKJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(FlatBvhPairsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeCreateJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeMoveJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeDestroyJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeQuerySpheresJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeQueryPointsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeRayCastAnyJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreeNearestKJob<Shape, ProbedOps<Shape, ShapeOps>>))]
-[assembly: RegisterGenericJobType(typeof(DynamicTreePairsJob<Shape, ProbedOps<Shape, ShapeOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQuerySpheresJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
 [assembly: RegisterGenericJobType(typeof(FlatBvhQueryPointsJob<int3, ProbedOps<int3, IndexedTriangleOps>>))]
@@ -116,7 +98,7 @@ using Random = System.Random;
 namespace BurstSmokeTest.Tests
 {
     /// <summary>
-    /// Runs the generic SpanStructures.Unity jobs over Aabb, Obb, Capsule, Triangle, Shape and an ops type with a vertex buffer as
+    /// Runs the generic SpanStructures.Unity jobs over Aabb, Obb, Capsule, Triangle and an ops type with a vertex buffer as
     /// Burst code, and compares every result with the managed FlatPrimitiveBvh and DynamicPrimitiveTree on the same
     /// input. The native trees use <see cref="ProbedOps{T, TOps}"/>, so each test also proves that no geometry call ran
     /// as managed code. The sphere edit jobs are compared with DynamicSphereTree; for them, as for the sphere jobs in
@@ -171,53 +153,6 @@ namespace BurstSmokeTest.Tests
         {
             Triangle[] input = RandomTriangles(new Random(Seed + 2));
             RunFlat<Triangle, TriangleOps, Triangle, TriangleOps>(input, default, input, Seed + 12, containsPoints: false, pairs: false);
-        }
-
-        [Test]
-        public void FlatBvhJobs_OverShapes_MatchFlatPrimitiveBvh()
-        {
-            Shape[] input = RandomShapes(new Random(Seed + 20), withInfinite: true);
-            RunFlat<Shape, ShapeOps, Shape, ShapeOps>(input, default, input, Seed + 21, containsPoints: true, pairs: true);
-        }
-
-        [Test]
-        public void ShapeLayoutJob_ReadsAndBuildsShapesAsManagedCodeDoes()
-        {
-            // Arrange: Burst lays out the overlapping fields of Shape itself
-            Shape[] input = RandomShapes(new Random(Seed + 22), withInfinite: true);
-            var shapes = new NativeArray<Shape>(input, Allocator.TempJob);
-            var tags = new NativeArray<int>(input.Length, Allocator.TempJob);
-            var last = new NativeArray<double>(input.Length, Allocator.TempJob);
-            var rebuilt = new NativeArray<Shape>(input.Length, Allocator.TempJob);
-            var size = new NativeReference<int>(Allocator.TempJob);
-            try
-            {
-                // Act
-                new ShapeLayoutJob { Shapes = shapes, Tags = tags, Last = last, Rebuilt = rebuilt, Size = size }.Schedule().Complete();
-
-                // Assert
-                Assert.That(size.Value, Is.EqualTo(104));
-                var seen = new HashSet<ShapeType>();
-                for (int i = 0; i < input.Length; i++)
-                {
-                    Shape s = input[i];
-                    seen.Add(s.Type);
-                    Assert.That(tags[i], Is.EqualTo((int)s.Type), $"tag of shape {i}");
-                    Assert.That(last[i].Equals(ShapeLayoutJob.LastField(s)), $"last field of shape {i}, a {s.Type}");
-                    Assert.That(rebuilt[i].Type, Is.EqualTo(s.Type), $"tag of rebuilt shape {i}");
-                    bool same = s.Type == ShapeType.Sphere ? rebuilt[i].Sphere.Equals(s.Sphere)
-                        : s.Type == ShapeType.Aabb ? rebuilt[i].Aabb.Equals(s.Aabb)
-                        : s.Type == ShapeType.Capsule ? rebuilt[i].Capsule.Equals(s.Capsule)
-                        : s.Type == ShapeType.Obb ? rebuilt[i].Obb.Equals(s.Obb)
-                        : s.Type != ShapeType.Triangle || rebuilt[i].Triangle.Equals(s.Triangle);
-                    Assert.That(same, $"rebuilt shape {i}, a {s.Type}, differs");
-                }
-                Assert.That(seen.Count, Is.EqualTo(6), "the input lacks a type or a shape without one");
-            }
-            finally
-            {
-                shapes.Dispose(); tags.Dispose(); last.Dispose(); rebuilt.Dispose(); size.Dispose();
-            }
         }
 
         [Test]
@@ -346,27 +281,182 @@ namespace BurstSmokeTest.Tests
             }, containsPoints: false, pairs: false);
 
         [Test]
-        public void DynamicTreeJobs_OverShapes_MatchDynamicPrimitiveTree() =>
-            RunDynamic<Shape, ShapeOps>(RandomShapes(new Random(Seed + 23), withInfinite: false), Seed + 24, (p, d) =>
+        public void FlatMixedBvhJobs_MatchFlatMixedBvh()
+        {
+            // Arrange
+            var scene = new MixedScene(new Random(Seed + 20), withInfinite: true);
+            var queries = new Queries(new Random(Seed + 21));
+            var managed = new FlatMixedBvh();
+            managed.Build(scene.Spheres, scene.Boxes, scene.Capsules, scene.Triangles, scene.Obbs);
+            var tree = new NativeFlatMixedBvh(16, Allocator.TempJob);
+            var input = new NativeMixedScene(scene);
+            var results = new QueryOutputs(queries);
+            var more = new NearestAndPairs(queries);
+            try
             {
-                switch (p.Type)
+                // Act: one build that grows the lists, then seven query jobs that read the tree at the same time
+                JobHandle build = new FlatMixedBvhBuildJob
                 {
-                    case ShapeType.Sphere: p.Sphere.X += d.x; p.Sphere.Y += d.y; p.Sphere.Z += d.z; break;
-                    case ShapeType.Aabb:
-                        p.Aabb.MinX += d.x; p.Aabb.MaxX += d.x; p.Aabb.MinY += d.y; p.Aabb.MaxY += d.y; p.Aabb.MinZ += d.z; p.Aabb.MaxZ += d.z;
-                        break;
-                    case ShapeType.Capsule:
-                        p.Capsule.AX += d.x; p.Capsule.BX += d.x; p.Capsule.AY += d.y; p.Capsule.BY += d.y; p.Capsule.AZ += d.z; p.Capsule.BZ += d.z;
-                        break;
-                    case ShapeType.Triangle:
-                        p.Triangle.AX += d.x; p.Triangle.BX += d.x; p.Triangle.CX += d.x;
-                        p.Triangle.AY += d.y; p.Triangle.BY += d.y; p.Triangle.CY += d.y;
-                        p.Triangle.AZ += d.z; p.Triangle.BZ += d.z; p.Triangle.CZ += d.z;
-                        break;
-                    case ShapeType.Obb: p.Obb.X += d.x; p.Obb.Y += d.y; p.Obb.Z += d.z; break;
+                    Tree = tree, Spheres = input.Spheres, Boxes = input.Boxes, Capsules = input.Capsules, Triangles = input.Triangles, Obbs = input.Obbs
+                }.Schedule();
+                var handles = new NativeArray<JobHandle>(7, Allocator.Temp);
+                handles[0] = new FlatMixedBvhQuerySpheresJob { Tree = tree, Queries = results.Spheres, Hits = results.SphereHits.AsWriter() }.Schedule(QueryCount, 16, build);
+                handles[1] = new FlatMixedBvhQueryPointsJob { Tree = tree, Points = results.Points, Hits = results.PointHits.AsWriter() }.Schedule(QueryCount, 16, build);
+                handles[2] = new FlatMixedBvhRayCastJob { Tree = tree, Rays = results.Rays, Results = results.RayHits }.Schedule(QueryCount, 16, build);
+                handles[3] = new FlatMixedBvhRayCastAnyJob { Tree = tree, Rays = results.Rays, Results = results.RayAnyHits }.Schedule(QueryCount, 16, build);
+                handles[4] = new FlatMixedBvhNearestJob { Tree = tree, Points = results.Points, Results = more.Nearest }.Schedule(QueryCount, 16, build);
+                handles[5] = new FlatMixedBvhNearestKJob { Tree = tree, Queries = more.Queries, K = KNearest, Results = more.NearestK }.Schedule(QueryCount, 16, build);
+                handles[6] = new FlatMixedBvhPairsJob { Tree = tree, Pairs = more.Pairs }.Schedule(build);
+                JobHandle.CombineDependencies(handles).Complete();
+                handles.Dispose();
+
+                // Assert
+                AssertSameTree(tree, managed);
+                var expected = new FlatMixedQueries { Tree = managed };
+                AssertSameResults(results, queries, expected, containsPoints: true);
+                AssertSameNearestAndPairs(more, queries, expected);
+            }
+            finally
+            {
+                tree.Dispose(); input.Dispose(); results.Dispose(); more.Dispose();
+            }
+        }
+
+        [Test]
+        public void FlatMixedBvhUpdateJob_MatchesManagedUpdate()
+        {
+            // Arrange
+            var rng = new Random(Seed + 22);
+            var scene = new MixedScene(rng, withInfinite: false);
+            const double threshold = 1.2;
+            const int frames = 30;
+            var managed = new FlatMixedBvh { LeafSize = 2 };
+            var tree = new NativeFlatMixedBvh(16, Allocator.TempJob, leafSize: 2);
+            int rebuilds = 0;
+            try
+            {
+                for (int frame = 0; frame < frames; frame++)
+                {
+                    // Act: frame 0 builds, frame 15 turns one sphere into a box, and the others move every primitive
+                    if (frame == 15)
+                    {
+                        Sphere4 last = scene.Spheres[^1];
+                        Array.Resize(ref scene.Spheres, scene.Spheres.Length - 1);
+                        Array.Resize(ref scene.Boxes, scene.Boxes.Length + 1);
+                        scene.Boxes[^1] = new Aabb(last.X - 100, last.Y - 100, last.Z - 100, last.X + 100, last.Y + 100, last.Z + 100);
+                    }
+                    else if (frame > 0) scene.Move(rng, 4_000);
+                    bool rebuilt = managed.Update(scene.Spheres, scene.Boxes, scene.Capsules, scene.Triangles, scene.Obbs, threshold);
+                    if (rebuilt) rebuilds++;
+                    using (var input = new NativeMixedScene(scene))
+                        new FlatMixedBvhUpdateJob
+                        {
+                            Tree = tree, Spheres = input.Spheres, Boxes = input.Boxes, Capsules = input.Capsules, Triangles = input.Triangles, Obbs = input.Obbs,
+                            RebuildThreshold = threshold
+                        }.Schedule().Complete();
+
+                    // Assert
+                    Assert.That(rebuilt || (frame != 0 && frame != 15), $"frame {frame} changed the counts without a rebuild");
+                    Assert.That(tree.Rebuilds, Is.EqualTo(managed.Rebuilds), $"rebuilds after frame {frame}");
+                    AssertSameTree(tree, managed);
+                    Assert.That(tree.Degradation.Equals(managed.Degradation), $"degradation after frame {frame}");
                 }
-                return p;
-            }, containsPoints: true);
+                Assert.That(rebuilds, Is.GreaterThan(2), "only changed counts rebuilt; the threshold was never compared");
+                Assert.That(rebuilds, Is.LessThan(frames), "every frame rebuilt; refits were never compared");
+            }
+            finally
+            {
+                tree.Dispose();
+            }
+        }
+
+        [Test]
+        public void DynamicMixedTreeJobs_MatchDynamicMixedTree()
+        {
+            // Arrange: the same number of each type, so that proxies of every type are created, moved, retyped and destroyed
+            var scene = new MixedScene(new Random(Seed + 23), withInfinite: false);
+            var moved = new MixedScene(new Random(Seed + 23), withInfinite: false);
+            moved.Move(new Random(Seed + 24), 3_000);
+            int perType = scene.Spheres.Length;
+            var queries = new Queries(new Random(Seed + 25));
+            const double marginAbsolute = 2_000, marginRelative = 0.25;
+
+            var managed = new DynamicMixedTree(4, marginAbsolute, marginRelative);
+            var managedIds = new int[5 * perType];
+            for (int i = 0; i < perType; i++)
+            {
+                managedIds[5 * i] = managed.CreateProxy(scene.Spheres[i], 5 * i);
+                managedIds[5 * i + 1] = managed.CreateProxy(scene.Boxes[i], 5 * i + 1);
+                managedIds[5 * i + 2] = managed.CreateProxy(scene.Capsules[i], 5 * i + 2);
+                managedIds[5 * i + 3] = managed.CreateProxy(scene.Triangles[i], 5 * i + 3);
+                managedIds[5 * i + 4] = managed.CreateProxy(scene.Obbs[i], 5 * i + 4);
+            }
+            for (int i = 0; i < perType; i++)
+            {
+                int shift = MixedMoveJob.ShiftOf(i);
+                managed.MoveProxy(managedIds[5 * i + shift], moved.Spheres[i]);
+                managed.MoveProxy(managedIds[5 * i + (1 + shift) % 5], moved.Boxes[i]);
+                managed.MoveProxy(managedIds[5 * i + (2 + shift) % 5], moved.Capsules[i]);
+                managed.MoveProxy(managedIds[5 * i + (3 + shift) % 5], moved.Triangles[i]);
+                managed.MoveProxy(managedIds[5 * i + (4 + shift) % 5], moved.Obbs[i]);
+            }
+            int destroyed = perType;
+            for (int i = 0; i < destroyed; i++) managed.DestroyProxy(managedIds[i]);
+
+            var tree = new NativeDynamicMixedTree(4, Allocator.TempJob, marginAbsolute, marginRelative);
+            var input = new NativeMixedScene(scene);
+            var moves = new NativeMixedScene(moved);
+            var ids = new NativeArray<int>(managedIds.Length, Allocator.TempJob);
+            var results = new QueryOutputs(queries);
+            var more = new NearestAndPairs(queries);
+            try
+            {
+                // Act: create, move and destroy, then seven query jobs that read the tree at the same time
+                JobHandle h = new MixedCreateJob
+                {
+                    Tree = tree, Spheres = input.Spheres, Boxes = input.Boxes, Capsules = input.Capsules, Triangles = input.Triangles, Obbs = input.Obbs, Ids = ids
+                }.Schedule();
+                h = new MixedMoveJob
+                {
+                    Tree = tree, Spheres = moves.Spheres, Boxes = moves.Boxes, Capsules = moves.Capsules, Triangles = moves.Triangles, Obbs = moves.Obbs, Ids = ids
+                }.Schedule(h);
+                h = new DynamicMixedTreeDestroyJob { Tree = tree, Ids = ids.GetSubArray(0, destroyed) }.Schedule(h);
+                var handles = new NativeArray<JobHandle>(7, Allocator.Temp);
+                handles[0] = new DynamicMixedTreeQuerySpheresJob { Tree = tree, Queries = results.Spheres, Hits = results.SphereHits.AsWriter() }.Schedule(QueryCount, 16, h);
+                handles[1] = new DynamicMixedTreeQueryPointsJob { Tree = tree, Points = results.Points, Hits = results.PointHits.AsWriter() }.Schedule(QueryCount, 16, h);
+                handles[2] = new DynamicMixedTreeRayCastJob { Tree = tree, Rays = results.Rays, Results = results.RayHits }.Schedule(QueryCount, 16, h);
+                handles[3] = new DynamicMixedTreeRayCastAnyJob { Tree = tree, Rays = results.Rays, Results = results.RayAnyHits }.Schedule(QueryCount, 16, h);
+                handles[4] = new DynamicMixedTreeNearestJob { Tree = tree, Points = results.Points, Results = more.Nearest }.Schedule(QueryCount, 16, h);
+                handles[5] = new DynamicMixedTreeNearestKJob { Tree = tree, Queries = more.Queries, K = KNearest, Results = more.NearestK }.Schedule(QueryCount, 16, h);
+                handles[6] = new DynamicMixedTreePairsJob { Tree = tree, Pairs = more.Pairs }.Schedule(h);
+                JobHandle.CombineDependencies(handles).Complete();
+                handles.Dispose();
+
+                // Assert
+                for (int i = 0; i < ids.Length; i++) Assert.That(ids[i], Is.EqualTo(managedIds[i]), $"id of proxy {i}");
+                Assert.That(tree.Reinserts, Is.EqualTo(managed.Reinserts));
+                Assert.That(managed.Reinserts, Is.GreaterThan(0).And.LessThan(ids.Length), "every move or no move reinserted");
+                Assert.That(tree.Validate(), Is.EqualTo(ids.Length - destroyed));
+                Assert.That(tree.Height, Is.EqualTo(managed.Height));
+                for (int type = 0; type < 5; type++)
+                {
+                    Assert.That(tree.CountOf((PrimitiveType)type), Is.EqualTo(managed.CountOf((PrimitiveType)type)), $"count of {(PrimitiveType)type}");
+                    Assert.That(tree.CountOf((PrimitiveType)type), Is.GreaterThan(0));
+                }
+                for (int i = destroyed; i < ids.Length; i++)
+                {
+                    Assert.That(tree.TypeOf(ids[i]), Is.EqualTo(managed.TypeOf(ids[i])), $"type of proxy {i}");
+                    Assert.That(tree.GetUserData(ids[i]), Is.EqualTo(i), $"user data of proxy {i}");
+                }
+                var expected = new DynamicMixedQueries { Tree = managed };
+                AssertSameResults(results, queries, expected, containsPoints: true);
+                AssertSameNearestAndPairs(more, queries, expected);
+            }
+            finally
+            {
+                tree.Dispose(); input.Dispose(); moves.Dispose(); ids.Dispose(); results.Dispose(); more.Dispose();
+            }
+        }
 
         [Test]
         public void DynamicSphereTreeEditJobs_MatchDynamicSphereTree()
@@ -439,7 +529,7 @@ namespace BurstSmokeTest.Tests
                 }
                 for (int i = 0; i < N / 5; i++)
                     if (!live.Contains(ids[i])) Assert.That(tree.IsProxy(ids[i]), Is.False, $"destroyed proxy {i} is still live");
-                AssertSameDynamicResults(results, queries, new DynamicSphereQueries { Tree = managed }, containsPoints: true);
+                AssertSameResults(results, queries, new DynamicSphereQueries { Tree = managed }, containsPoints: true);
             }
             finally
             {
@@ -608,7 +698,7 @@ namespace BurstSmokeTest.Tests
                 Assert.That(tree.ProxyCount, Is.EqualTo(managed.ProxyCount));
                 Assert.That(tree.NodeCount, Is.EqualTo(managed.NodeCount));
                 Assert.That(tree.Height, Is.EqualTo(managed.Height));
-                AssertSameDynamicResults(results, queries, new DynamicPrimitiveQueries<T, TOps> { Tree = managed }, containsPoints);
+                AssertSameResults(results, queries, new DynamicPrimitiveQueries<T, TOps> { Tree = managed }, containsPoints);
 
                 // Assert: nearest, k-nearest and pairs give the same answer
                 long nearestKTotal = 0;
@@ -640,7 +730,7 @@ namespace BurstSmokeTest.Tests
             }
         }
 
-        private static void AssertSameDynamicResults<TQ>(QueryOutputs results, Queries queries, TQ managed, bool containsPoints) where TQ : IManagedQueries
+        private static void AssertSameResults<TQ>(QueryOutputs results, Queries queries, TQ managed, bool containsPoints) where TQ : IManagedQueries
         {
             long sphereTotal = 0, pointTotal = 0, rayTotal = 0;
             NativeStream.Reader sphereReader = results.SphereHits.AsReader(), pointReader = results.PointHits.AsReader();
@@ -685,6 +775,45 @@ namespace BurstSmokeTest.Tests
                 Assert.That(leafToInput[k], Is.EqualTo(managed.LeafToInput[k]), $"leafToInput[{k}]");
                 if (comparePrimitives) Assert.That(prims[k].Equals(managed.Primitives[k]), $"primitive {k} differs");
             }
+        }
+
+        private static void AssertSameTree(in NativeFlatMixedBvh tree, FlatMixedBvh managed)
+        {
+            Assert.That(tree.Count, Is.EqualTo(managed.Count));
+            Assert.That(tree.NodeCount, Is.EqualTo(managed.NodeCount));
+            NativeArray<FlatBvhNode>.ReadOnly nodes = tree.Nodes;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                FlatBvhNode a = nodes[i], b = managed.Nodes[i];
+                Assert.That(a.Start == b.Start && a.Count == b.Count && a.BuildArea.Equals(b.BuildArea) && SameBox(a.Box, b.Box), $"node {i} differs");
+            }
+            NativeArray<int>.ReadOnly leafToInput = tree.LeafToInput;
+            for (int k = 0; k < leafToInput.Length; k++) Assert.That(leafToInput[k], Is.EqualTo(managed.LeafToInput[k]), $"leafToInput[{k}]");
+            for (int i = 0; i < managed.CountOf(PrimitiveType.Sphere); i++) Assert.That(tree.GetSphere(i).Equals(managed.GetSphere(i)), $"sphere {i} differs");
+            for (int i = 0; i < managed.CountOf(PrimitiveType.Aabb); i++) Assert.That(tree.GetAabb(i).Equals(managed.GetAabb(i)), $"box {i} differs");
+            for (int i = 0; i < managed.CountOf(PrimitiveType.Capsule); i++) Assert.That(tree.GetCapsule(i).Equals(managed.GetCapsule(i)), $"capsule {i} differs");
+            for (int i = 0; i < managed.CountOf(PrimitiveType.Triangle); i++) Assert.That(tree.GetTriangle(i).Equals(managed.GetTriangle(i)), $"triangle {i} differs");
+            for (int i = 0; i < managed.CountOf(PrimitiveType.Obb); i++) Assert.That(tree.GetObb(i).Equals(managed.GetObb(i)), $"oriented box {i} differs");
+        }
+
+        private static void AssertSameNearestAndPairs<TQ>(NearestAndPairs results, Queries queries, TQ managed) where TQ : IManagedMixedQueries
+        {
+            long nearestKTotal = 0;
+            var expectedK = new BvhHit[KNearest];
+            for (int q = 0; q < QueryCount; q++)
+            {
+                int hit = managed.Nearest(queries.Points[q], out double d);
+                Assert.That(results.Nearest[q].Index, Is.EqualTo(hit), $"nearest {q}");
+                Assert.That(results.Nearest[q].Distance.Equals(d), $"nearest {q} distance {results.Nearest[q].Distance} != {d}");
+                int found = managed.NearestK(results.Queries[q], expectedK);
+                nearestKTotal += NativeBvhTests.AssertSameNearestK(results.NearestK, q, KNearest, expectedK, found);
+            }
+            Assert.That(nearestKTotal, Is.GreaterThan(QueryCount), "k-nearest queries found too few finite distances; the comparison proves nothing");
+            HashSet<(int, int)> expected = managed.Pairs(), actual = new HashSet<(int, int)>();
+            for (int k = 0; k < results.Pairs.Length; k++)
+                Assert.That(actual.Add(Ordered(results.Pairs[k].x, results.Pairs[k].y)), $"pair {results.Pairs[k]} reported twice");
+            Assert.That(actual.SetEquals(expected), "overlapping pairs differ");
+            Assert.That(actual.Count, Is.GreaterThan(0), "no overlapping pair; the comparison proves nothing");
         }
 
         /// <summary>Some proxy created after the destroys got the id of a destroyed one.</summary>
@@ -757,29 +886,105 @@ namespace BurstSmokeTest.Tests
             return result;
         }
 
-        /// <summary>The five primitives in random order, with the special cases of their generators, and some shapes without a type.</summary>
-        private static Shape[] RandomShapes(Random rng, bool withInfinite)
+        /// <summary>The same number of primitives of each type, with the special cases of their generators.</summary>
+        private sealed class MixedScene
         {
-            Aabb[] boxes = RandomAabbs(rng);
-            Capsule[] capsules = RandomCapsules(rng, withInfinite);
-            Triangle[] triangles = RandomTriangles(rng);
-            Obb[] turned = RandomObbs(rng);
-            var result = new Shape[N + N / 3];
-            for (int i = 0; i < result.Length; i++)
+            public Sphere4[] Spheres;
+            public Aabb[] Boxes;
+            public Capsule[] Capsules;
+            public Triangle[] Triangles;
+            public Obb[] Obbs;
+
+            public MixedScene(Random rng, bool withInfinite)
             {
-                double3 c = RandomPoint(rng, Extent);
-                double r = 10 + rng.NextDouble() * 4_000;
-                switch (rng.Next(5))
-                {
-                    case 0: result[i] = new Sphere4(i % 101 == 0 ? double.NaN : c.x, c.y, c.z, i % 97 == 0 ? -r : r); break;
-                    case 1: result[i] = boxes[i]; break;
-                    case 2: result[i] = capsules[i]; break;
-                    case 3: result[i] = turned[i]; break;
-                    default: result[i] = triangles[i]; break;
-                }
-                if (i % 113 == 0) result[i] = default;
+                const int perType = (N + N / 3) / 5;
+                Capsule[] capsules = RandomCapsules(rng, withInfinite);
+                Spheres = new Sphere4[perType];
+                for (int i = 0; i < perType; i++) Spheres[i] = new Sphere4(capsules[^(i + 1)].AX, capsules[^(i + 1)].AY, capsules[^(i + 1)].AZ, capsules[^(i + 1)].R);
+                Capsules = capsules.AsSpan(0, perType).ToArray();
+                Boxes = RandomAabbs(rng).AsSpan(0, perType).ToArray();
+                Triangles = RandomTriangles(rng).AsSpan(0, perType).ToArray();
+                Obbs = RandomObbs(rng).AsSpan(0, perType).ToArray();
             }
-            return result;
+
+            /// <summary>Moves every primitive by a random offset.</summary>
+            public void Move(Random rng, double distance)
+            {
+                for (int i = 0; i < Spheres.Length; i++)
+                {
+                    double3 d = RandomPoint(rng, distance);
+                    ref Sphere4 p = ref Spheres[i];
+                    p.X += d.x; p.Y += d.y; p.Z += d.z;
+                }
+                for (int i = 0; i < Boxes.Length; i++)
+                {
+                    double3 d = RandomPoint(rng, distance);
+                    ref Aabb p = ref Boxes[i];
+                    p.MinX += d.x; p.MaxX += d.x; p.MinY += d.y; p.MaxY += d.y; p.MinZ += d.z; p.MaxZ += d.z;
+                }
+                for (int i = 0; i < Capsules.Length; i++)
+                {
+                    double3 d = RandomPoint(rng, distance);
+                    ref Capsule p = ref Capsules[i];
+                    p.AX += d.x; p.BX += d.x; p.AY += d.y; p.BY += d.y; p.AZ += d.z; p.BZ += d.z;
+                }
+                for (int i = 0; i < Triangles.Length; i++)
+                {
+                    double3 d = RandomPoint(rng, distance);
+                    ref Triangle p = ref Triangles[i];
+                    p.AX += d.x; p.BX += d.x; p.CX += d.x; p.AY += d.y; p.BY += d.y; p.CY += d.y; p.AZ += d.z; p.BZ += d.z; p.CZ += d.z;
+                }
+                for (int i = 0; i < Obbs.Length; i++)
+                {
+                    double3 d = RandomPoint(rng, distance);
+                    ref Obb p = ref Obbs[i];
+                    p.X += d.x; p.Y += d.y; p.Z += d.z;
+                }
+            }
+        }
+
+        private sealed class NativeMixedScene : IDisposable
+        {
+            public readonly NativeArray<Sphere4> Spheres;
+            public readonly NativeArray<Aabb> Boxes;
+            public readonly NativeArray<Capsule> Capsules;
+            public readonly NativeArray<Triangle> Triangles;
+            public readonly NativeArray<Obb> Obbs;
+
+            public NativeMixedScene(MixedScene scene)
+            {
+                Spheres = new NativeArray<Sphere4>(scene.Spheres, Allocator.TempJob);
+                Boxes = new NativeArray<Aabb>(scene.Boxes, Allocator.TempJob);
+                Capsules = new NativeArray<Capsule>(scene.Capsules, Allocator.TempJob);
+                Triangles = new NativeArray<Triangle>(scene.Triangles, Allocator.TempJob);
+                Obbs = new NativeArray<Obb>(scene.Obbs, Allocator.TempJob);
+            }
+
+            public void Dispose()
+            {
+                Spheres.Dispose(); Boxes.Dispose(); Capsules.Dispose(); Triangles.Dispose(); Obbs.Dispose();
+            }
+        }
+
+        /// <summary>The inputs and outputs of the nearest, k-nearest and pair jobs.</summary>
+        private sealed class NearestAndPairs : IDisposable
+        {
+            public readonly NativeArray<Sphere4> Queries;
+            public NativeArray<BvhHit> Nearest, NearestK;
+            public NativeList<int2> Pairs;
+
+            public NearestAndPairs(Queries queries)
+            {
+                Queries = new NativeArray<Sphere4>(NativeBvhTests.NearestKQueries(queries.Spheres), Allocator.TempJob);
+                Nearest = new NativeArray<BvhHit>(QueryCount, Allocator.TempJob);
+                NearestK = new NativeArray<BvhHit>(QueryCount * KNearest, Allocator.TempJob);
+                Pairs = new NativeList<int2>(1024, Allocator.TempJob);
+            }
+
+            public void Dispose()
+            {
+                Queries.Dispose(); Nearest.Dispose(); NearestK.Dispose(); Pairs.Dispose();
+            }
         }
 
         private static List<int> ReadInts(ref NativeStream.Reader reader, int index)
@@ -888,6 +1093,73 @@ namespace BurstSmokeTest.Tests
                 Tree.RayCastClosest(r.Origin.x, r.Origin.y, r.Origin.z, r.Direction.x, r.Direction.y, r.Direction.z, r.MaxDistance, out t);
         }
 
+        private interface IManagedMixedQueries : IManagedQueries
+        {
+            int Nearest(double3 p, out double distance);
+            int NearestK(Sphere4 q, BvhHit[] hits);
+            HashSet<(int, int)> Pairs();
+        }
+
+        private struct FlatMixedQueries : IManagedMixedQueries
+        {
+            public FlatMixedBvh Tree;
+
+            public List<int> QuerySphere(Sphere4 s)
+            {
+                var v = new ListVisitor { Hits = new List<int>() };
+                Tree.QuerySphere(s.X, s.Y, s.Z, s.R, ref v);
+                return v.Hits;
+            }
+
+            public List<int> QueryPoint(double3 p)
+            {
+                var v = new ListVisitor { Hits = new List<int>() };
+                Tree.QueryPoint(p.x, p.y, p.z, ref v);
+                return v.Hits;
+            }
+
+            public int RayCast(BvhRay r, out double t) => Tree.RayCastClosest(r.ToRayQuery(), r.MaxDistance, out t);
+            public int Nearest(double3 p, out double distance) => Tree.Nearest(p.x, p.y, p.z, out distance);
+            public int NearestK(Sphere4 q, BvhHit[] hits) => Tree.NearestK(q.X, q.Y, q.Z, hits, q.R);
+
+            public HashSet<(int, int)> Pairs()
+            {
+                var v = new PairSetVisitor { Pairs = new HashSet<(int, int)>() };
+                Tree.ForEachOverlappingPair(ref v);
+                return v.Pairs;
+            }
+        }
+
+        private struct DynamicMixedQueries : IManagedMixedQueries
+        {
+            public DynamicMixedTree Tree;
+
+            public List<int> QuerySphere(Sphere4 s)
+            {
+                var v = new ListVisitor { Hits = new List<int>() };
+                Tree.QuerySphere(s.X, s.Y, s.Z, s.R, ref v);
+                return v.Hits;
+            }
+
+            public List<int> QueryPoint(double3 p)
+            {
+                var v = new ListVisitor { Hits = new List<int>() };
+                Tree.QueryPoint(p.x, p.y, p.z, ref v);
+                return v.Hits;
+            }
+
+            public int RayCast(BvhRay r, out double t) => Tree.RayCastClosest(r.ToRayQuery(), r.MaxDistance, out t);
+            public int Nearest(double3 p, out double distance) => Tree.Nearest(p.x, p.y, p.z, out distance);
+            public int NearestK(Sphere4 q, BvhHit[] hits) => Tree.NearestK(q.X, q.Y, q.Z, hits, q.R);
+
+            public HashSet<(int, int)> Pairs()
+            {
+                var v = new PairSetVisitor { Pairs = new HashSet<(int, int)>() };
+                Tree.ForEachOverlappingPair(ref v);
+                return v.Pairs;
+            }
+        }
+
         private struct ListVisitor : IHitVisitor
         {
             public List<int> Hits;
@@ -931,7 +1203,6 @@ namespace BurstSmokeTest.Tests
         public void Grow(in T p, ref Box3 box) { ManagedCallCounter.Increment(); Inner.Grow(p, ref box); }
         public Box3 Bounds(in T p) { ManagedCallCounter.Increment(); return Inner.Bounds(p); }
         public void Centroid(in T p, out double x, out double y, out double z) { ManagedCallCounter.Increment(); Inner.Centroid(p, out x, out y, out z); }
-        public double Center(in T p, int axis) { ManagedCallCounter.Increment(); return Inner.Center(p, axis); }
         public Box3 FatBounds(in T p, double marginAbsolute, double marginRelative) { ManagedCallCounter.Increment(); return Inner.FatBounds(p, marginAbsolute, marginRelative); }
         public bool OverlapsSphere(in T p, double x, double y, double z, double r) { ManagedCallCounter.Increment(); return Inner.OverlapsSphere(p, x, y, z, r); }
         public bool ContainsPoint(in T p, double x, double y, double z) { ManagedCallCounter.Increment(); return Inner.ContainsPoint(p, x, y, z); }
@@ -958,7 +1229,6 @@ namespace BurstSmokeTest.Tests
         public void Grow(in int3 p, ref Box3 box) => new TriangleOps().Grow(Get(p), ref box);
         public Box3 Bounds(in int3 p) => new TriangleOps().Bounds(Get(p));
         public void Centroid(in int3 p, out double x, out double y, out double z) => new TriangleOps().Centroid(Get(p), out x, out y, out z);
-        public double Center(in int3 p, int axis) => new TriangleOps().Center(Get(p), axis);
         public Box3 FatBounds(in int3 p, double marginAbsolute, double marginRelative) => new TriangleOps().FatBounds(Get(p), marginAbsolute, marginRelative);
         public bool OverlapsSphere(in int3 p, double x, double y, double z, double r) => new TriangleOps().OverlapsSphere(Get(p), x, y, z, r);
         public bool ContainsPoint(in int3 p, double x, double y, double z) => false;
@@ -968,50 +1238,55 @@ namespace BurstSmokeTest.Tests
         public bool Overlaps(in int3 a, in int3 b) => false;
     }
 
-    /// <summary>
-    /// Reads the tag and the last field of each shape's primitive, and builds the shape again from that primitive, all
-    /// in Burst code. The primitives of <see cref="Shape"/> overlap, and Burst computes the layout of such a struct itself.
-    /// </summary>
-    [BurstCompile]
-    public struct ShapeLayoutJob : IJob
+    /// <summary>Creates a proxy for each primitive, one of each type at a time, with its index in <see cref="Ids"/> as user data.</summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct MixedCreateJob : IJob
     {
-        [ReadOnly] public NativeArray<Shape> Shapes;
-        public NativeArray<int> Tags;
-        public NativeArray<double> Last;
-        public NativeArray<Shape> Rebuilt;
-        public NativeReference<int> Size;
+        public NativeDynamicMixedTree Tree;
+        [ReadOnly] public NativeArray<Sphere4> Spheres;
+        [ReadOnly] public NativeArray<Aabb> Boxes;
+        [ReadOnly] public NativeArray<Capsule> Capsules;
+        [ReadOnly] public NativeArray<Triangle> Triangles;
+        [ReadOnly] public NativeArray<Obb> Obbs;
+        [WriteOnly] public NativeArray<int> Ids;
 
         public void Execute()
         {
-            Size.Value = UnsafeUtility.SizeOf<Shape>();
-            for (int i = 0; i < Shapes.Length; i++)
+            for (int i = 0; i < Spheres.Length; i++)
             {
-                Shape s = Shapes[i];
-                Tags[i] = (int)s.Type;
-                Last[i] = LastField(s);
-                switch (s.Type)
-                {
-                    case ShapeType.Sphere: Rebuilt[i] = new Shape(s.Sphere); break;
-                    case ShapeType.Aabb: Rebuilt[i] = new Shape(s.Aabb); break;
-                    case ShapeType.Capsule: Rebuilt[i] = new Shape(s.Capsule); break;
-                    case ShapeType.Triangle: Rebuilt[i] = new Shape(s.Triangle); break;
-                    case ShapeType.Obb: Rebuilt[i] = new Shape(s.Obb); break;
-                    default: Rebuilt[i] = default; break;
-                }
+                Ids[5 * i] = Tree.CreateProxy(Spheres[i], 5 * i);
+                Ids[5 * i + 1] = Tree.CreateProxy(Boxes[i], 5 * i + 1);
+                Ids[5 * i + 2] = Tree.CreateProxy(Capsules[i], 5 * i + 2);
+                Ids[5 * i + 3] = Tree.CreateProxy(Triangles[i], 5 * i + 3);
+                Ids[5 * i + 4] = Tree.CreateProxy(Obbs[i], 5 * i + 4);
             }
         }
+    }
 
-        /// <summary>The field at the highest offset of the primitive the shape holds; NaN without a type.</summary>
-        public static double LastField(in Shape s)
+    /// <summary>Moves the proxies of <see cref="MixedCreateJob"/>. In every seventh group each proxy gets a primitive of the next type.</summary>
+    [BurstCompile(FloatMode = FloatMode.Strict)]
+    public struct MixedMoveJob : IJob
+    {
+        public NativeDynamicMixedTree Tree;
+        [ReadOnly] public NativeArray<Sphere4> Spheres;
+        [ReadOnly] public NativeArray<Aabb> Boxes;
+        [ReadOnly] public NativeArray<Capsule> Capsules;
+        [ReadOnly] public NativeArray<Triangle> Triangles;
+        [ReadOnly] public NativeArray<Obb> Obbs;
+        [ReadOnly] public NativeArray<int> Ids;
+
+        public static int ShiftOf(int group) => group % 7 == 0 ? 1 : 0;
+
+        public void Execute()
         {
-            switch (s.Type)
+            for (int i = 0; i < Spheres.Length; i++)
             {
-                case ShapeType.Sphere: return s.Sphere.R;
-                case ShapeType.Aabb: return s.Aabb.MaxZ;
-                case ShapeType.Capsule: return s.Capsule.BZ;
-                case ShapeType.Triangle: return s.Triangle.CZ;
-                case ShapeType.Obb: return s.Obb.HW;
-                default: return double.NaN;
+                int shift = ShiftOf(i);
+                Tree.MoveProxy(Ids[5 * i + shift], Spheres[i]);
+                Tree.MoveProxy(Ids[5 * i + (1 + shift) % 5], Boxes[i]);
+                Tree.MoveProxy(Ids[5 * i + (2 + shift) % 5], Capsules[i]);
+                Tree.MoveProxy(Ids[5 * i + (3 + shift) % 5], Triangles[i]);
+                Tree.MoveProxy(Ids[5 * i + (4 + shift) % 5], Obbs[i]);
             }
         }
     }

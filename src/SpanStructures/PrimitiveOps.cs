@@ -56,8 +56,6 @@ namespace SpanStructures
         Box3 Bounds(in T p);
         /// <summary>Binning key of the SAH build; must lie inside the bounds.</summary>
         void Centroid(in T p, out double x, out double y, out double z);
-        /// <summary>One coordinate of <see cref="Centroid"/> (0 = x, 1 = y, 2 = z), bit-identical to it.</summary>
-        double Center(in T p, int axis);
         /// <summary>
         /// DynamicTree leaf box: the bounds grown by a margin. For margins &gt;= 0 it must contain every point where the
         /// primitive can match a query, normally all of <see cref="Bounds"/>; MoveProxy reinserts while it does not contain the bounds.
@@ -93,10 +91,6 @@ namespace SpanStructures
         /// <summary>The center of the sphere.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Centroid(in Sphere4 p, out double x, out double y, out double z) { x = p.X; y = p.Y; z = p.Z; }
-
-        /// <inheritdoc/>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public double Center(in Sphere4 p, int axis) => axis == 0 ? p.X : axis == 1 ? p.Y : p.Z;
 
         /// <summary>
         /// A sphere of radius |R + marginAbsolute + marginRelative * R|.

@@ -5,8 +5,8 @@ namespace SpanStructures
     /// <summary>
     /// Triangle ABC (72 bytes), two-sided and without interior. Its distance is unsigned, so it contains no point
     /// and matches a query sphere only when r &gt; 0. Nothing can penetrate it, so two triangles never overlap. A
-    /// triangle does overlap a sphere, axis-aligned box, oriented box or capsule that it enters; a tree of
-    /// <see cref="Shape"/> reports those pairs. A triangle with a zero cross product (B - A) x (C - A), or a NaN field, is degenerate and matches
+    /// triangle does overlap a sphere, axis-aligned box, oriented box or capsule that it enters; a mixed
+    /// tree (<see cref="FlatMixedBvh"/>) reports those pairs. A triangle with a zero cross product (B - A) x (C - A), or a NaN field, is degenerate and matches
     /// nothing, even if rounding would let a ray through it.
     /// </summary>
     public struct Triangle
@@ -144,7 +144,7 @@ namespace SpanStructures
         /// Overlap with a capsule: the squared distance from the triangle to the segment AB is below R * R, and the
         /// bounds of the two meet. A segment that touches or crosses the triangle is at distance 0. Never true when
         /// R &lt;= 0. With A == B the distance test is <c>OverlapsSphere(A, R)</c>. The bounds only matter when the
-        /// two touch to within rounding; they keep the pairs of a <see cref="Shape"/> tree independent of its nodes.
+        /// two touch to within rounding; they keep the pairs of a mixed tree independent of its nodes.
         /// </summary>
         public readonly bool Overlaps(in Capsule capsule)
         {
@@ -266,10 +266,6 @@ namespace SpanStructures
             y = Mean(p.AY, p.BY, p.CY);
             z = Mean(p.AZ, p.BZ, p.CZ);
         }
-
-        /// <inheritdoc/>
-        public double Center(in Triangle p, int axis) =>
-            axis == 0 ? Mean(p.AX, p.BX, p.CX) : axis == 1 ? Mean(p.AY, p.BY, p.CY) : Mean(p.AZ, p.BZ, p.CZ);
 
         /// <summary>
         /// Mean clamped to [min, max] of its inputs. Rounding rarely moves it outside, so the bounds are computed only then;

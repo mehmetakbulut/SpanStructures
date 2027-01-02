@@ -4,8 +4,8 @@ namespace SpanStructures
 {
     /// <summary>
     /// A ready-made <see cref="IVolumeQuery{T}"/>: a box in specified orientation. It works on trees of
-    /// <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Obb"/>, <see cref="Capsule"/>, <see cref="Triangle"/> and
-    /// <see cref="Shape"/>.
+    /// <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Obb"/>, <see cref="Capsule"/>, <see cref="Triangle"/>,
+    /// and on the mixed trees.
     /// <para>
     /// The tests are exact up to rounding and follow the rules of <see cref="Aabb"/> as a volume: a primitive
     /// overlaps when it enters the box, and touching is not enough. Spheres, capsules and triangles are moved into the
@@ -18,7 +18,7 @@ namespace SpanStructures
     /// half extent, a NaN center or axes that cannot be normalized reports nothing, and so does <c>default</c>.
     /// </para>
     /// </summary>
-    public struct ObbVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+    public struct ObbVolume : IMixedVolumeQuery
     {
         /// <summary>The box, and its third axis.</summary>
         private Obb _box;
@@ -101,20 +101,6 @@ namespace SpanStructures
         /// <summary><see cref="Triangle.Overlaps(in Aabb)"/> in the frame of the box.</summary>
         public bool Overlaps(in Triangle item) =>
             item.IsValid && _box.ToLocal(_wx, _wy, _wz, item).Overlaps(_local) && MayOverlap(new TriangleOps().Bounds(item));
-
-        /// <summary>The test of the primitive the shape holds; false for an empty shape.</summary>
-        public bool Overlaps(in Shape item)
-        {
-            switch (item.Type)
-            {
-                case ShapeType.Sphere: return Overlaps(item.Sphere);
-                case ShapeType.Aabb: return Overlaps(item.Aabb);
-                case ShapeType.Capsule: return Overlaps(item.Capsule);
-                case ShapeType.Triangle: return Overlaps(item.Triangle);
-                case ShapeType.Obb: return Overlaps(item.Obb);
-                default: return false;
-            }
-        }
 
         /// <summary>The point in the frame of the box: its center is the origin and U, V and W are the axes.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

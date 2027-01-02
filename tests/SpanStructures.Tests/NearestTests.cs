@@ -102,13 +102,6 @@ namespace SpanStructures.Tests
         public void FlatNearest_RandomTriangles_MatchesBruteForce(int n, int leafSize) =>
             FlatMatchesBruteForce<Triangle, TriangleOps>(TriangleTests.RandomTriangles(n, n + leafSize), leafSize, BvhTestData.Side);
 
-        [Theory]
-        [InlineData(37, 4)]
-        [InlineData(1500, 1)]
-        [InlineData(1500, 4)]
-        public void FlatNearest_RandomShapes_MatchesBruteForce(int n, int leafSize) =>
-            FlatMatchesBruteForce<Shape, ShapeOps>(ShapeTests.RandomShapes(n, n + leafSize, BvhTestData.Side), leafSize, BvhTestData.Side);
-
         /// <summary>
         /// A dynamic tree after creating, moving and destroying proxies, with user data that is not the proxy id, against
         /// the brute-force oracle over the live primitives.
@@ -188,10 +181,6 @@ namespace SpanStructures.Tests
         [Fact]
         public void DynamicNearest_RandomTriangles_MatchesBruteForce() =>
             DynamicMatchesBruteForce<Triangle, TriangleOps>(TriangleTests.RandomTriangles(1200, 77), TriangleTests.RandomTriangles(1200, 78), BvhTestData.Side);
-
-        [Fact]
-        public void DynamicNearest_RandomShapes_MatchesBruteForce() =>
-            DynamicMatchesBruteForce<Shape, ShapeOps>(ShapeTests.RandomShapes(1200, 79, BvhTestData.Side), ShapeTests.RandomShapes(1200, 80, BvhTestData.Side), BvhTestData.Side);
 
         [Fact]
         public void DynamicNearest_TiesGoToLowestUserData_AndNegativeUserDataIsReported()

@@ -5,16 +5,16 @@ Allocation-free bounding volume hierarchies over spheres and other primitives, i
 - Flat BVH: linear tree built in bulk with binned SAH. Refit, a degradation metric, and sphere, point, volume, closest-ray, any-hit ray, nearest, k-nearest and pair queries.
 - Dynamic tree: AVL-balanced AABB tree with fattened proxies for incremental updates. Sphere, point, volume, closest-ray, any-hit ray, nearest, k-nearest and pair queries.
 
-Each tree comes as static methods over spans you allocate, and as an owner class that holds its arrays for you. Both exist for any primitive and as a shorthand for spheres:
+Each tree comes as static methods over spans you allocate, and as an owner class that holds its arrays for you. Both exist for any primitive and as a shorthand for spheres. Two more owners hold a [mix of primitive types](#mixed-scenes):
 
-| | Any primitive | Spheres |
-|---|---|---|
-| Flat BVH, static | `FlatBvh<T, TOps>` | `FlatBvh` |
-| Flat BVH, owner | `FlatPrimitiveBvh<T, TOps>` | `FlatSphereBvh` |
-| Dynamic tree, static | `DynamicTree<T, TOps>` | `DynamicTree` |
-| Dynamic tree, owner | `DynamicPrimitiveTree<T, TOps>` | `DynamicSphereTree` |
+| | Any primitive | Spheres | Mixed types |
+|---|---|---|---|
+| Flat BVH, static | `FlatBvh<T, TOps>` | `FlatBvh` | |
+| Flat BVH, owner | `FlatPrimitiveBvh<T, TOps>` | `FlatSphereBvh` | `FlatMixedBvh` |
+| Dynamic tree, static | `DynamicTree<T, TOps>` | `DynamicTree` | |
+| Dynamic tree, owner | `DynamicPrimitiveTree<T, TOps>` | `DynamicSphereTree` | `DynamicMixedTree` |
 
-Unity only: `NativeFlatPrimitiveBvh<T, TOps>`, `NativeDynamicPrimitiveTree<T, TOps>`, the sphere owners `NativeFlatSphereBvh` and `NativeDynamicSphereTree`, and Burst jobs, in the assembly `SpanStructures.Unity`.
+Unity only: a native container for each owner, named `Native` plus the name of the owner, and Burst jobs, in the assembly `SpanStructures.Unity`.
 
 ## Layout
 
@@ -106,7 +106,7 @@ or in `Packages/manifest.json`:
 The package needs Unity 6000.7 or later.
 
 - `src/SpanStructures/Unity` provides ready-made types for Burst and the Jobs system.
-- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Obb`, `Capsule`, `Triangle`, `Shape` and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
+- The sample "Burst Job Tests" (Package Manager > Span Structures > Samples > Import) copies EditMode tests into `Assets/Samples`. They run the Burst jobs over spheres, `Aabb`, `Obb`, `Capsule`, `Triangle`, mixed scenes and ops with a vertex buffer, compare every result with the managed trees, and compile once the project has the Test Framework package.
 
 ### Sample project
 
@@ -123,13 +123,16 @@ The types are in the `SpanStructures` namespace.
 - `NativeFlatPrimitiveBvh<T, TOps>`: a `FlatBvh<T, TOps>` stored in `NativeList`s, with `Build`, `Update` (takes new primitives, then refits or rebuilds), `Set`, `Get`, `Refit`, `RefitOrRebuild`, `Degradation`, `SahCost` and every query. The Unity counterpart of `FlatPrimitiveBvh<T, TOps>`.
 - `NativeDynamicPrimitiveTree<T, TOps>`: a `DynamicTree<T, TOps>` stored in `NativeList`s that grows on demand, with proxy edits, a `Reinserts` count and queries. The Unity counterpart of `DynamicPrimitiveTree<T, TOps>`.
 - `NativeFlatSphereBvh` and `NativeDynamicSphereTree`: the same over `Sphere4`, like `FlatSphereBvh` and `DynamicSphereTree`.
-- Both trees keep their `TOps` value and pass it to every call, so ops with context work: a vertex buffer in a `NativeArray` field is checked by the job system like the trees' own lists. Ray queries take a `RayQuery` or origin and direction; `BvhRay.ToRayQuery()` converts.
+- `NativeFlatMixedBvh` and `NativeDynamicMixedTree`: trees over a mix of primitive types, like `FlatMixedBvh` and `DynamicMixedTree`.
+- The trees over `T` keep their `TOps` value and pass it to every call, so ops with context work: a vertex buffer in a `NativeArray` field is checked by the job system like the trees' own lists. Ray queries take a `RayQuery` or origin and direction; `BvhRay.ToRayQuery()` converts.
 - Jobs over `NativeFlatPrimitiveBvh<T, TOps>`: `FlatBvhBuildJob<T, TOps>`, `FlatBvhUpdateJob<T, TOps>` and `FlatBvhPairsJob<T, TOps>`, and the parallel queries `FlatBvhQuerySpheresJob<T, TOps>`, `FlatBvhQueryPointsJob<T, TOps>`, `FlatBvhRayCastJob<T, TOps>`, `FlatBvhRayCastAnyJob<T, TOps>`, `FlatBvhNearestJob<T, TOps>` and `FlatBvhNearestKJob<T, TOps>`.
 - Jobs over `NativeDynamicPrimitiveTree<T, TOps>`: `DynamicTreeCreateJob<T, TOps>`, `DynamicTreeMoveJob<T, TOps>`, `DynamicTreeDestroyJob<T, TOps>` and `DynamicTreePairsJob<T, TOps>`, and the parallel queries `DynamicTreeQuerySpheresJob<T, TOps>`, `DynamicTreeQueryPointsJob<T, TOps>`, `DynamicTreeRayCastJob<T, TOps>`, `DynamicTreeRayCastAnyJob<T, TOps>`, `DynamicTreeNearestJob<T, TOps>` and `DynamicTreeNearestKJob<T, TOps>`.
 - The same jobs over the sphere owners, named after them: `FlatSphereBvhBuildJob`, `FlatSphereBvhUpdateJob`, `FlatSphereBvhPairsJob`, `FlatSphereBvhQuerySpheresJob`, `FlatSphereBvhQueryPointsJob`, `FlatSphereBvhRayCastJob`, `FlatSphereBvhRayCastAnyJob`, `FlatSphereBvhNearestJob`, `FlatSphereBvhNearestKJob`, `DynamicSphereTreeCreateJob`, `DynamicSphereTreeMoveJob`, `DynamicSphereTreeDestroyJob`, `DynamicSphereTreeQuerySpheresJob`, `DynamicSphereTreeQueryPointsJob`, `DynamicSphereTreeRayCastJob`, `DynamicSphereTreeRayCastAnyJob`, `DynamicSphereTreeNearestJob`, `DynamicSphereTreeNearestKJob` and `DynamicSphereTreePairsJob`.
+- Jobs over `NativeFlatMixedBvh`: `FlatMixedBvhBuildJob`, `FlatMixedBvhUpdateJob`, `FlatMixedBvhPairsJob`, `FlatMixedBvhQuerySpheresJob`, `FlatMixedBvhQueryPointsJob`, `FlatMixedBvhRayCastJob`, `FlatMixedBvhRayCastAnyJob`, `FlatMixedBvhNearestJob` and `FlatMixedBvhNearestKJob`. The build and update jobs need all five input arrays; give a type you don't use an array of length 0.
+- Jobs over `NativeDynamicMixedTree`: `DynamicMixedTreeDestroyJob`, `DynamicMixedTreePairsJob`, `DynamicMixedTreeQuerySpheresJob`, `DynamicMixedTreeQueryPointsJob`, `DynamicMixedTreeRayCastJob`, `DynamicMixedTreeRayCastAnyJob`, `DynamicMixedTreeNearestJob` and `DynamicMixedTreeNearestKJob`. To create or move proxies, call `CreateProxy` and `MoveProxy` in a job of your own.
 - Sphere and point queries write hits to a `NativeStream`, one foreach index per query. Closest-ray and nearest queries write one `BvhHit` per query, k-nearest queries K of them, any-hit rays one `bool`. All jobs use `FloatMode.Strict`, so their results equal the managed code's.
 
-The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`, `IRayFilter` or `IVolumeQuery<T>`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
+The containers' methods also work inside your own Burst jobs, with your own `IHitVisitor`, `IRayFilter`, `IVolumeQuery<T>` or `IMixedVolumeQuery`. Mark the container field `[ReadOnly]` for queries, so query jobs can run at the same time.
 
 ```csharp
 var tree = new NativeFlatSphereBvh(spheres.Length, Allocator.Persistent);
@@ -178,7 +181,7 @@ Burst compiles a generic job for the type arguments it sees where a non-generic 
 [assembly: RegisterGenericJobType(typeof(FlatBvhBuildJob<Aabb, AabbOps>))]
 ```
 
-The sphere jobs are not generic and need no registration.
+The jobs over spheres and mixed trees are not generic and need no registration.
 
 ## Core design
 
@@ -206,7 +209,6 @@ The sphere jobs are not generic and need no registration.
 | `Obb` | `ObbOps` | 96 B | an oriented box with the rules of `Aabb`; created from a quaternion, two axes or an `Aabb`; axes written to the fields must be perpendicular and have length 1 |
 | `Capsule` | `CapsuleOps` | 64 B | points within R of segment AB, padded to two double4s; A == B is a sphere; DynamicTree margins are relative to R |
 | `Triangle` | `TriangleOps` | 72 B | two-sided, no interior: unsigned distance, contains no point, never overlaps another triangle; watertight closed rays; a zero normal is invalid |
-| `Shape` | `ShapeOps` | 104 B | a `Sphere4`, `Aabb`, `Obb`, `Capsule` or `Triangle` behind a type tag, for [mixed scenes](#mixed-scenes); `default(Shape)` matches nothing |
 
 Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
@@ -217,33 +219,32 @@ Every primitive follows one rule, stated in full on `IPrimitiveOps<T>`:
 
 ### Mixed scenes
 
-A tree holds one primitive type. To keep spheres, axis-aligned boxes, oriented boxes, capsules and triangles in one tree, store them as `Shape` and use `ShapeOps`. A `Shape` holds one primitive and a `Type` that says which.
+`FlatMixedBvh` and `DynamicMixedTree` hold any mix of the five primitives in one tree. Each type keeps its own packed array, and the tree holds a 4-byte `PrimitiveId` per primitive. A type takes up space only for the primitives it has, so a few `Obb`s don't make each sphere larger.
 
 ```csharp
-var shapes = new Shape[]
-{
-    new Sphere4(0, 0, 0, 1),                // each primitive converts to a Shape
-    new Aabb(0.5, -1, -1, 3, 1, 1),
-    new Capsule(2, 0, 0, 6, 0, 0, 0.5),
-    new Triangle(5, -1, -1, 5, 1, -1, 5, 0, 1),
-};
-var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
-bvh.Build(shapes);
+var bvh = new FlatMixedBvh();
+bvh.Build(                                               // leave out the types you don't have
+    spheres: new[] { new Sphere4(0, 0, 0, 1) },
+    boxes: new[] { new Aabb(0.5, -1, -1, 3, 1, 1) },
+    capsules: new[] { new Capsule(2, 0, 0, 6, 0, 0, 0.5) },
+    triangles: new[] { new Triangle(5, -1, -1, 5, 1, -1, 5, 0, 1) });
 
-int hit = bvh.RayCastClosest(9, 0, -0.8, -1, 0, 0, maxT: 100, out double t); // 3, at t = 4
-var pairs = new PrintPairs();
-bvh.ForEachOverlappingPair(ref pairs);                                       // 0 1, 1 2 and 2 3
-if (bvh.Get(hit).Type == ShapeType.Triangle) Use(bvh.Get(hit).Triangle);
+var hit = (PrimitiveId)bvh.RayCastClosest(9, 0, -0.8, -1, 0, 0, maxT: 100, out double t); // Triangle 0, at t = 4
+if (hit.IsValid && hit.Type == PrimitiveType.Triangle) Use(bvh.GetTriangle(hit.Index));
+
+var tree = new DynamicMixedTree(marginAbsolute: 0.1);
+int id = tree.CreateProxy(new Sphere4(0, 0, 0, 1), userData: 42);
+tree.MoveProxy(id, new Capsule(0, 0, 0, 0, 0, 2, 1));    // a move can also change the type
 ```
 
-- Each shape behaves like its primitive in the table above.
-- Only the primitive specified by the `Type` field is valid: `shape.Sphere` when `Type` is `ShapeType.Sphere`.
-- Creating a shape from a primitive sets `Type`: `new Shape(sphere)` or `Shape s = sphere;`.
-- `default(Shape)` is empty: no query or pair reports it. Use it for an unused slot, so the other shapes keep their indices.
-- Pairs are reported between any two shapes except two triangles. Two shapes overlap when one enters the other; touching is not enough.
+- **Results:** queries on the flat tree report ids as `int`. Cast one to `PrimitiveId` for its `Type` and its `Index` in that type's input. The id of a sphere is its index. The dynamic tree reports user data, like the other dynamic trees.
+- **Ties:** among equally close primitives the lowest id wins: the first type in the order sphere, box, capsule, triangle, oriented box, then the lowest index.
+- **Pairs** are reported between any two primitives except two triangles. Two primitives overlap when one enters the other; touching is not enough.
 - A triangle is a surface with no inside. It overlaps a sphere, axis-aligned box, oriented box or capsule that it enters. Two triangles never overlap, even when they cross.
 - A flat box has no inside either: no triangle overlaps it, and no capsule with `R <= 0`.
-- One `Shape` tree answers queries 1.3 to 4 times faster than a tree per type, and builds 1.5 to 2.4 times slower. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
+- **Limits:** the built-in primitives only, and up to 2^28 of each type.
+
+Compared with a tree per type, a mixed tree answers queries 1.1 to 2.9 times faster, and more so the more types there are. Builds take up to 1.2 times as long and refits up to 1.3 times. Moves take up to 1.5 times as long on CoreCLR and are faster on Mono. See the [mixed scene benchmarks](tests/SpanStructures.Benchmarks/MixedScene.md).
 
 ## Volume queries
 
@@ -262,6 +263,8 @@ The trees trust the two tests. If a volume breaks one of these rules, a query ca
 - `Overlaps` is false for a primitive that is invalid or has a NaN field. A test that only rejects, such as `if (d < -r) return false;`, accepts NaN.
 - `MayOverlap` does not return false because of a NaN. A node box can be unbounded, and 0 * infinity is NaN.
 
+On a mixed tree the volume implements `IMixedVolumeQuery`, which is `IVolumeQuery<T>` for each of the five primitives.
+
 ### Built-in volumes
 
 - `FrustumVolume`: A truncated pyramid
@@ -279,12 +282,13 @@ var count = new CountVisitor();
 bvh.Query(ref frustum, ref count);
 ```
 
-`PrimitiveVolume<T, TOps>` follows the rules of the primitive type. Using `Shape`, it can work on any primitive:
+The first three work on trees of any built-in primitive and on mixed trees.
+
+`PrimitiveVolume<T, TOps>` follows the rules of the primitive type. On a mixed tree, `QueryOverlaps` takes a primitive of any type instead:
 
 ```csharp
-var volume = new PrimitiveVolume<Shape, ShapeOps>(new Aabb(4, -2, -2, 8, 2, 2));
 var count = new CountVisitor();
-bvh.Query(ref volume, ref count);                                            // count.Count == 2
+mixed.QueryOverlaps(new Aabb(4, -2, -2, 8, 2, 2), ref count);
 ```
 
 ## SIMD
@@ -306,7 +310,7 @@ bvh.Query(ref volume, ref count);                                            // 
 | Exact tests on primitives, in every query | both | all | Scalar | Scalar | Scalar | Scalar |
 
 - "Partial" means that some axes or steps stay scalar. Burst can still vectorize a few instructions in the rows marked "Scalar".
-- `Shape` follows the primitive it holds, except that the node test of a triangle in pairs is scalar.
+- In a mixed tree each primitive follows the row of its type, except that the node test of a triangle in pairs is scalar.
 - The exact pair test of two `Obb` starts with a SIMD test of their bounds, which rejects most pairs.
 - `Query` runs the node test of the caller's volume, so it is as vectorized as that code.
 - .NET on x86-64 needs AVX2 and is scalar without it. Rays parallel to an axis plane use the scalar node test everywhere.
@@ -325,41 +329,47 @@ dotnet run -c Release -f net10.0 --project tests/SpanStructures.Benchmarks -- --
 
 ### Results
 
-BenchmarkDotNet 0.15.8, 5 warm-up and 15 measured iterations, on a 4-vCPU Intel Xeon cloud VM at 2.10 GHz (Ubuntu 24.04).
+BenchmarkDotNet 0.15.8, 3 warm-up and 10 measured iterations of 100 ms, on a 4-vCPU Intel Xeon cloud VM at 2.30 GHz (Ubuntu 24.04).
 
 .NET 10.0.11, CoreCLR with AVX2:
 
 | Primitive | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sphere4 | 1,000 | 305 µs | 6.98 µs | 6.01 µs | 0.69 µs | 0.11 µs | 0.45 µs | 0.33 µs | 74.1 µs |
-| Sphere4 | 10,000 | 4.44 ms | 94.6 µs | 80.6 µs | 1.05 µs | 0.18 µs | 1.05 µs | 0.48 µs | 1.33 ms |
-| Sphere4 | 100,000 | 54.2 ms | 1.66 ms | 920 µs | 1.72 µs | 0.34 µs | 3.35 µs | 0.97 µs | 15.6 ms |
-| Aabb | 1,000 | 471 µs | 10.5 µs | 6.26 µs | 1.02 µs | 0.11 µs | 0.47 µs | 0.47 µs | 48.0 µs |
-| Aabb | 10,000 | 4.89 ms | 140 µs | 88.9 µs | 1.40 µs | 0.18 µs | 1.02 µs | 0.64 µs | 1.19 ms |
-| Aabb | 100,000 | 71.6 ms | 2.07 ms | 1.10 ms | 2.34 µs | 0.40 µs | 2.83 µs | 1.13 µs | 14.8 ms |
-| Capsule | 1,000 | 335 µs | 9.19 µs | 9.31 µs | 0.90 µs | 0.11 µs | 0.53 µs | 0.41 µs | 115 µs |
-| Capsule | 10,000 | 4.92 ms | 129 µs | 220 µs | 1.29 µs | 0.18 µs | 1.23 µs | 0.56 µs | 1.63 ms |
-| Capsule | 100,000 | 72.1 ms | 3.03 ms | 3.00 ms | 2.16 µs | 0.47 µs | 4.16 µs | 1.09 µs | 20.2 ms |
-| Triangle | 1,000 | 589 µs | 14.1 µs | 21.1 µs | 1.51 µs | 0.09 µs | 0.60 µs | 0.63 µs | 0.35 µs |
-| Triangle | 10,000 | 7.90 ms | 174 µs | 226 µs | 2.00 µs | 0.18 µs | 1.38 µs | 0.79 µs | 3.30 µs |
-| Triangle | 100,000 | 124 ms | 3.14 ms | 2.43 ms | 3.07 µs | 0.29 µs | 4.44 µs | 1.38 µs | 31.7 µs |
+| Sphere4 | 1,000 | 260 µs | 5.08 µs | 6.37 µs | 0.52 µs | 0.08 µs | 0.38 µs | 0.31 µs | 70.8 µs |
+| Sphere4 | 10,000 | 3.47 ms | 71.0 µs | 70.0 µs | 0.78 µs | 0.13 µs | 0.89 µs | 0.44 µs | 1.05 ms |
+| Sphere4 | 100,000 | 45.3 ms | 1.43 ms | 836 µs | 1.58 µs | 0.25 µs | 2.34 µs | 0.76 µs | 13.1 ms |
+| Aabb | 1,000 | 251 µs | 7.41 µs | 5.05 µs | 0.85 µs | 0.09 µs | 0.40 µs | 0.39 µs | 33.1 µs |
+| Aabb | 10,000 | 3.55 ms | 83.2 µs | 80.8 µs | 1.17 µs | 0.14 µs | 0.89 µs | 0.51 µs | 872 µs |
+| Aabb | 100,000 | 48.4 ms | 1.36 ms | 1.02 ms | 1.74 µs | 0.29 µs | 2.19 µs | 0.83 µs | 11.1 ms |
+| Capsule | 1,000 | 254 µs | 7.18 µs | 7.82 µs | 0.77 µs | 0.09 µs | 0.44 µs | 0.38 µs | 90.0 µs |
+| Capsule | 10,000 | 3.45 ms | 84.6 µs | 176 µs | 1.07 µs | 0.15 µs | 1.04 µs | 0.52 µs | 1.39 ms |
+| Capsule | 100,000 | 46.2 ms | 1.99 ms | 2.49 ms | 1.64 µs | 0.29 µs | 3.50 µs | 0.84 µs | 15.7 ms |
+| Triangle | 1,000 | 260 µs | 11.4 µs | 17.1 µs | 1.27 µs | 0.07 µs | 0.48 µs | 0.53 µs | 0.28 µs |
+| Triangle | 10,000 | 3.60 ms | 165 µs | 176 µs | 1.69 µs | 0.14 µs | 1.12 µs | 0.66 µs | 2.68 µs |
+| Triangle | 100,000 | 49.0 ms | 2.31 ms | 3.13 ms | 2.47 µs | 0.21 µs | 3.28 µs | 0.99 µs | 26.2 µs |
+| Obb | 1,000 | 265 µs | 12.5 µs | 15.2 µs | 1.23 µs | 0.12 µs | 0.50 µs | 0.50 µs | 93.8 µs |
+| Obb | 10,000 | 3.55 ms | 236 µs | 153 µs | 1.62 µs | 0.18 µs | 1.09 µs | 0.64 µs | 1.61 ms |
+| Obb | 100,000 | 46.8 ms | 2.55 ms | 2.15 ms | 2.13 µs | 0.32 µs | 2.92 µs | 0.99 µs | 19.9 ms |
 
 .NET 8.0.30, Mono:
 
 | Primitive | N | Flat build | Flat set + refit | Dynamic move | Sphere query | Point query | Closest ray | Nearest | Pairs |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| Sphere4 | 1,000 | 928 µs | 17.4 µs | 37.2 µs | 1.55 µs | 0.26 µs | 2.02 µs | 1.19 µs | 219 µs |
-| Sphere4 | 10,000 | 11.4 ms | 437 µs | 342 µs | 2.10 µs | 0.41 µs | 4.33 µs | 1.64 µs | 3.19 ms |
-| Sphere4 | 100,000 | 143 ms | 5.58 ms | 3.59 ms | 2.69 µs | 0.60 µs | 10.2 µs | 2.28 µs | 32.9 ms |
-| Aabb | 1,000 | 948 µs | 20.4 µs | 44.1 µs | 2.04 µs | 0.26 µs | 2.34 µs | 1.07 µs | 174 µs |
-| Aabb | 10,000 | 11.8 ms | 464 µs | 432 µs | 2.60 µs | 0.38 µs | 4.86 µs | 1.76 µs | 2.71 ms |
-| Aabb | 100,000 | 167 ms | 6.11 ms | 4.67 ms | 3.54 µs | 0.63 µs | 10.8 µs | 1.94 µs | 29.2 ms |
-| Capsule | 1,000 | 1.69 ms | 39.2 µs | 56.1 µs | 1.97 µs | 0.33 µs | 2.33 µs | 1.03 µs | 433 µs |
-| Capsule | 10,000 | 18.6 ms | 765 µs | 550 µs | 2.55 µs | 0.39 µs | 4.96 µs | 1.82 µs | 5.37 ms |
-| Capsule | 100,000 | 247 ms | 9.78 ms | 6.05 ms | 3.28 µs | 0.60 µs | 12.9 µs | 2.61 µs | 65.0 ms |
-| Triangle | 1,000 | 4.29 ms | 81.8 µs | 64.0 µs | 3.25 µs | 0.19 µs | 2.29 µs | 1.74 µs | 3.18 µs |
-| Triangle | 10,000 | 55.0 ms | 1.43 ms | 1.10 ms | 3.88 µs | 0.33 µs | 4.88 µs | 2.15 µs | 27.5 µs |
-| Triangle | 100,000 | 684 ms | 14.4 ms | 10.9 ms | 4.83 µs | 0.49 µs | 12.7 µs | 3.07 µs | 249 µs |
+| Sphere4 | 1,000 | 650 µs | 13.9 µs | 41.2 µs | 1.13 µs | 0.18 µs | 1.73 µs | 0.77 µs | 155 µs |
+| Sphere4 | 10,000 | 7.59 ms | 342 µs | 414 µs | 1.52 µs | 0.28 µs | 3.78 µs | 1.01 µs | 2.27 ms |
+| Sphere4 | 100,000 | 87.9 ms | 4.70 ms | 4.49 ms | 2.16 µs | 0.43 µs | 8.67 µs | 1.39 µs | 26.8 ms |
+| Aabb | 1,000 | 603 µs | 13.7 µs | 39.4 µs | 1.51 µs | 0.19 µs | 1.99 µs | 0.90 µs | 118 µs |
+| Aabb | 10,000 | 7.58 ms | 331 µs | 408 µs | 1.95 µs | 0.29 µs | 4.10 µs | 1.14 µs | 1.83 ms |
+| Aabb | 100,000 | 89.0 ms | 4.32 ms | 4.67 ms | 2.67 µs | 0.45 µs | 8.83 µs | 1.54 µs | 21.9 ms |
+| Capsule | 1,000 | 632 µs | 23.4 µs | 46.4 µs | 1.45 µs | 0.21 µs | 1.88 µs | 0.89 µs | 313 µs |
+| Capsule | 10,000 | 7.56 ms | 563 µs | 482 µs | 1.89 µs | 0.29 µs | 4.11 µs | 1.14 µs | 4.40 ms |
+| Capsule | 100,000 | 90.6 ms | 7.39 ms | 6.02 ms | 2.57 µs | 0.47 µs | 10.5 µs | 1.52 µs | 52.3 ms |
+| Triangle | 1,000 | 680 µs | 37.8 µs | 56.5 µs | 2.31 µs | 0.13 µs | 1.88 µs | 1.19 µs | 1.51 µs |
+| Triangle | 10,000 | 8.12 ms | 888 µs | 864 µs | 3.00 µs | 0.23 µs | 4.09 µs | 1.38 µs | 14.6 µs |
+| Triangle | 100,000 | 98.6 ms | 11.7 ms | 9.58 ms | 3.93 µs | 0.33 µs | 11.1 µs | 1.86 µs | 145 µs |
+| Obb | 1,000 | 632 µs | 29.1 µs | 43.8 µs | 2.22 µs | 0.24 µs | 2.29 µs | 1.09 µs | 271 µs |
+| Obb | 10,000 | 7.75 ms | 509 µs | 449 µs | 2.80 µs | 0.32 µs | 4.69 µs | 1.36 µs | 3.84 ms |
+| Obb | 100,000 | 92.2 ms | 7.32 ms | 5.02 ms | 3.63 µs | 0.49 µs | 10.2 µs | 1.77 µs | 47.9 ms |
 
 ## Continuous integration
 

@@ -5,7 +5,7 @@ namespace SpanStructures
     /// <summary>
     /// A ready-made <see cref="IVolumeQuery{T}"/>: a solid cone with a flat base, such as the reach of a spot light
     /// or a field of view. It works on trees of <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Obb"/>,
-    /// <see cref="Capsule"/>, <see cref="Triangle"/> and <see cref="Shape"/>.
+    /// <see cref="Capsule"/>, <see cref="Triangle"/>, and on the mixed trees.
     /// <para>
     /// The tests are exact up to rounding: a primitive overlaps when it enters the cone, and touching is not enough.
     /// </para>
@@ -24,7 +24,7 @@ namespace SpanStructures
     /// does <c>default</c>.
     /// </para>
     /// </summary>
-    public struct ConeVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+    public struct ConeVolume : IMixedVolumeQuery
     {
         private const double InvPhi = 0.6180339887498949;
         /// <summary>The search along a segment stops when its interval is 0.618^64 of the segment.</summary>
@@ -204,20 +204,6 @@ namespace SpanStructures
                    (PlaneWitness(0, 1, 0, x0, y1, z0, out x, out y, out z) && x0 <= x && x <= x1 && z0 <= z && z <= z1 && SignedDistance(x, y, z) < -_margin) ||
                    (PlaneWitness(0, 0, 1, x0, y0, z0, out x, out y, out z) && x0 <= x && x <= x1 && y0 <= y && y <= y1 && SignedDistance(x, y, z) < -_margin) ||
                    (PlaneWitness(0, 0, 1, x0, y0, z1, out x, out y, out z) && x0 <= x && x <= x1 && y0 <= y && y <= y1 && SignedDistance(x, y, z) < -_margin);
-        }
-
-        /// <summary>The test of the primitive the shape holds; false for an empty shape.</summary>
-        public bool Overlaps(in Shape item)
-        {
-            switch (item.Type)
-            {
-                case ShapeType.Sphere: return Overlaps(item.Sphere);
-                case ShapeType.Aabb: return Overlaps(item.Aabb);
-                case ShapeType.Capsule: return Overlaps(item.Capsule);
-                case ShapeType.Triangle: return Overlaps(item.Triangle);
-                case ShapeType.Obb: return Overlaps(item.Obb);
-                default: return false;
-            }
         }
 
         /// <summary>

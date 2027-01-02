@@ -6,143 +6,15 @@ using System.Runtime.InteropServices;
 using FluentAssertions;
 using SpanStructures;
 using Xunit;
+using static SpanStructures.Tests.MixedTestData;
 
 namespace SpanStructures.Tests
 {
-    public class ShapeTests
+    /// <summary>The pair tests behind the mixed trees, through <see cref="AnyOps"/>.</summary>
+    public class MixedPairTests
     {
-        /// <summary>Scenes this dense have overlapping pairs of every type combination; at <see cref="BvhTestData.Side"/> they have none.</summary>
-        private const double DenseSide = 2.5e5;
-
-        private static Sphere4 MakeSphere(Random rng, int i, double side)
-        {
-            double r = 100 + rng.NextDouble() * 20_000;
-            return new Sphere4(U(rng, side), U(rng, side), U(rng, side), i % 11 == 7 ? -r : i % 13 == 6 ? 0 : r);
-        }
-
-        /// <summary>Every 7th box is flat.</summary>
-        private static Aabb MakeBox(Random rng, int i, double side)
-        {
-            double x = U(rng, side), y = U(rng, side), z = U(rng, side);
-            double hx = 100 + rng.NextDouble() * 20_000, hy = 100 + rng.NextDouble() * 20_000, hz = 100 + rng.NextDouble() * 20_000;
-            if (i % 7 == 3) hy = 0;
-            return new Aabb(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz);
-        }
-
-        /// <summary>Every 9th capsule is degenerate (A == B), every 5th axis-aligned, every 11th has a negative and every 13th a zero radius.</summary>
-        private static Capsule MakeCapsule(Random rng, int i, double side)
-        {
-            double x = U(rng, side), y = U(rng, side), z = U(rng, side);
-            double dx = rng.NextDouble() - 0.5, dy = rng.NextDouble() - 0.5, dz = rng.NextDouble() - 0.5;
-            if (i % 5 == 1) { dx = 1; dy = 0; dz = 0; }
-            double l = Math.Sqrt(dx * dx + dy * dy + dz * dz), h = i % 9 == 4 ? 0 : rng.NextDouble() * 20_000 / l;
-            double r = 100 + rng.NextDouble() * 20_000;
-            if (i % 11 == 7) r = -r;
-            if (i % 13 == 6) r = 0;
-            return new Capsule(x - dx * h, y - dy * h, z - dz * h, x + dx * h, y + dy * h, z + dz * h, r);
-        }
-
-        private static Triangle MakeTriangle(Random rng, int i, double side)
-        {
-            double x = U(rng, side), y = U(rng, side), z = U(rng, side);
-            double R() => (rng.NextDouble() - 0.5) * 40_000;
-            var t = new Triangle(x + R(), y + R(), z + R(), x + R(), y + R(), z + R(), x + R(), y + R(), z + R());
-            if (i % 6 == 2) t.AZ = t.BZ = t.CZ = z;
-            return t;
-        }
-
-        /// <summary>Random orientation, and the axes of the world for every 5th box. Every 7th box is flat.</summary>
-        private static Obb MakeObb(Random rng, int i, double side)
-        {
-            double R() => rng.NextDouble() - 0.5;
-            var b = Obb.FromRotation(U(rng, side), U(rng, side), U(rng, side), R(), R(), R(), R(),
-                100 + rng.NextDouble() * 20_000, i % 7 == 3 ? 0 : 100 + rng.NextDouble() * 20_000, 100 + rng.NextDouble() * 20_000);
-            if (i % 5 == 1) b.SetRotation(0, 0, 0, 1);
-            return b;
-        }
-
-        private static double U(Random rng, double side) => (rng.NextDouble() - 0.5) * side;
-
-        /// <summary>Shapes of the five types in random order, with the special cases of the Make methods.</summary>
-        internal static Shape[] RandomShapes(int n, int seed, double side = DenseSide)
-        {
-            var rng = new Random(seed);
-            var s = new Shape[n];
-            for (int i = 0; i < n; i++)
-                switch (rng.Next(5))
-                {
-                    case 0: s[i] = MakeSphere(rng, i, side); break;
-                    case 4: s[i] = MakeObb(rng, i, side); break;
-                    case 1: s[i] = MakeBox(rng, i, side); break;
-                    case 2: s[i] = MakeCapsule(rng, i, side); break;
-                    default: s[i] = MakeTriangle(rng, i, side); break;
-                }
-            return s;
-        }
-
-        /// <summary>Shapes that match nothing: no type, an unknown tag, and a NaN or invalid primitive of each type.</summary>
-        private static Shape[] Unmatchable()
-        {
-            var unknown = new Shape(new Sphere4(0, 0, 0, 1e9)) { Type = (ShapeType)99 };
-            var forgotten = new Shape { Sphere = new Sphere4(0, 0, 0, 1e9) };
-            return new[]
-            {
-                default, unknown, forgotten,
-                new Sphere4(double.NaN, 0, 0, 1e9), new Sphere4(0, 0, 0, double.NaN),
-                new Aabb(1, 0, 0, -1, 1e9, 1e9), new Aabb(double.NaN, -1e9, -1e9, 1e9, 1e9, 1e9),
-                new Capsule(0, double.NaN, 0, 1, 1, 1, 1e9), new Capsule(0, 0, 0, 1, 1, 1, double.NaN),
-                new Triangle(0, 0, 0, 1, 1, 1, 2, 2, 2), new Triangle(0, 0, 0, 1e9, 0, double.NaN, 0, 1e9, 0),
-                new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, 1e9, -1, 1e9), new Obb(0, double.NaN, 0, 1, 0, 0, 0, 1, 0, 1e9, 1e9, 1e9),
-                Obb.FromRotation(0, 0, 0, 0, 0, 0, 0, 1e9, 1e9, 1e9),
-            };
-        }
-
-        private static Shape Scale(Shape s, double k)
-        {
-            switch (s.Type)
-            {
-                case ShapeType.Sphere: return new Sphere4(s.Sphere.X * k, s.Sphere.Y * k, s.Sphere.Z * k, s.Sphere.R * k);
-                case ShapeType.Aabb: return new Aabb(s.Aabb.MinX * k, s.Aabb.MinY * k, s.Aabb.MinZ * k, s.Aabb.MaxX * k, s.Aabb.MaxY * k, s.Aabb.MaxZ * k);
-                case ShapeType.Capsule:
-                    var c = s.Capsule;
-                    return new Capsule(c.AX * k, c.AY * k, c.AZ * k, c.BX * k, c.BY * k, c.BZ * k, c.R * k);
-                case ShapeType.Triangle:
-                    var t = s.Triangle;
-                    return new Triangle(t.AX * k, t.AY * k, t.AZ * k, t.BX * k, t.BY * k, t.BZ * k, t.CX * k, t.CY * k, t.CZ * k);
-                case ShapeType.Obb:
-                    var b = s.Obb;
-                    b.X *= k; b.Y *= k; b.Z *= k; b.HU *= k; b.HV *= k; b.HW *= k;
-                    return b;
-                default: return s;
-            }
-        }
-
-        /// <summary>Spheres and capsules with R &lt; 0 keep the sphere tree's fat box, which can be smaller than the bounds.</summary>
-        private static bool FatExempt(Shape s) =>
-            (s.Type == ShapeType.Sphere && s.Sphere.R < 0) || (s.Type == ShapeType.Capsule && s.Capsule.R < 0);
-
-        /// <summary>A sphere inside the shape, so that point queries land inside spheres, boxes and capsules.</summary>
-        private static Sphere4 StandIn(Shape s)
-        {
-            switch (s.Type)
-            {
-                case ShapeType.Sphere: return s.Sphere;
-                case ShapeType.Aabb:
-                    var b = s.Aabb;
-                    double hx = 0.5 * (b.MaxX - b.MinX), hy = 0.5 * (b.MaxY - b.MinY), hz = 0.5 * (b.MaxZ - b.MinZ);
-                    return new Sphere4(0.5 * b.MinX + 0.5 * b.MaxX, 0.5 * b.MinY + 0.5 * b.MaxY, 0.5 * b.MinZ + 0.5 * b.MaxZ, Math.Min(hx, Math.Min(hy, hz)));
-                case ShapeType.Capsule: return new Sphere4(s.Capsule.AX, s.Capsule.AY, s.Capsule.AZ, s.Capsule.R);
-                case ShapeType.Triangle: return new Sphere4(s.Triangle.AX, s.Triangle.AY, s.Triangle.AZ, 1000);
-                case ShapeType.Obb: return new Sphere4(s.Obb.X, s.Obb.Y, s.Obb.Z, Math.Min(s.Obb.HU, Math.Min(s.Obb.HV, s.Obb.HW)));
-                default: return new Sphere4(0, 0, 0, 1);
-            }
-        }
-
-        private static TestQuery[] Queries(Shape[] shapes, int count, int seed, double minR = 0, double maxR = 1e5) =>
-            BvhTestData.RandomQueries(shapes.Select(StandIn).ToArray(), count, seed, minR, maxR);
-
         /// <summary>The two types of a pair, in a fixed order.</summary>
-        private static string Combination(Shape a, Shape b) =>
+        private static string Combination(AnyPrimitive a, AnyPrimitive b) =>
             a.Type <= b.Type ? $"{a.Type}-{b.Type}" : $"{b.Type}-{a.Type}";
 
         private static readonly string[] PairCombinations =
@@ -156,199 +28,20 @@ namespace SpanStructures.Tests
         private static bool Meet(in Box3 a, in Box3 b) =>
             a.MinX <= b.MaxX && b.MinX <= a.MaxX && a.MinY <= b.MaxY && b.MinY <= a.MaxY && a.MinZ <= b.MaxZ && b.MinZ <= a.MaxZ;
 
-        [Theory]
-        [InlineData(1, 1)]
-        [InlineData(37, 4)]
-        [InlineData(2000, 1)]
-        [InlineData(2000, 4)]
-        [InlineData(2000, 16)]
-        public void FlatBvh_MixedShapes_MatchesBruteForce(int n, int leafSize)
-        {
-            // Arrange
-            var shapes = RandomShapes(n, n + leafSize);
-            var queries = Queries(shapes, 200, 7, minR: -2e4);
-            var bvh = new FlatPrimitiveBvh<Shape, ShapeOps> { LeafSize = leafSize };
-
-            // Act
-            bvh.Build(shapes);
-            var actual = PrimitiveHarness<Shape, ShapeOps>.Run(bvh, queries);
-
-            // Assert
-            actual.Should().BeEquivalentTo(PrimitiveHarness<Shape, ShapeOps>.BruteForce(shapes, queries), o => o.WithStrictOrdering());
-        }
-
         [Fact]
-        public void FlatBvh_MixedShapes_ReportsPairsOfEveryCombinationAndPointHitsOfEverySolid()
-        {
-            // Arrange
-            var shapes = RandomShapes(2000, 3);
-            var queries = Queries(shapes, 300, 4);
-            var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
-
-            // Act
-            bvh.Build(shapes);
-            var actual = PrimitiveHarness<Shape, ShapeOps>.Run(bvh, queries);
-            var pairCombinations = actual.Pairs.Select(p => Combination(shapes[p.Item1], shapes[p.Item2])).Distinct();
-            var throughTheBodyOnly = actual.Pairs.Select(p => (a: shapes[p.Item1], b: shapes[p.Item2]))
-                .Where(p => Combination(p.a, p.b) == "Aabb-Capsule")
-                .Select(p => p.a.Type == ShapeType.Aabb ? (box: p.a.Aabb, capsule: p.b.Capsule) : (box: p.b.Aabb, capsule: p.a.Capsule))
-                .Count(p => !p.box.OverlapsSphere(p.capsule.AX, p.capsule.AY, p.capsule.AZ, p.capsule.R) &&
-                            !p.box.OverlapsSphere(p.capsule.BX, p.capsule.BY, p.capsule.BZ, p.capsule.R));
-            var pointHitTypes = actual.PointHits.SelectMany(h => h).Select(i => shapes[i].Type).Distinct();
-
-            // Assert: the comparison with brute force in the other tests covers every kind of result
-            pairCombinations.Should().BeEquivalentTo(PairCombinations);
-            throughTheBodyOnly.Should().BeGreaterThan(5);
-            pointHitTypes.Should().BeEquivalentTo(new[] { ShapeType.Sphere, ShapeType.Aabb, ShapeType.Capsule, ShapeType.Obb });
-        }
-
-        [Theory]
-        [InlineData(1)]
-        [InlineData(4)]
-        public void FlatBvh_WithUnmatchableShapes_MatchesBruteForceAndNeverReportsThem(int leafSize)
-        {
-            // Arrange: every 20th shape has no type, an unknown tag, or a NaN or invalid primitive
-            var shapes = RandomShapes(1000, 5);
-            var unmatchable = Unmatchable();
-            for (int i = 0; i < shapes.Length; i += 20) shapes[i] = unmatchable[i / 20 % unmatchable.Length];
-            var queries = Queries(shapes, 200, 6, minR: -2e4);
-            var bvh = new FlatPrimitiveBvh<Shape, ShapeOps> { LeafSize = leafSize };
-
-            // Act
-            bvh.Build(shapes);
-            var actual = PrimitiveHarness<Shape, ShapeOps>.Run(bvh, queries);
-            var reported = actual.SphereHits.Concat(actual.PointHits).SelectMany(h => h)
-                .Concat(actual.ClosestRay).Concat(actual.Nearest).Concat(actual.Pairs.SelectMany(p => new[] { p.Item1, p.Item2 }));
-
-            // Assert
-            actual.Should().BeEquivalentTo(PrimitiveHarness<Shape, ShapeOps>.BruteForce(shapes, queries), o => o.WithStrictOrdering());
-            reported.Where(i => i >= 0 && i % 20 == 0).Should().BeEmpty();
-        }
-
-        [Fact]
-        public void FlatBvh_OnlyUnmatchableShapes_FindsNothing()
-        {
-            // Arrange
-            var shapes = Enumerable.Repeat(Unmatchable(), 5).SelectMany(u => u).ToArray();
-            var queries = Queries(RandomShapes(50, 1), 20, 2);
-            var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
-
-            // Act
-            bvh.Build(shapes);
-            var actual = PrimitiveHarness<Shape, ShapeOps>.Run(bvh, queries);
-
-            // Assert
-            actual.SphereHits.Should().OnlyContain(h => h.Length == 0);
-            actual.PointHits.Should().OnlyContain(h => h.Length == 0);
-            actual.ClosestRay.Should().OnlyContain(i => i == -1);
-            actual.Nearest.Should().OnlyContain(i => i == -1);
-            actual.Pairs.Should().BeEmpty();
-        }
-
-        [Fact]
-        public void FlatBvh_ShapesWithoutTypeFarFromTheOrigin_DoNotDegradeTheTree()
-        {
-            // Arrange: a centroid of 0 for the empty slots would stretch every binning range to the origin
-            var shapes = RandomShapes(2000, 8, side: 1e5);
-            for (int i = 0; i < shapes.Length; i++) shapes[i] = Shift(shapes[i], 1e8);
-            var withGaps = (Shape[])shapes.Clone();
-            for (int i = 0; i < withGaps.Length; i += 50) withGaps[i] = default;
-            var full = new FlatPrimitiveBvh<Shape, ShapeOps>();
-            var gapped = new FlatPrimitiveBvh<Shape, ShapeOps>();
-
-            // Act
-            full.Build(shapes);
-            gapped.Build(withGaps);
-
-            // Assert
-            gapped.SahCost.Should().BeLessThan(1.2 * full.SahCost);
-        }
-
-        private static Shape Shift(Shape s, double dx)
-        {
-            switch (s.Type)
-            {
-                case ShapeType.Sphere: s.Sphere.X += dx; break;
-                case ShapeType.Aabb: s.Aabb.MinX += dx; s.Aabb.MaxX += dx; break;
-                case ShapeType.Capsule: s.Capsule.AX += dx; s.Capsule.BX += dx; break;
-                case ShapeType.Triangle: s.Triangle.AX += dx; s.Triangle.BX += dx; s.Triangle.CX += dx; break;
-                case ShapeType.Obb: s.Obb.X += dx; break;
-            }
-            return s;
-        }
-
-        [Fact]
-        public void DynamicTree_RandomCreateMoveRetypeDestroy_StaysValidAndMatchesBruteForce()
-        {
-            // Arrange
-            var rng = new Random(11);
-            var tree = new DynamicPrimitiveTree<Shape, ShapeOps>(4, marginAbsolute: 2_000, marginRelative: 0.25);
-            var live = new Dictionary<int, (int proxy, Shape shape)>();
-            var checkpoints = new List<(int validLeaves, int liveCount, Shape[] shapes, List<int> ids, TestQuery[] queries, QueryResults actual)>();
-            var unmatchable = Unmatchable();
-            int nextId = 0;
-
-            // Act: moves shift a shape, replace it by one of another type, or make it unmatchable and later real again
-            for (int step = 0; step < 4000; step++)
-            {
-                int op = rng.Next(10);
-                if (op < 4 || live.Count < 10)
-                {
-                    var s = rng.Next(12) == 0 ? unmatchable[rng.Next(unmatchable.Length)] : RandomShapes(1, rng.Next())[0];
-                    live[nextId] = (tree.CreateProxy(s, nextId), s);
-                    nextId++;
-                }
-                else if (op < 8)
-                {
-                    var key = live.Keys.ElementAt(rng.Next(live.Count));
-                    var (proxy, s) = live[key];
-                    int kind = rng.Next(10);
-                    if (kind < 6) s = Shift(s, (rng.NextDouble() - 0.5) * 3e4);
-                    else if (kind < 9) s = RandomShapes(1, rng.Next())[0];
-                    else s = unmatchable[rng.Next(unmatchable.Length)];
-                    tree.MoveProxy(proxy, s);
-                    live[key] = (proxy, s);
-                }
-                else
-                {
-                    var key = live.Keys.ElementAt(rng.Next(live.Count));
-                    tree.DestroyProxy(live[key].proxy);
-                    live.Remove(key);
-                }
-                if (step % 500 == 499)
-                {
-                    var ids = live.Keys.ToList();
-                    var shapes = ids.Select(k => live[k].shape).ToArray();
-                    var queries = Queries(shapes, 50, step);
-                    checkpoints.Add((tree.Validate(), live.Count, shapes, ids, queries, PrimitiveHarness<Shape, ShapeOps>.Run(tree, queries)));
-                }
-            }
-
-            // Assert
-            foreach (var c in checkpoints)
-            {
-                c.validLeaves.Should().Be(c.liveCount);
-                var expected = PrimitiveHarness<Shape, ShapeOps>.BruteForce(c.shapes, c.queries, ids: c.ids);
-                c.actual.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
-            }
-            checkpoints.SelectMany(c => c.shapes).Select(s => s.Type).Distinct().Should().HaveCountGreaterThan(6, "the scenes hold every type, none and an unknown tag");
-            checkpoints.SelectMany(c => c.actual.PointHits).Should().Contain(h => h.Length > 0);
-        }
-
-        [Fact]
-        public void ShapeOps_FollowsPrimitiveContract()
+        public void PairTests_FollowPrimitiveContract()
         {
             // Arrange: finite shapes only, because the harness rejects the NaN that a NaN sphere or capsule returns for a ray
-            var shapes = RandomShapes(150, 21, side: 1e5).Concat(new[] { default, new Shape(new Sphere4(0, 0, 0, 5e4)) { Type = (ShapeType)99 } }).ToArray();
+            var shapes = RandomPrimitives(150, 21, side: 1e5);
             var queries = Queries(shapes, 60, 22, minR: -2e4);
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
             var overlapping = new HashSet<string>();
             for (int i = 0; i < shapes.Length; i++)
                 for (int j = i + 1; j < shapes.Length; j++)
                     if (ops.Overlaps(shapes[i], shapes[j])) overlapping.Add(Combination(shapes[i], shapes[j]));
 
             // Act
-            var errors = PrimitiveHarness<Shape, ShapeOps>.CheckContract(shapes, queries, 1e-6, Scale, FatExempt);
+            var errors = PrimitiveHarness<AnyPrimitive, AnyOps>.CheckContract(shapes, queries, 1e-6, Scale, FatExempt);
 
             // Assert: without overlapping pairs of every combination the symmetry and MayOverlap checks would test nothing
             errors.Should().BeEmpty();
@@ -356,264 +49,11 @@ namespace SpanStructures.Tests
         }
 
         [Fact]
-        public void Shape_Is104BytesWithTheTagFirstAndDoesNotAllocate()
-        {
-            // Arrange: every type, plus slots without a type and with an unknown tag
-            var shapes = RandomShapes(3000, 71);
-            for (int i = 0; i < shapes.Length; i += 100) shapes[i] = default;
-            for (int i = 50; i < shapes.Length; i += 100) shapes[i].Type = (ShapeType)99;
-            var moved = shapes.Select(s => Shift(s, 1e5)).ToArray();
-            var shape = new Shape();
-
-            // Act
-            long allocated = PrimitiveHarness<Shape, ShapeOps>.AllocatedBytes(shapes, moved);
-            long tagOffset = Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<ShapeType, byte>(ref shape.Type)).ToInt64();
-            var payloadOffsets = new[]
-            {
-                Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Sphere4, byte>(ref shape.Sphere)).ToInt64(),
-                Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Aabb, byte>(ref shape.Aabb)).ToInt64(),
-                Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Capsule, byte>(ref shape.Capsule)).ToInt64(),
-                Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Triangle, byte>(ref shape.Triangle)).ToInt64(),
-                Unsafe.ByteOffset(ref Unsafe.As<Shape, byte>(ref shape), ref Unsafe.As<Obb, byte>(ref shape.Obb)).ToInt64(),
-            };
-
-            // Assert
-            RuntimeHelpers.IsReferenceOrContainsReferences<Shape>().Should().BeFalse();
-            RuntimeHelpers.IsReferenceOrContainsReferences<ShapeOps>().Should().BeFalse();
-            Unsafe.SizeOf<Shape>().Should().Be(104);
-            Unsafe.SizeOf<ShapeType>().Should().Be(4);
-            tagOffset.Should().Be(0);
-            payloadOffsets.Should().OnlyContain(o => o == 8);
-            allocated.Should().Be(0);
-        }
-
-        [Fact]
-        public void Shape_ConstructorsAndConversions_SetTheTagAndThePrimitive()
-        {
-            // Arrange
-            var sphere = new Sphere4(1, 2, 3, 4);
-            var box = new Aabb(1, 2, 3, 4, 5, 6);
-            var capsule = new Capsule(1, 2, 3, 4, 5, 6, 7);
-            var triangle = new Triangle(1, 2, 3, 4, 5, 6, 7, 8, 10);
-            var turned = Obb.FromRotation(1, 2, 3, 0.1, 0.2, 0.3, 0.4, 5, 6, 7);
-
-            // Act
-            Shape fromSphere = sphere, fromBox = box, fromCapsule = capsule, fromTriangle = triangle, fromTurned = turned;
-            var forgotten = new Shape { Sphere = sphere };
-
-            // Assert
-            (fromSphere.Type, fromSphere.Sphere).Should().Be((ShapeType.Sphere, sphere));
-            (fromBox.Type, fromBox.Aabb).Should().Be((ShapeType.Aabb, box));
-            (fromCapsule.Type, fromCapsule.Capsule).Should().Be((ShapeType.Capsule, capsule));
-            (fromTriangle.Type, fromTriangle.Triangle).Should().Be((ShapeType.Triangle, triangle));
-            (fromTurned.Type, fromTurned.Obb).Should().Be((ShapeType.Obb, turned));
-            new Shape(sphere).Should().Be(fromSphere);
-            new Shape(box).Should().Be(fromBox);
-            new Shape(capsule).Should().Be(fromCapsule);
-            new Shape(triangle).Should().Be(fromTriangle);
-            new Shape(turned).Should().Be(fromTurned);
-            default(Shape).Type.Should().Be(ShapeType.None);
-            forgotten.Type.Should().Be(ShapeType.None, "assigning a primitive field does not set the tag");
-        }
-
-        [Fact]
-        public void ShapeOps_ShapeWithoutTypeOrWithUnknownTag_MatchesNothing()
-        {
-            // Arrange
-            var ops = new ShapeOps();
-            var partner = new Shape(new Sphere4(0, 0, 0, 1e9));
-            var everything = new Box3 { MinX = -1e12, MinY = -1e12, MinZ = -1e12, MaxX = 1e12, MaxY = 1e12, MaxZ = 1e12 };
-            var ray = new RayQuery(-10, 0, 0, 1, 0, 0);
-            var errors = new List<string>();
-
-            // Act
-            foreach (var s in new[] { default, new Shape(new Sphere4(0, 0, 0, 1e9)) { Type = (ShapeType)99 }, new Shape(new Aabb(-1, -1, -1, 1, 1, 1)) { Type = (ShapeType)(-1) } })
-            {
-                var grown = Box3.Empty;
-                ops.Grow(s, ref grown);
-                ops.Centroid(s, out double cx, out double cy, out double cz);
-                if (!grown.Equals(Box3.Empty)) errors.Add($"{s.Type}: Grow");
-                if (!ops.Bounds(s).Equals(Box3.Empty)) errors.Add($"{s.Type}: Bounds");
-                if (!ops.FatBounds(s, 10, 0.5).Equals(Box3.Empty)) errors.Add($"{s.Type}: FatBounds");
-                if (!double.IsNaN(cx) || !double.IsNaN(cy) || !double.IsNaN(cz)) errors.Add($"{s.Type}: Centroid");
-                if (!double.IsNaN(ops.Center(s, 0)) || !double.IsNaN(ops.Center(s, 1)) || !double.IsNaN(ops.Center(s, 2))) errors.Add($"{s.Type}: Center");
-                if (ops.OverlapsSphere(s, 0, 0, 0, 1e9)) errors.Add($"{s.Type}: OverlapsSphere");
-                if (ops.ContainsPoint(s, 0, 0, 0)) errors.Add($"{s.Type}: ContainsPoint");
-                if (ops.Ray(s, ray) != double.PositiveInfinity) errors.Add($"{s.Type}: Ray");
-                if (ops.Distance(s, 0, 0, 0) != double.PositiveInfinity) errors.Add($"{s.Type}: Distance");
-                if (ops.MayOverlap(s, everything)) errors.Add($"{s.Type}: MayOverlap");
-                if (ops.Overlaps(s, partner) || ops.Overlaps(partner, s) || ops.Overlaps(s, s)) errors.Add($"{s.Type}: Overlaps");
-            }
-
-            // Assert
-            errors.Should().BeEmpty();
-        }
-
-        [Fact]
-        public void ShapeOps_OnOneShape_IsBitIdenticalToTheOpsOfItsPrimitive()
-        {
-            // Arrange: random primitives, plus NaN, infinite and invalid ones
-            const double NaN = double.NaN, Inf = double.PositiveInfinity;
-            var rng = new Random(31);
-            var spheres = Enumerable.Range(0, 80).Select(i => MakeSphere(rng, i, DenseSide)).Concat(new[]
-            {
-                new Sphere4(NaN, 0, 0, 100), new Sphere4(0, NaN, 0, 100), new Sphere4(0, 0, NaN, 100), new Sphere4(0, 0, 0, NaN),
-                new Sphere4(0, 0, 0, Inf), new Sphere4(Inf, 0, 0, 100), new Sphere4(Inf, 0, 0, Inf), new Sphere4(0, 0, 0, -Inf),
-            }).ToArray();
-            var boxes = Enumerable.Range(0, 80).Select(i => MakeBox(rng, i, DenseSide)).Concat(new[]
-            {
-                new Aabb(NaN, 0, 0, 1, 1, 1), new Aabb(0, 0, 0, 1, NaN, 1), new Aabb(1, 0, 0, 0, 1, 1), new Aabb(0, 0, 0, 0, 0, 0),
-                new Aabb(-Inf, -Inf, -Inf, Inf, Inf, Inf), new Aabb(-Inf, 0, 0, 0, 1, 1),
-            }).ToArray();
-            var capsules = Enumerable.Range(0, 80).Select(i => MakeCapsule(rng, i, DenseSide)).Concat(new[]
-            {
-                new Capsule(NaN, 0, 0, 1, 1, 1, 100), new Capsule(0, 0, 0, 1, NaN, 1, 100), new Capsule(0, 0, 0, 1, 1, 1, NaN),
-                new Capsule(0, 0, 0, 1, 1, 1, Inf), new Capsule(Inf, 0, 0, 1, 1, 1, 100), new Capsule(0, 0, 0, 1, 1, 1, -Inf),
-            }).ToArray();
-            var triangles = Enumerable.Range(0, 80).Select(i => MakeTriangle(rng, i, DenseSide)).Concat(new[]
-            {
-                new Triangle(NaN, 0, 0, 1, 0, 0, 0, 1, 0), new Triangle(0, 0, 0, 1, 1, 1, 2, 2, 2), new Triangle(0, 0, 0, 0, 0, 0, 0, 0, 0),
-                new Triangle(0, 0, 0, Inf, 0, 0, 0, 1, 0),
-            }).ToArray();
-            var turned = Enumerable.Range(0, 80).Select(i => MakeObb(rng, i, DenseSide)).Concat(new[]
-            {
-                new Obb(NaN, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 1), new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -1, 1), new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0),
-                new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, Inf, 1, 1), new Obb(0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1), default,
-            }).ToArray();
-            var queries = Queries(RandomShapes(200, 32), 40, 33, minR: -2e4)
-                .Append(new TestQuery(NaN, 0, 0, 100, 0, NaN, 0, 1, 0, 0))
-                .Append(new TestQuery(0, 0, 0, Inf, 0, 0, 0, 0, 0, 1))
-                .Append(new TestQuery(0, 0, 0, 0, 0, 0, 0, 0, 1, 0)).ToArray();
-
-            // Act
-            var errors = DifferencesFromOwnOps<Sphere4, SphereOps>(spheres, s => s, queries)
-                .Concat(DifferencesFromOwnOps<Aabb, AabbOps>(boxes, b => b, queries))
-                .Concat(DifferencesFromOwnOps<Capsule, CapsuleOps>(capsules, c => c, queries))
-                .Concat(DifferencesFromOwnOps<Obb, ObbOps>(turned, b => b, queries))
-                .Concat(DifferencesFromOwnOps<Triangle, TriangleOps>(triangles, t => t, queries,
-                    // TriangleOps skips every node; a shape's triangle pairs with solids, so its node test is its bounds
-                    (t, node) => t.IsValid && Meet(new TriangleOps().Bounds(t), node))).ToList();
-
-            // Assert
-            errors.Should().BeEmpty();
-        }
-
-        /// <summary>Every op on every primitive, through its own ops and through <see cref="ShapeOps"/>; the results must have the same bits.</summary>
-        private static List<string> DifferencesFromOwnOps<T, TOps>(T[] prims, Func<T, Shape> wrap, TestQuery[] queries, Func<T, Box3, bool> nodeTest = null)
-            where T : unmanaged where TOps : struct, IPrimitiveOps<T>
-        {
-            var own = new TOps();
-            nodeTest ??= (prim, node) => own.MayOverlap(prim, node);
-            var ops = new ShapeOps();
-            var errors = new List<string>();
-            void Check(bool same, int i, string what) { if (!same && errors.Count < 20) errors.Add($"{typeof(T).Name} #{i}: {what}"); }
-            var start = new Box3 { MinX = -5e4, MinY = -4e4, MinZ = -3e4, MaxX = 3e4, MaxY = 4e4, MaxZ = 5e4 };
-
-            for (int i = 0; i < prims.Length; i++)
-            {
-                ref readonly var p = ref prims[i];
-                var s = wrap(p);
-                foreach (var from in new[] { Box3.Empty, start })
-                {
-                    Box3 a = from, b = from;
-                    own.Grow(p, ref a);
-                    ops.Grow(s, ref b);
-                    Check(SameBits(a, b), i, "Grow");
-                }
-                Check(SameBits(own.Bounds(p), ops.Bounds(s)), i, "Bounds");
-                own.Centroid(p, out double ax, out double ay, out double az);
-                ops.Centroid(s, out double bx, out double by, out double bz);
-                Check(SameBits(ax, bx) && SameBits(ay, by) && SameBits(az, bz), i, "Centroid");
-                for (int axis = 0; axis < 3; axis++) Check(SameBits(own.Center(p, axis), ops.Center(s, axis)), i, "Center");
-                foreach (var (ma, mr) in new[] { (0.0, 0.0), (10.0, 0.0), (0.0, 0.5), (3.0, 0.25), (double.PositiveInfinity, 0.0) })
-                    Check(SameBits(own.FatBounds(p, ma, mr), ops.FatBounds(s, ma, mr)), i, $"FatBounds({ma}, {mr})");
-
-                foreach (var q in queries)
-                {
-                    Check(own.OverlapsSphere(p, q.X, q.Y, q.Z, q.R) == ops.OverlapsSphere(s, q.X, q.Y, q.Z, q.R), i, "OverlapsSphere");
-                    Check(own.ContainsPoint(p, q.PX, q.PY, q.PZ) == ops.ContainsPoint(s, q.PX, q.PY, q.PZ), i, "ContainsPoint");
-                    var ray = new RayQuery(q.X, q.Y, q.Z, q.DX, q.DY, q.DZ);
-                    Check(SameBits(own.Ray(p, ray), ops.Ray(s, ray)), i, "Ray");
-                    Check(SameBits(own.Distance(p, q.X, q.Y, q.Z), ops.Distance(s, q.X, q.Y, q.Z)), i, "Distance");
-                    var node = Box3.FromSphere(q.X, q.Y, q.Z, q.R);
-                    Check(nodeTest(prims[i], node) == ops.MayOverlap(s, node), i, "MayOverlap");
-                }
-                for (int j = 0; j < prims.Length; j++)
-                {
-                    var o = wrap(prims[j]);
-                    Check(own.Overlaps(p, prims[j]) == ops.Overlaps(s, o), i, $"Overlaps with #{j}");
-                    Check(nodeTest(prims[i], own.Bounds(prims[j])) == ops.MayOverlap(s, ops.Bounds(o)), i, $"MayOverlap with the bounds of #{j}");
-                }
-            }
-            return errors;
-        }
-
-        /// <summary>Equal bits, or both NaN: the payload of a NaN is not specified.</summary>
-        private static bool SameBits(double a, double b) =>
-            BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b) || (double.IsNaN(a) && double.IsNaN(b));
-
-        private static bool SameBits(in Box3 a, in Box3 b) =>
-            SameBits(a.MinX, b.MinX) && SameBits(a.MinY, b.MinY) && SameBits(a.MinZ, b.MinZ) &&
-            SameBits(a.MaxX, b.MaxX) && SameBits(a.MaxY, b.MaxY) && SameBits(a.MaxZ, b.MaxZ);
-
-        [Fact]
-        public void TreesOfOneType_StoredAsShapes_HaveTheNodesOfTheTypedTrees()
-        {
-            // Arrange
-            var rng = new Random(41);
-            var spheres = Enumerable.Range(0, 600).Select(i => MakeSphere(rng, i, DenseSide)).ToArray();
-            var boxes = Enumerable.Range(0, 600).Select(i => MakeBox(rng, i, DenseSide)).ToArray();
-            var capsules = Enumerable.Range(0, 600).Select(i => MakeCapsule(rng, i, DenseSide)).ToArray();
-            var triangles = Enumerable.Range(0, 600).Select(i => MakeTriangle(rng, i, DenseSide)).ToArray();
-            var turned = Enumerable.Range(0, 600).Select(i => MakeObb(rng, i, DenseSide)).ToArray();
-            spheres[17] = new Sphere4(double.NaN, 0, 0, 100);
-            capsules[17] = new Capsule(0, 0, 0, 1, double.NaN, 1, 100);
-
-            // Act: build, move everything and refit; create, move and destroy proxies
-            bool sameSpheres = SameNodes<Sphere4, SphereOps>(spheres, s => s, s => new Sphere4(s.X + 3e3, s.Y, s.Z, s.R));
-            bool sameBoxes = SameNodes<Aabb, AabbOps>(boxes, b => b, b => new Aabb(b.MinX + 3e3, b.MinY, b.MinZ, b.MaxX + 3e3, b.MaxY, b.MaxZ));
-            bool sameCapsules = SameNodes<Capsule, CapsuleOps>(capsules, c => c, c => new Capsule(c.AX + 3e3, c.AY, c.AZ, c.BX + 3e3, c.BY, c.BZ, c.R));
-            bool sameTriangles = SameNodes<Triangle, TriangleOps>(triangles, t => t,
-                t => new Triangle(t.AX + 3e3, t.AY, t.AZ, t.BX + 3e3, t.BY, t.BZ, t.CX + 3e3, t.CY, t.CZ));
-
-            // Assert
-            bool sameTurned = SameNodes<Obb, ObbOps>(turned, b => b, b => { b.X += 3e3; return b; });
-            (sameSpheres, sameBoxes, sameCapsules, sameTriangles, sameTurned).Should().Be((true, true, true, true, true));
-        }
-
-        private static bool SameNodes<T, TOps>(T[] prims, Func<T, Shape> wrap, Func<T, T> move)
-            where T : unmanaged where TOps : struct, IPrimitiveOps<T>
-        {
-            var typed = new FlatPrimitiveBvh<T, TOps>();
-            var mixed = new FlatPrimitiveBvh<Shape, ShapeOps>();
-            typed.Build(prims);
-            mixed.Build(prims.Select(wrap).ToArray());
-            bool same = SameBytes(typed.Nodes, mixed.Nodes) && typed.LeafToInput.SequenceEqual(mixed.LeafToInput);
-            for (int i = 0; i < prims.Length; i++) { typed.Set(i, move(prims[i])); mixed.Set(i, wrap(move(prims[i]))); }
-            typed.Refit();
-            mixed.Refit();
-            same &= SameBytes(typed.Nodes, mixed.Nodes);
-
-            var typedTree = new DynamicPrimitiveTree<T, TOps>(4, marginAbsolute: 2_000, marginRelative: 0.25);
-            var mixedTree = new DynamicPrimitiveTree<Shape, ShapeOps>(4, marginAbsolute: 2_000, marginRelative: 0.25);
-            var typedIds = new int[prims.Length];
-            var mixedIds = new int[prims.Length];
-            for (int i = 0; i < prims.Length; i++) { typedIds[i] = typedTree.CreateProxy(prims[i], i); mixedIds[i] = mixedTree.CreateProxy(wrap(prims[i]), i); }
-            for (int i = 0; i < prims.Length; i += 2) same &= typedTree.MoveProxy(typedIds[i], move(move(prims[i]))) == mixedTree.MoveProxy(mixedIds[i], wrap(move(move(prims[i]))));
-            for (int i = 0; i < prims.Length; i += 5) { typedTree.DestroyProxy(typedIds[i]); mixedTree.DestroyProxy(mixedIds[i]); }
-            return same && typedIds.SequenceEqual(mixedIds) && SameBytes(typedTree.Nodes, mixedTree.Nodes) &&
-                   typedTree.State.Root == mixedTree.State.Root && typedTree.Reinserts == mixedTree.Reinserts && typedTree.Validate() == mixedTree.Validate();
-        }
-
-        private static bool SameBytes<TNode>(ReadOnlySpan<TNode> a, ReadOnlySpan<TNode> b) where TNode : unmanaged =>
-            MemoryMarshal.AsBytes(a).SequenceEqual(MemoryMarshal.AsBytes(b));
-
-        [Fact]
         public void Overlaps_OfMixedTypes_UsesTheSameTestInEitherOrder()
         {
             // Arrange
-            var shapes = RandomShapes(400, 51, side: 1e5);
-            var ops = new ShapeOps();
+            var shapes = RandomPrimitives(400, 51, side: 1e5);
+            var ops = new AnyOps();
             var sphereOps = new SphereOps();
             var capsuleOps = new CapsuleOps();
             var triangleOps = new TriangleOps();
@@ -625,29 +65,29 @@ namespace SpanStructures.Tests
             for (int i = 0; i < shapes.Length; i++)
                 for (int j = 0; j < shapes.Length; j++)
                 {
-                    Shape a = shapes[i], b = shapes[j];
+                    AnyPrimitive a = shapes[i], b = shapes[j];
                     if (a.Type >= b.Type) continue;
                     bool expected;
-                    if (a.Type == ShapeType.Sphere && b.Type == ShapeType.Aabb)
+                    if (a.Type == PrimitiveType.Sphere && b.Type == PrimitiveType.Aabb)
                         expected = b.Aabb.OverlapsSphere(a.Sphere.X, a.Sphere.Y, a.Sphere.Z, a.Sphere.R);
-                    else if (a.Type == ShapeType.Sphere && b.Type == ShapeType.Capsule)
+                    else if (a.Type == PrimitiveType.Sphere && b.Type == PrimitiveType.Capsule)
                         expected = b.Capsule.OverlapsSphere(a.Sphere.X, a.Sphere.Y, a.Sphere.Z, a.Sphere.R) &&
                                    sphereOps.MayOverlap(a.Sphere, capsuleOps.Bounds(b.Capsule)) && capsuleOps.MayOverlap(b.Capsule, sphereOps.Bounds(a.Sphere));
-                    else if (a.Type == ShapeType.Aabb && b.Type == ShapeType.Capsule)
+                    else if (a.Type == PrimitiveType.Aabb && b.Type == PrimitiveType.Capsule)
                         expected = b.Capsule.Overlaps(a.Aabb);
-                    else if (a.Type == ShapeType.Sphere && b.Type == ShapeType.Obb)
+                    else if (a.Type == PrimitiveType.Sphere && b.Type == PrimitiveType.Obb)
                         expected = b.Obb.OverlapsSphere(a.Sphere.X, a.Sphere.Y, a.Sphere.Z, a.Sphere.R) &&
                                    sphereOps.MayOverlap(a.Sphere, obbOps.Bounds(b.Obb)) && obbOps.MayOverlap(b.Obb, sphereOps.Bounds(a.Sphere));
-                    else if (b.Type == ShapeType.Obb)
-                        expected = a.Type == ShapeType.Aabb ? b.Obb.Overlaps(a.Aabb) : a.Type == ShapeType.Capsule ? b.Obb.Overlaps(a.Capsule) : b.Obb.Overlaps(a.Triangle);
-                    else if (a.Type == ShapeType.Sphere)
+                    else if (b.Type == PrimitiveType.Obb)
+                        expected = a.Type == PrimitiveType.Aabb ? b.Obb.Overlaps(a.Aabb) : a.Type == PrimitiveType.Capsule ? b.Obb.Overlaps(a.Capsule) : b.Obb.Overlaps(a.Triangle);
+                    else if (a.Type == PrimitiveType.Sphere)
                         expected = b.Triangle.OverlapsSphere(a.Sphere.X, a.Sphere.Y, a.Sphere.Z, a.Sphere.R) &&
                                    sphereOps.MayOverlap(a.Sphere, triangleOps.Bounds(b.Triangle)) && Meet(triangleOps.Bounds(b.Triangle), sphereOps.Bounds(a.Sphere));
-                    else if (a.Type == ShapeType.Aabb) expected = b.Triangle.Overlaps(a.Aabb);
+                    else if (a.Type == PrimitiveType.Aabb) expected = b.Triangle.Overlaps(a.Aabb);
                     else expected = b.Triangle.Overlaps(a.Capsule);
                     if (expected) overlapping++;
-                    if (expected && b.Type == ShapeType.Triangle) withTriangle++;
-                    if (expected && b.Type == ShapeType.Obb) withObb++;
+                    if (expected && b.Type == PrimitiveType.Triangle) withTriangle++;
+                    if (expected && b.Type == PrimitiveType.Obb) withObb++;
                     if (ops.Overlaps(a, b) != expected || ops.Overlaps(b, a) != expected) errors.Add($"#{i} {a.Type} with #{j} {b.Type}");
                 }
 
@@ -659,21 +99,21 @@ namespace SpanStructures.Tests
         }
 
         /// <summary>The shape turned about the origin by a box's axes and moved. An <see cref="Aabb"/> becomes an <see cref="Obb"/>.</summary>
-        private static Shape Turn(Shape s, Obb frame)
+        private static AnyPrimitive Turn(AnyPrimitive s, Obb frame)
         {
             double wx = frame.UY * frame.VZ - frame.UZ * frame.VY, wy = frame.UZ * frame.VX - frame.UX * frame.VZ, wz = frame.UX * frame.VY - frame.UY * frame.VX;
             (double, double, double) At(double x, double y, double z) =>
                 (frame.X + x * frame.UX + y * frame.VX + z * wx, frame.Y + x * frame.UY + y * frame.VY + z * wy, frame.Z + x * frame.UZ + y * frame.VZ + z * wz);
             switch (s.Type)
             {
-                case ShapeType.Sphere:
+                case PrimitiveType.Sphere:
                     var c = At(s.Sphere.X, s.Sphere.Y, s.Sphere.Z);
                     return new Sphere4(c.Item1, c.Item2, c.Item3, s.Sphere.R);
-                case ShapeType.Aabb:
+                case PrimitiveType.Aabb:
                     var m = At(0.5 * (s.Aabb.MinX + s.Aabb.MaxX), 0.5 * (s.Aabb.MinY + s.Aabb.MaxY), 0.5 * (s.Aabb.MinZ + s.Aabb.MaxZ));
                     return new Obb(m.Item1, m.Item2, m.Item3, frame.UX, frame.UY, frame.UZ, frame.VX, frame.VY, frame.VZ,
                         0.5 * (s.Aabb.MaxX - s.Aabb.MinX), 0.5 * (s.Aabb.MaxY - s.Aabb.MinY), 0.5 * (s.Aabb.MaxZ - s.Aabb.MinZ));
-                case ShapeType.Capsule:
+                case PrimitiveType.Capsule:
                     var (a, b) = (At(s.Capsule.AX, s.Capsule.AY, s.Capsule.AZ), At(s.Capsule.BX, s.Capsule.BY, s.Capsule.BZ));
                     return new Capsule(a.Item1, a.Item2, a.Item3, b.Item1, b.Item2, b.Item3, s.Capsule.R);
                 default:
@@ -687,16 +127,16 @@ namespace SpanStructures.Tests
         {
             // Arrange: an axis-aligned box and a partner; the same two turned together, where the box is an Obb
             var rng = new Random(54);
-            var ops = new ShapeOps();
-            var overlapping = new int[6];
+            var ops = new AnyOps();
+            var overlapping = new int[5];
             var errors = new List<string>();
 
             // Act
             for (int i = 0; i < 100_000; i++)
             {
-                Shape box = MakeBox(rng, i, 6e4);
-                Shape partner = (i % 4) switch { 0 => MakeSphere(rng, i, 6e4), 1 => MakeBox(rng, i + 1, 6e4), 2 => MakeCapsule(rng, i, 6e4), _ => MakeTriangle(rng, i, 6e4) };
-                Shape turnedBox, turnedPartner;
+                AnyPrimitive box = MakeBox(rng, i, 6e4);
+                AnyPrimitive partner = (i % 4) switch { 0 => MakeSphere(rng, i, 6e4), 1 => MakeBox(rng, i + 1, 6e4), 2 => MakeCapsule(rng, i, 6e4), _ => MakeTriangle(rng, i, 6e4) };
+                AnyPrimitive turnedBox, turnedPartner;
                 Obb frame = Obb.FromRotation(U(rng, 1e5), U(rng, 1e5), U(rng, 1e5), U(rng, 1), U(rng, 1), U(rng, 1), U(rng, 1), 0, 0, 0);
                 turnedBox = Turn(box, frame);
                 turnedPartner = Turn(partner, frame);
@@ -708,7 +148,7 @@ namespace SpanStructures.Tests
 
             // Assert
             errors.Should().BeEmpty();
-            new[] { ShapeType.Sphere, ShapeType.Aabb, ShapeType.Capsule, ShapeType.Triangle }.Select(t => overlapping[(int)t]).Should().OnlyContain(c => c > 1_000);
+            new[] { PrimitiveType.Sphere, PrimitiveType.Aabb, PrimitiveType.Capsule, PrimitiveType.Triangle }.Select(t => overlapping[(int)t]).Should().OnlyContain(c => c > 1_000);
         }
 
         [Fact]
@@ -717,7 +157,7 @@ namespace SpanStructures.Tests
             // Arrange
             const double Inf = double.PositiveInfinity, Far = 1e8;
             var rng = new Random(55);
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
             int wrong = 0, overlapping = 0, wrongInfinite = 0, overlappingInfinite = 0;
 
             // Act
@@ -753,9 +193,9 @@ namespace SpanStructures.Tests
             // Arrange: partners that touch a face of a cube along X to within rounding. The cube is turned by a quarter turn
             // that is not exact, and about X, so the exact test and the bounds round differently.
             var rng = new Random(56);
-            var ops = new ShapeOps();
-            var overlapping = new int[6];
-            var apart = new int[6];
+            var ops = new AnyOps();
+            var overlapping = new int[5];
+            var apart = new int[5];
             int lost = 0;
             double h = Math.Sqrt(0.5);
 
@@ -774,7 +214,7 @@ namespace SpanStructures.Tests
                 }
                 double face = x + half, py = (rng.NextDouble() - 0.5) * half, pz = (rng.NextDouble() - 0.5) * half;
                 for (int ulps = rng.Next(3); ulps > 0; ulps--) face = Math.BitDecrement(face);
-                Shape partner = (i % 4) switch
+                AnyPrimitive partner = (i % 4) switch
                 {
                     0 => new Sphere4(face + r, 0.1, 0.1, r),
                     1 => new Aabb(face, -1, -1, face + r, 1, 1),
@@ -788,7 +228,7 @@ namespace SpanStructures.Tests
 
             // Assert
             lost.Should().Be(0);
-            foreach (var t in new[] { ShapeType.Sphere, ShapeType.Aabb, ShapeType.Capsule, ShapeType.Triangle })
+            foreach (var t in new[] { PrimitiveType.Sphere, PrimitiveType.Aabb, PrimitiveType.Capsule, PrimitiveType.Triangle })
             {
                 overlapping[(int)t].Should().BeGreaterThan(1_000);
                 apart[(int)t].Should().BeGreaterThan(1_000);
@@ -800,7 +240,7 @@ namespace SpanStructures.Tests
         {
             // Arrange: off the boundary the pair test is the capsule pair test of the sphere as a capsule with A == B
             var rng = new Random(52);
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
             var capsuleOps = new CapsuleOps();
             int differences = 0, overlapping = 0;
 
@@ -824,7 +264,7 @@ namespace SpanStructures.Tests
         {
             // Arrange: small integers, so the exact oracle needs no tolerance; exact touching is left out, where rounding decides
             var rng = new Random(53);
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
             int I(int lo, int hi) => rng.Next(lo, hi + 1);
             var errors = new List<string>();
             var counts = new Dictionary<string, int>();
@@ -842,13 +282,13 @@ namespace SpanStructures.Tests
                 int r = I(-2, 5);
                 int[] c = { I(-8, 8), I(-8, 8), I(-8, 8) };
                 int sr = I(-2, 5);
-                Shape box = new Aabb(min[0], min[1], min[2], max[0], max[1], max[2]);
-                Shape capsule = new Capsule(a[0], a[1], a[2], b[0], b[1], b[2], r);
-                Shape sphere = new Sphere4(c[0], c[1], c[2], sr);
+                AnyPrimitive box = new Aabb(min[0], min[1], min[2], max[0], max[1], max[2]);
+                AnyPrimitive capsule = new Capsule(a[0], a[1], a[2], b[0], b[1], b[2], r);
+                AnyPrimitive sphere = new Sphere4(c[0], c[1], c[2], sr);
                 int[][] t = { new[] { I(-8, 8), I(-8, 8), I(-8, 8) }, new[] { I(-8, 8), I(-8, 8), I(-8, 8) }, new[] { I(-8, 8), I(-8, 8), I(-8, 8) } };
                 if (i % 4 == 1) t[1][2] = t[2][2] = t[0][2];
                 if (i % 9 == 2) for (int k = 0; k < 3; k++) t[2][k] = 2 * t[1][k] - t[0][k];
-                Shape triangle = new Triangle(t[0][0], t[0][1], t[0][2], t[1][0], t[1][1], t[1][2], t[2][0], t[2][1], t[2][2]);
+                AnyPrimitive triangle = new Triangle(t[0][0], t[0][1], t[0][2], t[1][0], t[1][1], t[1][2], t[2][0], t[2][1], t[2][2]);
                 Q[] ta = Vec(t[0]), tb = Vec(t[1]), tc = Vec(t[2]);
 
                 foreach (var (name, first, second, exact) in new[]
@@ -1115,7 +555,7 @@ namespace SpanStructures.Tests
             var box = new Aabb(0, 0, 0, 2, 2, 2);
             var capsule = new Capsule(ax, ay, az, bx, by, bz, r);
             var reversed = new Capsule(bx, by, bz, ax, ay, az, r);
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
 
             // Act
             var results = new[] { capsule.Overlaps(box), reversed.Overlaps(box), ops.Overlaps(capsule, box), ops.Overlaps(box, capsule) };
@@ -1174,7 +614,7 @@ namespace SpanStructures.Tests
                 bad.Add(($"box field {field} = NaN", inside, b));
             }
             bad.Add(("inverted box", inside, new Aabb(1, -1, -1, -1, 1, 1)));
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
 
             // Act
             var matched = bad.Where(x => x.capsule.Overlaps(x.box) || ops.Overlaps(x.capsule, x.box) || ops.Overlaps(x.box, x.capsule)).Select(x => x.what).ToList();
@@ -1238,7 +678,7 @@ namespace SpanStructures.Tests
         {
             // Arrange
             var box = new Aabb(0, 0, 0, 2, 2, 2);
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
 
             // Act
             var results = Orders(new Triangle(ax, ay, az, bx, by, bz, cx, cy, cz))
@@ -1286,9 +726,9 @@ namespace SpanStructures.Tests
         public void MayOverlap_OfATriangle_IsItsBoundsAgainstTheNodeAndTouchingCounts()
         {
             // Arrange: the bounds are [1, 3] x [2, 5] x [0, 4]
-            Shape t = new Triangle(1, 2, 0, 3, 2, 4, 1, 5, 0);
-            Shape line = new Triangle(1, 2, 0, 2, 3, 1, 3, 4, 2);
-            var ops = new ShapeOps();
+            AnyPrimitive t = new Triangle(1, 2, 0, 3, 2, 4, 1, 5, 0);
+            AnyPrimitive line = new Triangle(1, 2, 0, 2, 3, 1, 3, 4, 2);
+            var ops = new AnyOps();
             var touching = new[]
             {
                 new Box3 { MinX = 3, MinY = 2, MinZ = 0, MaxX = 9, MaxY = 5, MaxZ = 4 }, new Box3 { MinX = -9, MinY = 2, MinZ = 0, MaxX = 1, MaxY = 5, MaxZ = 4 },
@@ -1342,7 +782,7 @@ namespace SpanStructures.Tests
         {
             // Arrange
             var capsules = new[] { new Capsule(ax, ay, az, bx, by, bz, r), new Capsule(bx, by, bz, ax, ay, az, r) };
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
 
             // Act
             var results = Orders(new Triangle(0, 0, 0, 4, 0, 0, 0, 4, 0))
@@ -1435,7 +875,7 @@ namespace SpanStructures.Tests
             // about 1 in 100 of these through the distance test although the bounds are apart; without the bounds in
             // the pair test, a tree would report such a pair or not depending on its nodes.
             var rng = new Random(58);
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
             int lost = 0, rejectedByBounds = 0, capsulePairs = 0;
             double U() => (rng.NextDouble() - 0.5) * 2000;
 
@@ -1451,11 +891,11 @@ namespace SpanStructures.Tests
                 var sphere = new Sphere4(x, y, h + up * r, r);
                 var capsule = new Capsule(x, y, h + up * r, x + U(), y + U(), h + up * (r + rng.NextDouble() * 1000), r);
                 if (i % 2 == 0) capsule = new Capsule(capsule.BX, capsule.BY, capsule.BZ, capsule.AX, capsule.AY, capsule.AZ, r);
-                Shape triangle = t;
-                foreach (Shape other in new Shape[] { sphere, capsule })
+                AnyPrimitive triangle = t;
+                foreach (AnyPrimitive other in new AnyPrimitive[] { sphere, capsule })
                 {
                     if (!ops.Overlaps(triangle, other) && !ops.Overlaps(other, triangle)) continue;
-                    if (other.Type == ShapeType.Capsule) capsulePairs++;
+                    if (other.Type == PrimitiveType.Capsule) capsulePairs++;
                     if (!ops.MayOverlap(triangle, ops.Bounds(other)) || !ops.MayOverlap(other, ops.Bounds(triangle))) lost++;
                 }
                 if (t.OverlapsSphere(sphere.X, sphere.Y, sphere.Z, sphere.R) && !ops.Overlaps(triangle, sphere)) rejectedByBounds++;
@@ -1467,35 +907,34 @@ namespace SpanStructures.Tests
             capsulePairs.Should().BeGreaterThan(10_000);
         }
 
+        private static bool OfType((int, int) p, PrimitiveType a, PrimitiveType b) => ((PrimitiveId)p.Item1).Type == a && ((PrimitiveId)p.Item2).Type == b;
+
         [Fact]
-        public void FlatBvh_TrianglesAndSolids_ReportsEveryTriangleASphereQueryFindsAndNoTrianglePair()
+        public void FlatMixedBvh_TrianglesAndSolids_ReportsEveryTriangleASphereQueryFindsAndNoTrianglePair()
         {
             // Arrange
-            var shapes = RandomShapes(3750, 57);
-            var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
-            bvh.Build(shapes);
+            var scene = new MixedScene(RandomPrimitives(3750, 57));
 
-            // Act
-            var spheres = Enumerable.Range(0, shapes.Length).Where(i => shapes[i].Type == ShapeType.Sphere).ToArray();
-            var atEachSphere = spheres.Select(i => shapes[i].Sphere).Select(s => new TestQuery(s.X, s.Y, s.Z, s.R, 0, 0, 0, 1, 0, 0)).ToArray();
-            var result = PrimitiveHarness<Shape, ShapeOps>.Run(bvh, atEachSphere);
+            // Act: the value of a sphere's id is its index, and lower than that of any triangle
+            var atEachSphere = scene.Spheres.Select(s => new TestQuery(s.X, s.Y, s.Z, s.R, 0, 0, 0, 1, 0, 0)).ToArray();
+            var result = Run(scene.Flat(), atEachSphere);
             var pairs = result.Pairs;
-            var sphereTrianglePairs = pairs.Where(p => Combination(shapes[p.Item1], shapes[p.Item2]) == "Sphere-Triangle").ToHashSet();
+            var sphereTrianglePairs = pairs.Where(p => OfType(p, PrimitiveType.Sphere, PrimitiveType.Triangle)).ToHashSet();
             var found = new HashSet<(int, int)>();
-            for (int k = 0; k < spheres.Length; k++)
+            for (int k = 0; k < scene.Spheres.Length; k++)
                 foreach (int j in result.SphereHits[k])
-                    if (shapes[j].Type == ShapeType.Triangle) found.Add(spheres[k] < j ? (spheres[k], j) : (j, spheres[k]));
+                    if (((PrimitiveId)j).Type == PrimitiveType.Triangle) found.Add((k, j));
 
             // Assert
             sphereTrianglePairs.Should().BeEquivalentTo(found);
             sphereTrianglePairs.Count.Should().BeGreaterThan(500);
-            pairs.Should().NotContain(p => shapes[p.Item1].Type == ShapeType.Triangle && shapes[p.Item2].Type == ShapeType.Triangle);
+            pairs.Should().NotContain(p => OfType(p, PrimitiveType.Triangle, PrimitiveType.Triangle));
         }
 
         [Theory]
         [InlineData(1)]
         [InlineData(4)]
-        public void FlatBvh_ShapesTouchingOnADecimalGrid_ReportsTheMixedPairsOfBruteForce(int leafSize)
+        public void FlatMixedBvh_PrimitivesTouchingOnADecimalGrid_ReportsTheMixedPairsOfBruteForce(int leafSize)
         {
             // Arrange: coordinates and sizes in tenths, so many pairs touch and rounding decides; a pair test that passes
             // where the node test fails would lose the pair in the tree. Pairs of one type are left to their own ops.
@@ -1507,7 +946,7 @@ namespace SpanStructures.Tests
             {
                 var rng = new Random(1000 + scene);
                 double T(int lo, int hi) => rng.Next(lo, hi + 1) / 10.0;
-                var shapes = new Shape[400];
+                var shapes = new AnyPrimitive[400];
                 for (int i = 0; i < shapes.Length; i++)
                 {
                     double x = T(-40, 40), y = T(-40, 40), z = T(-40, 40);
@@ -1526,13 +965,12 @@ namespace SpanStructures.Tests
                             break;
                     }
                 }
-                var bvh = new FlatPrimitiveBvh<Shape, ShapeOps> { LeafSize = leafSize };
-                bvh.Build(shapes);
-                bool Mixed((int, int) p) => shapes[p.Item1].Type != shapes[p.Item2].Type;
-                var actual = PrimitiveHarness<Shape, ShapeOps>.Run(bvh, Array.Empty<TestQuery>()).Pairs.Where(Mixed).ToHashSet();
-                var expected = PrimitiveHarness<Shape, ShapeOps>.BruteForce(shapes, Array.Empty<TestQuery>()).Pairs.Where(Mixed).ToList();
+                var split = new MixedScene(shapes);
+                bool Mixed((int, int) p) => ((PrimitiveId)p.Item1).Type != ((PrimitiveId)p.Item2).Type;
+                var actual = Run(split.Flat(leafSize), Array.Empty<TestQuery>()).Pairs.Where(Mixed).ToHashSet();
+                var expected = PrimitiveHarness<AnyPrimitive, AnyOps>.BruteForce(shapes, Array.Empty<TestQuery>(), ids: split.Ids).Pairs.Where(Mixed).ToList();
                 mixedPairs += expected.Count;
-                missing.AddRange(expected.Where(p => !actual.Contains(p)).Take(3).Select(p => $"scene {scene}: {shapes[p.Item1].Type} #{p.Item1} with {shapes[p.Item2].Type} #{p.Item2}"));
+                missing.AddRange(expected.Where(p => !actual.Contains(p)).Take(3).Select(p => $"scene {scene}: {(PrimitiveId)p.Item1} with {(PrimitiveId)p.Item2}"));
                 if (actual.Count > expected.Count) missing.Add($"scene {scene}: the tree reports pairs brute force does not");
             }
 

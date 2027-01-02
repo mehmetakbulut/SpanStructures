@@ -13,11 +13,9 @@ namespace SpanStructures.Tests
     /// </summary>
     public class PrimitiveVolumeTests
     {
-        private struct Collect : IHitVisitor, IPairVisitor
+        private struct Collect : IPairVisitor
         {
-            public List<int> Hits;
             public HashSet<(int, int)> Pairs;
-            public bool Hit(int index) { Hits.Add(index); return true; }
             public void Pair(int a, int b) { Pairs.Add((a, b)); Pairs.Add((b, a)); }
         }
 
@@ -80,21 +78,6 @@ namespace SpanStructures.Tests
         }
 
         [Fact]
-        public void VolumesOfEveryType_OverShapes_MatchThePairTestOnEveryTree()
-        {
-            // Arrange: a dense mixed scene; the volumes are spheres, boxes, capsules and triangles
-            var shapes = ShapeTests.RandomShapes(1500, 107);
-            var queries = ShapeTests.RandomShapes(80, 108);
-
-            // Act
-            int hits = AssertMatchesPairTest<Shape, ShapeOps>(shapes, queries);
-
-            // Assert
-            queries.Select(r => r.Type).Distinct().Should().HaveCount(5);
-            hits.Should().BeGreaterThan(200);
-        }
-
-        [Fact]
         public void TriangleVolume_OverTriangles_ReportsNothing()
         {
             // Arrange
@@ -111,22 +94,16 @@ namespace SpanStructures.Tests
         public void EachItemAsVolume_ReportsItsOverlappingPairs()
         {
             // Arrange
-            var shapes = ShapeTests.RandomShapes(800, 110);
-            var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
-            bvh.Build(shapes);
+            var scene = new MixedScene(MixedTestData.RandomPrimitives(800, 110));
+            var bvh = scene.Flat();
             var expected = new Collect { Pairs = new HashSet<(int, int)>() };
             bvh.ForEachOverlappingPair(ref expected);
             var actual = new HashSet<(int, int)>();
 
             // Act
-            for (int i = 0; i < shapes.Length; i++)
-            {
-                var volume = new PrimitiveVolume<Shape, ShapeOps>(shapes[i]);
-                var hits = new Collect { Hits = new List<int>() };
-                bvh.Query(ref volume, ref hits);
-                foreach (int j in hits.Hits)
-                    if (j != i) actual.Add((i, j)); // a shape with an interior also overlaps itself
-            }
+            foreach (int i in scene.Ids)
+                foreach (int j in MixedTestData.QueryOverlaps(bvh, MixedTestData.Get(bvh, (PrimitiveId)i)))
+                    if (j != i) actual.Add((i, j)); // a primitive with an interior also overlaps itself
 
             // Assert
             expected.Pairs.Count.Should().BeGreaterThan(200);
@@ -139,20 +116,17 @@ namespace SpanStructures.Tests
             // Arrange
             var spheres = BvhTestData.RandomSpheres(300, 111);
             var boxes = AabbTests.RandomBoxes(300, 112);
-            var shapes = ShapeTests.RandomShapes(300, 113);
             var all = new Sphere4(0, 0, 0, 1e9);
             var allBox = new Aabb(-1e9, -1e9, -1e9, 1e9, 1e9, 1e9);
 
             // Act
             int nanSphere = AssertMatchesPairTest<Sphere4, SphereOps>(spheres, new[] { new Sphere4(double.NaN, 0, 0, 1e9), new Sphere4(0, 0, 0, double.NaN) });
             int badBox = AssertMatchesPairTest<Aabb, AabbOps>(boxes, new[] { new Aabb(1e9, -1e9, -1e9, -1e9, 1e9, 1e9), new Aabb(-1e9, -1e9, double.NaN, 1e9, 1e9, 1e9) });
-            int noShape = AssertMatchesPairTest<Shape, ShapeOps>(shapes, new[] { default(Shape), new Shape(all) { Type = (ShapeType)99 } });
             int valid = AssertMatchesPairTest<Sphere4, SphereOps>(spheres, new[] { all }) + AssertMatchesPairTest<Aabb, AabbOps>(boxes, new[] { allBox });
 
             // Assert
             nanSphere.Should().Be(0);
             badBox.Should().Be(0);
-            noShape.Should().Be(0);
             valid.Should().Be(spheres.Length + boxes.Length, "the same volumes without the defect report everything");
         }
     }

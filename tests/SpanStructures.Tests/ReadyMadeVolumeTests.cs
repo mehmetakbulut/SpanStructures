@@ -167,7 +167,7 @@ namespace SpanStructures.Tests
         private static Capsule[] Capsules(int n, int seed) => CapsuleTests.RandomCapsules(n, seed, Side);
         private static Triangle[] Triangles(int n, int seed) => TriangleTests.RandomTriangles(n, seed, Side);
         private static Obb[] TurnedBoxes(int n, int seed) => ObbTests.RandomObbs(n, seed, Side);
-        private static Shape[] Shapes(int n, int seed) => ShapeTests.RandomShapes(n, seed, Side);
+        private static AnyPrimitive[] Mixture(int n, int seed) => MixedTestData.RandomPrimitives(n, seed, Side);
 
         // ---- oracles ----
 
@@ -278,14 +278,15 @@ namespace SpanStructures.Tests
 
         /// <summary>Each volume on flat trees of three leaf sizes and a dynamic tree, over every primitive type.</summary>
         private static void AssertSameOnEveryTree<TQ>(TQ[] volumes, int seed)
-            where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Obb>, IVolumeQuery<Shape>
+            where TQ : struct, IMixedVolumeQuery
         {
             const int n = 1500;
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Sphere4, SphereOps, TQ>(Spheres(n, seed), volumes), n);
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Aabb, AabbOps, TQ>(Boxes(n, seed + 1), volumes), n);
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Capsule, CapsuleOps, TQ>(Capsules(n, seed + 2), volumes), n);
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Triangle, TriangleOps, TQ>(Triangles(n, seed + 3), volumes), n);
-            VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Shape, ShapeOps, TQ>(Shapes(n, seed + 4), volumes), n);
+            VolumeQueryTests.AssertSelective(MixedTreeTests.AssertSameOnEveryTree(Mixture(n, seed + 4), (v, item) => new AnyVolume<TQ>(v).Overlaps(item), volumes,
+                MixedTestData.Query, MixedTestData.Query), n);
             VolumeQueryTests.AssertSelective(VolumeQueryTests.AssertMatchesBruteForce<Obb, ObbOps, TQ>(TurnedBoxes(n, seed + 5), volumes), n);
         }
 
@@ -307,19 +308,19 @@ namespace SpanStructures.Tests
         /// The node test accepts the bounds and the fat bounds of whatever the exact test accepts, a box that contains
         /// an accepted box, and a box that covers everything.
         /// </summary>
-        private static void AssertFollowsTheRules<TQ>(TQ[] volumes, int seed) where TQ : struct, IVolumeQuery<Shape>
+        private static void AssertFollowsTheRules<TQ>(TQ[] volumes, int seed) where TQ : struct, IMixedVolumeQuery
         {
-            var shapes = Shapes(1200, seed);
+            var shapes = Mixture(1200, seed);
             var rng = new Random(seed + 1);
-            var ops = new ShapeOps();
+            var ops = new AnyOps();
             double inf = double.PositiveInfinity;
             var everything = new Box3 { MinX = -inf, MinY = -inf, MinZ = -inf, MaxX = inf, MaxY = inf, MaxZ = inf };
             int accepted = 0, nested = 0;
             foreach (TQ v in volumes)
             {
-                TQ volume = v;
+                var volume = new AnyVolume<TQ>(v);
                 volume.MayOverlap(everything).Should().BeTrue("a box that covers everything holds every item");
-                foreach (Shape shape in shapes)
+                foreach (AnyPrimitive shape in shapes)
                 {
                     if (!volume.Overlaps(shape)) continue;
                     accepted++;
@@ -368,33 +369,10 @@ namespace SpanStructures.Tests
         [Fact]
         public void Cone_FollowsTheRulesOfVolumes() => AssertFollowsTheRules(RandomCones(30, 235).Select(c => c.Volume).ToArray(), 236);
 
-        /// <summary>A shape gets the answer of the primitive it holds.</summary>
-        private static void AssertShapeFollowsItsPrimitive<TQ>(TQ[] volumes, int seed)
-            where TQ : struct, IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Obb>, IVolumeQuery<Shape>
-        {
-            var shapes = Shapes(800, seed);
-            foreach (TQ volume in volumes)
-                foreach (Shape s in shapes)
-                {
-                    bool expected = s.Type == ShapeType.Sphere ? volume.Overlaps(s.Sphere) : s.Type == ShapeType.Aabb ? volume.Overlaps(s.Aabb)
-                        : s.Type == ShapeType.Capsule ? volume.Overlaps(s.Capsule) : s.Type == ShapeType.Triangle ? volume.Overlaps(s.Triangle) : volume.Overlaps(s.Obb);
-                    volume.Overlaps(s).Should().Be(expected);
-                }
-        }
-
-        [Fact]
-        public void Shape_GetsTheAnswerOfThePrimitiveItHolds()
-        {
-            AssertShapeFollowsItsPrimitive(RandomFrusta(10, 241).Select(c => c.Volume).ToArray(), 242);
-            AssertShapeFollowsItsPrimitive(RandomObbs(10, 243).Select(c => c.Volume).ToArray(), 244);
-            AssertShapeFollowsItsPrimitive(RandomCones(10, 245).Select(c => c.Volume).ToArray(), 246);
-        }
-
         // ---- invalid items and volumes ----
 
-        private static readonly Shape[] Unmatchable =
+        private static readonly AnyPrimitive[] Unmatchable =
         {
-            default, new Shape(new Sphere4(0, 0, 0, 1e9)) { Type = (ShapeType)99 },
             new Sphere4(double.NaN, 0, 0, 1e9), new Sphere4(0, 0, 0, double.NaN), new Sphere4(double.PositiveInfinity, 0, 0, 1),
             new Aabb(1, 0, 0, -1, 1, 1), new Aabb(double.NaN, -1, -1, 1, 1, 1), new Aabb(-1, -1, -1, 1, 1, double.NaN),
             new Capsule(0, double.NaN, 0, 1, 1, 1, 10), new Capsule(0, 0, 0, 1, 1, 1, double.NaN), new Capsule(0, 0, 0, double.PositiveInfinity, 0, 0, 10),
@@ -403,7 +381,7 @@ namespace SpanStructures.Tests
             new Obb(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, double.PositiveInfinity, 1),
         };
 
-        private static readonly Shape[] Matchable =
+        private static readonly AnyPrimitive[] Matchable =
         {
             new Sphere4(0, 0, 0, 1), new Sphere4(0, 0, 0, double.PositiveInfinity), new Sphere4(1, 2, 3, -1),
             new Aabb(-1, -1, -1, 1, 1, 1), new Aabb(-1, 0, -1, 1, 0, 1), new Aabb(2, 2, 2, 2, 2, 2),
@@ -412,16 +390,12 @@ namespace SpanStructures.Tests
             new Obb(0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 2, 3), new Obb(1, 1, 1, 1, 2, 3, 0, 1, 1, 1, 0, 1), new Obb(2, 2, 2, 1, 0, 0, 0, 1, 0, 0, 0, 0),
         };
 
-        private static int Count<TQ>(TQ volume, Shape[] shapes) where TQ : struct, IVolumeQuery<Shape>
-        {
-            var bvh = new FlatPrimitiveBvh<Shape, ShapeOps>();
-            bvh.Build(shapes);
-            var count = new CountVisitor();
-            bvh.Query(ref volume, ref count);
-            return count.Count;
-        }
+        private static int Count<TQ>(TQ volume, AnyPrimitive[] scene) where TQ : struct, IMixedVolumeQuery =>
+            MixedTestData.Query(new MixedScene(scene).Flat(), volume).Length;
 
-        private static readonly Shape[] Mixed = Matchable.Concat(Unmatchable).ToArray();
+        private static bool Overlaps<TQ>(TQ volume, AnyPrimitive item) where TQ : struct, IMixedVolumeQuery => new AnyVolume<TQ>(volume).Overlaps(item);
+
+        private static readonly AnyPrimitive[] Mixed = Matchable.Concat(Unmatchable).ToArray();
 
         [Fact]
         public void VolumesAroundTheScene_ReportEveryValidItem_AndNoInvalidOne()
@@ -436,8 +410,8 @@ namespace SpanStructures.Tests
             Count(frustum, Mixed).Should().Be(Matchable.Length);
             Count(obb, Mixed).Should().Be(Matchable.Length);
             Count(cone, Mixed).Should().Be(Matchable.Length);
-            foreach (Shape s in Unmatchable)
-                (frustum.Overlaps(s) || obb.Overlaps(s) || cone.Overlaps(s)).Should().BeFalse();
+            foreach (AnyPrimitive s in Unmatchable)
+                (Overlaps(frustum, s) || Overlaps(obb, s) || Overlaps(cone, s)).Should().BeFalse();
         }
 
         [Fact]
@@ -475,7 +449,7 @@ namespace SpanStructures.Tests
         /// Boxes of the scene with one to three bounds moved to infinity, and all of space. Each gets the answer of
         /// the same box with a bound far outside the scene in place of the infinite one.
         /// </summary>
-        private static void AssertUnboundedBoxes<TQ>(TQ[] volumes, int seed) where TQ : struct, IVolumeQuery<Aabb>, IVolumeQuery<Shape>
+        private static void AssertUnboundedBoxes<TQ>(TQ[] volumes, int seed) where TQ : struct, IVolumeQuery<Aabb>
         {
             const double Far = 1e8;
             double inf = double.PositiveInfinity;
@@ -498,7 +472,6 @@ namespace SpanStructures.Tests
                 {
                     bool expected = volume.Overlaps(bounded);
                     volume.Overlaps(unbounded).Should().Be(expected);
-                    volume.Overlaps((Shape)unbounded).Should().Be(expected);
                     if (expected) ((IVolumeQuery<Aabb>)volume).MayOverlap(unbounded.ToBox3()).Should().BeTrue("the node test accepts the bounds of what the exact test accepts");
                     if (expected) hits++; else misses++;
                 }

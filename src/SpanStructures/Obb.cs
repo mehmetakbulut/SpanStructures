@@ -449,10 +449,6 @@ namespace SpanStructures
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Centroid(in Obb p, out double x, out double y, out double z) { x = p.X; y = p.Y; z = p.Z; }
 
-        /// <inheritdoc/>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public double Center(in Obb p, int axis) => axis == 0 ? p.X : axis == 1 ? p.Y : p.Z;
-
         /// <summary>The bounds grown by marginAbsolute plus marginRelative times the largest half extent.</summary>
         public Box3 FatBounds(in Obb p, double marginAbsolute, double marginRelative)
         {

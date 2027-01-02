@@ -497,12 +497,10 @@ namespace BurstSmokeTest.Tests
         [Test]
         public void PrimitiveVolumeJob_WithBoxVolumes_MatchesManagedQueries()
         {
-            // Arrange: trees of boxes, and a flat tree of boxes and capsules as shapes
+            // Arrange: trees of boxes, and a flat tree of boxes and capsules
             var rng = new Random(Seed + 7);
             Aabb[] boxes = RandomAabbs(rng, 1000);
             Capsule[] capsules = RandomCapsules(rng, 500);
-            var shapes = new Shape[boxes.Length];
-            for (int i = 0; i < shapes.Length; i++) shapes[i] = i % 2 == 0 ? (Shape)boxes[i] : capsules[i / 2];
             var queries = new Aabb[QueryCount];
             for (int q = 0; q < QueryCount; q++)
             {
@@ -513,18 +511,18 @@ namespace BurstSmokeTest.Tests
             var flatManaged = new FlatPrimitiveBvh<Aabb, AabbOps>();
             flatManaged.Build(boxes);
             var dynamicManaged = new DynamicPrimitiveTree<Aabb, AabbOps>(4, marginAbsolute: 50);
-            var shapesManaged = new FlatPrimitiveBvh<Shape, ShapeOps>();
-            shapesManaged.Build(shapes);
+            var mixedManaged = new FlatMixedBvh();
+            mixedManaged.Build(boxes: boxes, capsules: capsules);
 
             var flat = new NativeFlatPrimitiveBvh<Aabb, ProbedOps<Aabb, AabbOps>>(boxes.Length, Allocator.TempJob);
             var dynamic = new NativeDynamicPrimitiveTree<Aabb, ProbedOps<Aabb, AabbOps>>(4, Allocator.TempJob, marginAbsolute: 50);
-            var nShapes = new NativeFlatPrimitiveBvh<Shape, ShapeOps>(shapes.Length, Allocator.TempJob);
+            var mixed = new NativeFlatMixedBvh(boxes.Length, Allocator.TempJob);
             var nQueries = new NativeArray<Aabb>(queries, Allocator.TempJob);
             var results = new NativeArray<HitSum>(3 * QueryCount, Allocator.TempJob);
             try
             {
                 flat.Build(boxes);
-                nShapes.Build(shapes);
+                mixed.Build(boxes: boxes, capsules: capsules);
                 for (int i = 0; i < boxes.Length; i++)
                 {
                     dynamicManaged.CreateProxy(boxes[i], i);
@@ -533,7 +531,7 @@ namespace BurstSmokeTest.Tests
                 ManagedCallCounter.Reset(); // building on the main thread called the probed ops
 
                 // Act
-                new PrimitiveVolumeJob { Flat = flat, Dynamic = dynamic, Shapes = nShapes, Queries = nQueries, Results = results }.Schedule().Complete();
+                new PrimitiveVolumeJob { Flat = flat, Dynamic = dynamic, Mixed = mixed, Queries = nQueries, Results = results }.Schedule().Complete();
                 AssertNoManagedCalls();
 
                 // Assert
@@ -541,8 +539,9 @@ namespace BurstSmokeTest.Tests
                 for (int q = 0; q < QueryCount; q++)
                 {
                     var volume = new PrimitiveVolume<Aabb, AabbOps>(queries[q]);
-                    var shapeVolume = new PrimitiveVolume<Shape, ShapeOps>(queries[q]);
-                    var expected = new[] { ManagedFlat(flatManaged, volume), ManagedDynamic(dynamicManaged, volume), ManagedFlat(shapesManaged, shapeVolume) };
+                    var mixedHits = new HitSum();
+                    mixedManaged.QueryOverlaps(queries[q], ref mixedHits);
+                    var expected = new[] { ManagedFlat(flatManaged, volume), ManagedDynamic(dynamicManaged, volume), mixedHits };
                     for (int k = 0; k < 3; k++)
                     {
                         HitSum actual = results[3 * q + k];
@@ -558,28 +557,23 @@ namespace BurstSmokeTest.Tests
             }
             finally
             {
-                flat.Dispose(); dynamic.Dispose(); nShapes.Dispose(); nQueries.Dispose(); results.Dispose();
+                flat.Dispose(); dynamic.Dispose(); mixed.Dispose(); nQueries.Dispose(); results.Dispose();
             }
         }
 
         [Test]
         public void ReadyMadeVolumeJob_MatchesManagedQueries()
         {
-            // Arrange: a flat tree of spheres, axis-aligned boxes, oriented boxes and capsules as shapes
+            // Arrange: trees of spheres, axis-aligned boxes, oriented boxes and capsules
             var rng = new Random(Seed + 8);
-            Aabb[] boxes = RandomAabbs(rng, 1500);
-            Capsule[] capsules = RandomCapsules(rng, 1500);
-            var shapes = new Shape[boxes.Length];
-            for (int i = 0; i < shapes.Length; i++)
+            Aabb[] boxes = RandomAabbs(rng, 375);
+            Capsule[] capsules = RandomCapsules(rng, 375);
+            Sphere4[] spheres = Array.ConvertAll(RandomCapsules(rng, 375), c => new Sphere4(c.AX, c.AY, c.AZ, c.R));
+            var turned = new Obb[375];
+            for (int i = 0; i < turned.Length; i++)
             {
-                if (i % 4 == 0) shapes[i] = boxes[i];
-                else if (i % 4 == 1) shapes[i] = capsules[i];
-                else if (i % 4 == 2)
-                {
-                    double3 c = RandomPoint(rng, Extent), u = RandomPoint(rng, 1), v = RandomPoint(rng, 1), h = 100.0 + (RandomPoint(rng, 1) + 1.0) * 3_000.0;
-                    shapes[i] = new Obb(c.x, c.y, c.z, u.x, u.y, u.z, v.x, v.y, v.z, h.x, h.y, h.z);
-                }
-                else shapes[i] = new Sphere4(capsules[i].AX, capsules[i].AY, capsules[i].AZ, capsules[i].R);
+                double3 c = RandomPoint(rng, Extent), u = RandomPoint(rng, 1), v = RandomPoint(rng, 1), h = 100.0 + (RandomPoint(rng, 1) + 1.0) * 3_000.0;
+                turned[i] = new Obb(c.x, c.y, c.z, u.x, u.y, u.z, v.x, v.y, v.z, h.x, h.y, h.z);
             }
             var frusta = new FrustumVolume[QueryCount];
             var obbs = new ObbVolume[QueryCount];
@@ -591,32 +585,41 @@ namespace BurstSmokeTest.Tests
                 obbs[q] = new ObbVolume(c.x, c.y, c.z, d.x, d.y, d.z, u.x, u.y, u.z, 40_000, 30_000, 20_000);
                 cones[q] = new ConeVolume(c.x, c.y, c.z, d.x, d.y, d.z, 80_000, 0.5);
             }
-            var managed = new FlatPrimitiveBvh<Shape, ShapeOps>();
-            managed.Build(shapes);
+            var managed = new FlatMixedBvh();
+            managed.Build(spheres, boxes, capsules, obbs: turned);
 
-            var nShapes = new NativeFlatPrimitiveBvh<Shape, ShapeOps>(shapes.Length, Allocator.TempJob);
+            var flat = new NativeFlatMixedBvh(16, Allocator.TempJob);
+            var dynamic = new NativeDynamicMixedTree(4, Allocator.TempJob, marginAbsolute: 50);
             var nFrusta = new NativeArray<FrustumVolume>(frusta, Allocator.TempJob);
             var nObbs = new NativeArray<ObbVolume>(obbs, Allocator.TempJob);
             var nCones = new NativeArray<ConeVolume>(cones, Allocator.TempJob);
-            var results = new NativeArray<HitSum>(3 * QueryCount, Allocator.TempJob);
+            var results = new NativeArray<HitSum>(6 * QueryCount, Allocator.TempJob);
             try
             {
-                nShapes.Build(shapes);
+                // the user data of a proxy is the id of its primitive in the flat tree, so that the hits are the same
+                flat.Build(spheres, boxes, capsules, obbs: turned);
+                for (int i = 0; i < spheres.Length; i++) dynamic.CreateProxy(spheres[i], new PrimitiveId(PrimitiveType.Sphere, i).Value);
+                for (int i = 0; i < boxes.Length; i++) dynamic.CreateProxy(boxes[i], new PrimitiveId(PrimitiveType.Aabb, i).Value);
+                for (int i = 0; i < capsules.Length; i++) dynamic.CreateProxy(capsules[i], new PrimitiveId(PrimitiveType.Capsule, i).Value);
+                for (int i = 0; i < turned.Length; i++) dynamic.CreateProxy(turned[i], new PrimitiveId(PrimitiveType.Obb, i).Value);
 
                 // Act
-                new ReadyMadeVolumeJob { Shapes = nShapes, Frusta = nFrusta, Obbs = nObbs, Cones = nCones, Results = results }.Schedule().Complete();
+                new ReadyMadeVolumeJob { Flat = flat, Dynamic = dynamic, Frusta = nFrusta, Obbs = nObbs, Cones = nCones, Results = results }.Schedule().Complete();
 
                 // Assert
                 var totals = new long[3];
                 for (int q = 0; q < QueryCount; q++)
                 {
-                    var expected = new[] { ManagedFlat(managed, frusta[q]), ManagedFlat(managed, obbs[q]), ManagedFlat(managed, cones[q]) };
-                    for (int k = 0; k < 3; k++)
+                    var expected = new HitSum[3];
+                    managed.Query(ref frusta[q], ref expected[0]);
+                    managed.Query(ref obbs[q], ref expected[1]);
+                    managed.Query(ref cones[q], ref expected[2]);
+                    for (int k = 0; k < 6; k++)
                     {
-                        HitSum actual = results[3 * q + k];
-                        Assert.That(actual.Count, Is.EqualTo(expected[k].Count), $"hit count of volume {q}, case {k}");
-                        Assert.That(actual.Sum, Is.EqualTo(expected[k].Sum), $"sum of the hits of volume {q}, case {k}");
-                        totals[k] += actual.Count;
+                        HitSum actual = results[6 * q + k];
+                        Assert.That(actual.Count, Is.EqualTo(expected[k % 3].Count), $"hit count of volume {q}, case {k}");
+                        Assert.That(actual.Sum, Is.EqualTo(expected[k % 3].Sum), $"sum of the hits of volume {q}, case {k}");
+                        if (k < 3) totals[k] += actual.Count;
                     }
                 }
                 for (int k = 0; k < 3; k++)
@@ -624,7 +627,7 @@ namespace BurstSmokeTest.Tests
             }
             finally
             {
-                nShapes.Dispose(); nFrusta.Dispose(); nObbs.Dispose(); nCones.Dispose(); results.Dispose();
+                flat.Dispose(); dynamic.Dispose(); nFrusta.Dispose(); nObbs.Dispose(); nCones.Dispose(); results.Dispose();
             }
         }
 
@@ -700,6 +703,47 @@ namespace BurstSmokeTest.Tests
                 }
                 Assert.Throws<ArgumentOutOfRangeException>(() => dynamic.Reserve(int.MaxValue));
                 Assert.That(dynamic.Validate(), Is.EqualTo(1), "a rejected call changed the tree");
+            }
+            finally
+            {
+                flat.Dispose(); dynamic.Dispose();
+            }
+#endif
+        }
+
+        [Test]
+        public void NativeMixedTrees_RejectBadInputIndicesAndDeadProxies()
+        {
+#if !ENABLE_UNITY_COLLECTIONS_CHECKS
+            Assert.Ignore("Needs Unity's collection checks");
+#else
+            var box = new Aabb(0, 0, 0, 1, 1, 1);
+            var sphere = new Sphere4(0, 0, 0, 1);
+            var flat = new NativeFlatMixedBvh(2, Allocator.Temp);
+            var dynamic = new NativeDynamicMixedTree(4, Allocator.Temp);
+            try
+            {
+                flat.Build(new ReadOnlySpan<Sphere4>(new[] { sphere }), new ReadOnlySpan<Aabb>(new[] { box, box }));
+                Assert.That(flat.GetAabb(1).Equals(box));
+                Assert.Throws<ArgumentOutOfRangeException>(() => flat.GetAabb(2));
+                Assert.Throws<ArgumentOutOfRangeException>(() => flat.GetSphere(1), "the index of a box as that of a sphere");
+                Assert.Throws<ArgumentOutOfRangeException>(() => flat.GetObb(0), "a type the tree does not have");
+                Assert.Throws<ArgumentOutOfRangeException>(() => flat.Set(-1, box));
+
+                int live = dynamic.CreateProxy(box, 7), dead = dynamic.CreateProxy(sphere, 8);
+                dynamic.DestroyProxy(dead);
+                Assert.That(dynamic.GetAabb(live).Equals(box));
+                Assert.Throws<ArgumentException>(() => dynamic.GetSphere(live), "a box read as a sphere");
+                foreach (int id in new[] { dead, -1, dynamic.Capacity })
+                {
+                    Assert.That(dynamic.IsProxy(id), Is.False, $"id {id}");
+                    Assert.Throws<ArgumentException>(() => dynamic.DestroyProxy(id), $"DestroyProxy({id})");
+                    Assert.Throws<ArgumentException>(() => dynamic.MoveProxy(id, sphere), $"MoveProxy({id})");
+                    Assert.Throws<ArgumentException>(() => dynamic.TypeOf(id), $"TypeOf({id})");
+                }
+                Assert.Throws<ArgumentOutOfRangeException>(() => dynamic.Reserve(int.MaxValue));
+                Assert.That(dynamic.Validate(), Is.EqualTo(1), "a rejected call changed the tree");
+                Assert.That(dynamic.CountOf(PrimitiveType.Sphere), Is.Zero);
             }
             finally
             {
@@ -1141,14 +1185,14 @@ namespace BurstSmokeTest.Tests
 
     /// <summary>
     /// Box volumes through <see cref="PrimitiveVolume{T, TOps}"/>: on a flat and a dynamic tree of boxes, with the ops
-    /// taken from the tree, and on a flat tree of shapes. Writes three results per volume, in that order.
+    /// taken from the tree, and as QueryOverlaps on a flat mixed tree. Writes three results per volume, in that order.
     /// </summary>
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct PrimitiveVolumeJob : IJob
     {
         [ReadOnly] public NativeFlatPrimitiveBvh<Aabb, ProbedOps<Aabb, AabbOps>> Flat;
         [ReadOnly] public NativeDynamicPrimitiveTree<Aabb, ProbedOps<Aabb, AabbOps>> Dynamic;
-        [ReadOnly] public NativeFlatPrimitiveBvh<Shape, ShapeOps> Shapes;
+        [ReadOnly] public NativeFlatMixedBvh Mixed;
         [ReadOnly] public NativeArray<Aabb> Queries;
         public NativeArray<HitSum> Results;
 
@@ -1164,22 +1208,22 @@ namespace BurstSmokeTest.Tests
                 Dynamic.Query(ref volume, ref sum);
                 Results[3 * q + 1] = sum;
 
-                var shapeVolume = new PrimitiveVolume<Shape, ShapeOps>(Queries[q]);
                 sum = new HitSum();
-                Shapes.Query(ref shapeVolume, ref sum);
+                Mixed.QueryOverlaps(Queries[q], ref sum);
                 Results[3 * q + 2] = sum;
             }
         }
     }
 
     /// <summary>
-    /// Queries a flat tree of shapes with a frustum, an oriented box and a cone per index. Writes three results per
-    /// index, in that order.
+    /// Queries mixed trees with a frustum, an oriented box and a cone per index. Writes six results per index: three of
+    /// the flat tree in that order, then three of the dynamic one.
     /// </summary>
     [BurstCompile(FloatMode = FloatMode.Strict)]
     public struct ReadyMadeVolumeJob : IJob
     {
-        [ReadOnly] public NativeFlatPrimitiveBvh<Shape, ShapeOps> Shapes;
+        [ReadOnly] public NativeFlatMixedBvh Flat;
+        [ReadOnly] public NativeDynamicMixedTree Dynamic;
         [ReadOnly] public NativeArray<FrustumVolume> Frusta;
         [ReadOnly] public NativeArray<ObbVolume> Obbs;
         [ReadOnly] public NativeArray<ConeVolume> Cones;
@@ -1190,20 +1234,22 @@ namespace BurstSmokeTest.Tests
             for (int q = 0; q < Frusta.Length; q++)
             {
                 FrustumVolume frustum = Frusta[q];
-                var sum = new HitSum();
-                Shapes.Query(ref frustum, ref sum);
-                Results[3 * q] = sum;
-
                 ObbVolume obb = Obbs[q];
-                sum = new HitSum();
-                Shapes.Query(ref obb, ref sum);
-                Results[3 * q + 1] = sum;
-
                 ConeVolume cone = Cones[q];
-                sum = new HitSum();
-                Shapes.Query(ref cone, ref sum);
-                Results[3 * q + 2] = sum;
+                Write(6 * q, ref frustum);
+                Write(6 * q + 1, ref obb);
+                Write(6 * q + 2, ref cone);
             }
+        }
+
+        private void Write<TQ>(int first, ref TQ volume) where TQ : struct, IMixedVolumeQuery
+        {
+            var sum = new HitSum();
+            Flat.Query(ref volume, ref sum);
+            Results[first] = sum;
+            sum = new HitSum();
+            Dynamic.Query(ref volume, ref sum);
+            Results[first + 3] = sum;
         }
     }
 

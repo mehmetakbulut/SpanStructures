@@ -15,6 +15,7 @@ namespace SpanStructures
         private int[] _leafToInput = Array.Empty<int>();
         private int[] _inputToLeaf = Array.Empty<int>();
         private T[] _scratch = Array.Empty<T>();
+        private FlatBvhBuildItem[] _items = Array.Empty<FlatBvhBuildItem>();
         private int _count;
         private int _nodeCount;
 
@@ -51,7 +52,8 @@ namespace SpanStructures
 
         /// <summary>
         /// Builds over <paramref name="input"/>, which may alias <see cref="Primitives"/>: aliased input is copied first.
-        /// Throws <see cref="ArgumentException"/> if the input is longer than <see cref="FlatBvh.MaxCount"/>.
+        /// Throws <see cref="ArgumentException"/> if the input is longer than <see cref="FlatBvh.MaxCount"/>. Keeps the
+        /// scratch memory, 80 bytes per primitive, for the next build.
         /// </summary>
         public void Build(ReadOnlySpan<T> input)
         {
@@ -70,11 +72,12 @@ namespace SpanStructures
                 _prims = new T[c];
                 _leafToInput = new int[c];
                 _inputToLeaf = new int[c];
+                _items = new FlatBvhBuildItem[c];
             }
             int maxNodes = FlatBvh.MaxNodes(n);
             if (_nodes.Length < maxNodes) _nodes = new FlatBvhNode[System.Math.Max(maxNodes, _nodes.Length * 2)];
             _count = n;
-            _nodeCount = FlatBvh<T, TOps>.Build(input, _nodes, _prims, _leafToInput, _inputToLeaf, ref _ops, LeafSize);
+            _nodeCount = FlatBvh<T, TOps>.Build(input, _nodes, _prims, _leafToInput, _inputToLeaf, _items, ref _ops, LeafSize);
             Rebuilds++;
         }
 

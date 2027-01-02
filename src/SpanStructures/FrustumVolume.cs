@@ -5,7 +5,7 @@ namespace SpanStructures
     /// <summary>
     /// A ready-made <see cref="IVolumeQuery{T}"/>: the space inside six planes, such as a camera frustum. It works
     /// on trees of <see cref="Sphere4"/>, <see cref="Aabb"/>, <see cref="Obb"/>, <see cref="Capsule"/>,
-    /// <see cref="Triangle"/> and <see cref="Shape"/>.
+    /// <see cref="Triangle"/>, and on the mixed trees.
     /// <para>
     /// The tests are those of frustum culling: a primitive is reported unless it lies outside one of the planes,
     /// touching included. So everything that enters the frustum is reported, and so can be a primitive that passes
@@ -18,7 +18,7 @@ namespace SpanStructures
     /// reported, nor is anything if a plane has a NaN. An <see cref="Aabb"/> can have infinite bounds.
     /// </para>
     /// </summary>
-    public struct FrustumVolume : IVolumeQuery<Sphere4>, IVolumeQuery<Aabb>, IVolumeQuery<Obb>, IVolumeQuery<Capsule>, IVolumeQuery<Triangle>, IVolumeQuery<Shape>
+    public struct FrustumVolume : IMixedVolumeQuery
     {
         /// <summary>The six planes. The names are those of a camera frustum; the tests treat all six alike.</summary>
         public HalfSpace Left, Right, Bottom, Top, Near, Far;
@@ -105,20 +105,6 @@ namespace SpanStructures
         public bool Overlaps(in Triangle item) =>
             item.IsValid && Within(Left, item) && Within(Right, item) && Within(Bottom, item) && Within(Top, item) && Within(Near, item) && Within(Far, item) &&
             MayOverlap(new TriangleOps().Bounds(item));
-
-        /// <summary>The test of the primitive the shape holds; false for an empty shape.</summary>
-        public bool Overlaps(in Shape item)
-        {
-            switch (item.Type)
-            {
-                case ShapeType.Sphere: return Overlaps(item.Sphere);
-                case ShapeType.Aabb: return Overlaps(item.Aabb);
-                case ShapeType.Capsule: return Overlaps(item.Capsule);
-                case ShapeType.Triangle: return Overlaps(item.Triangle);
-                case ShapeType.Obb: return Overlaps(item.Obb);
-                default: return false;
-            }
-        }
 
         /// <summary>
         /// <see cref="HalfSpace.Deepest"/> for a box with an infinite bound: an axis the plane runs along adds 0, where

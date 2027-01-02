@@ -82,7 +82,7 @@ namespace SpanStructures
         /// Builds the tree over <paramref name="input"/>; queries then report indices into it.
         /// <paramref name="input"/> must not be memory of this tree, such as <see cref="Primitives"/>.
         /// If it is longer than <see cref="FlatBvh.MaxCount"/>, throws while Unity's collection checks are on and leaves
-        /// the tree empty while they are off.
+        /// the tree empty while they are off. Allocates 80 bytes per primitive with Allocator.Temp while it builds.
         /// </summary>
         public void Build(ReadOnlySpan<T> input)
         {
@@ -94,8 +94,10 @@ namespace SpanStructures
             m_Prims.ResizeUninitialized(n);
             m_LeafToInput.ResizeUninitialized(n);
             m_InputToLeaf.ResizeUninitialized(n);
+            var items = new NativeArray<FlatBvhBuildItem>(n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             int nodeCount = FlatBvh<T, TOps>.Build(input, m_Nodes.AsArray().AsSpan(), m_Prims.AsArray().AsSpan(),
-                                                   m_LeafToInput.AsArray().AsSpan(), m_InputToLeaf.AsArray().AsSpan(), ref m_Ops, m_LeafSize);
+                                                   m_LeafToInput.AsArray().AsSpan(), m_InputToLeaf.AsArray().AsSpan(), items.AsSpan(), ref m_Ops, m_LeafSize);
+            items.Dispose();
             m_Nodes.ResizeUninitialized(nodeCount);
             m_Rebuilds.Value++;
         }

@@ -108,6 +108,25 @@ namespace SpanStructures
             s.NodeCount--;
         }
 
+        /// <summary>Inserts a proxy with the given fat box and returns its id. The caller must ensure capacity (<see cref="NeedsCapacity"/>).</summary>
+        internal static int AddLeaf(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, in Box3 fatBox, int userData)
+        {
+            int id = Allocate(ref s, nodes);
+            nodes[id].Box = fatBox;
+            nodes[id].Child2 = userData;
+            InsertLeaf(ref s, nodes, id);
+            s.ProxyCount++;
+            return id;
+        }
+
+        /// <summary>Gives a live proxy a new fat box and its place in the tree.</summary>
+        internal static void ReinsertLeaf(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int id, in Box3 fatBox)
+        {
+            RemoveLeaf(ref s, nodes, id);
+            nodes[id].Box = fatBox;
+            InsertLeaf(ref s, nodes, id);
+        }
+
         /// <summary>Removes a proxy. Returns false and changes nothing if <paramref name="id"/> is not a live proxy.</summary>
         public static bool DestroyProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, int id)
         {
@@ -410,12 +429,8 @@ namespace SpanStructures
         public static int CreateProxy(ref DynamicTreeState s, Span<DynamicTreeNode> nodes, Span<T> prims, in T prim, int userData, ref TOps ops)
         {
             if (DynamicTree.NeedsCapacity(s) || nodes.Length < s.Capacity || prims.Length < s.Capacity) return Null;
-            int id = DynamicTree.Allocate(ref s, nodes);
+            int id = DynamicTree.AddLeaf(ref s, nodes, ops.FatBounds(prim, s.MarginAbsolute, s.MarginRelative), userData);
             prims[id] = prim;
-            nodes[id].Box = ops.FatBounds(prim, s.MarginAbsolute, s.MarginRelative);
-            nodes[id].Child2 = userData;
-            DynamicTree.InsertLeaf(ref s, nodes, id);
-            s.ProxyCount++;
             return id;
         }
 
@@ -428,9 +443,7 @@ namespace SpanStructures
             if (!DynamicTree.IsProxy(s, nodes, id) || id >= prims.Length) return false;
             prims[id] = prim;
             if (nodes[id].Box.Contains(ops.Bounds(prim))) return false;
-            DynamicTree.RemoveLeaf(ref s, nodes, id);
-            nodes[id].Box = ops.FatBounds(prim, s.MarginAbsolute, s.MarginRelative);
-            DynamicTree.InsertLeaf(ref s, nodes, id);
+            DynamicTree.ReinsertLeaf(ref s, nodes, id, ops.FatBounds(prim, s.MarginAbsolute, s.MarginRelative));
             return true;
         }
 

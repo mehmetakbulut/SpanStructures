@@ -100,7 +100,7 @@ namespace SpanStructures.Tests
             spheres[40].R = double.NegativeInfinity;
             var nodes = new FlatBvhNode[FlatBvh.MaxNodes(spheres.Length)];
             var prims = new Sphere4[spheres.Length];
-            var count = FlatBvh.Build(spheres, nodes, prims, new int[spheres.Length], new int[spheres.Length], leafSize: 2);
+            var count = FlatBvh.Build(spheres, nodes, prims, new int[spheres.Length], new int[spheres.Length], new FlatBvhBuildItem[spheres.Length], leafSize: 2);
             var span = nodes.AsSpan(0, count);
 
             // Act
@@ -252,6 +252,7 @@ namespace SpanStructures.Tests
             var prims = new Sphere4[n];
             var l2i = new int[n];
             var i2l = new int[n];
+            var items = new FlatBvhBuildItem[s.Length];
             var dnodes = new DynamicTreeNode[2 * n + 2];
             var dspheres = new Sphere4[2 * n + 2];
             var state = new DynamicTreeState();
@@ -268,7 +269,7 @@ namespace SpanStructures.Tests
 
             void RunEveryCoreOperation()
             {
-                int count = FlatBvh.Build(s, nodes, prims, l2i, i2l);
+                int count = FlatBvh.Build(s, nodes, prims, l2i, i2l, items);
                 var span = nodes.AsSpan(0, count);
                 FlatBvh.Refit(span, prims);
                 FlatBvh.Degradation(span);
